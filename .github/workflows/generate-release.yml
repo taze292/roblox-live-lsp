@@ -8,6 +8,10 @@ on:
         required: true
         type: string
 
+defaults:
+  run:
+    working-directory: src/luau-lsp
+
 jobs:
   generate-release:
     name: Generate new release

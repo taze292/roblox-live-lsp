@@ -2,12 +2,10 @@ name: cpp-linter
 
 on:
   workflow_dispatch:
-  # push:
-  #   branches:
-  #     - main
-  # pull_request:
-  #   branches:
-  #     - main
+
+defaults:
+  run:
+    working-directory: src/luau-lsp
 
 jobs:
   cpp-linter:
@@ -28,11 +26,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          style: file
+          style: src/luau-lsp/.clang-format
           ignore: .github|extern|luau|build|tests
           files-changed-only: false
           tidy-checks: ""
-          database: build/
+          database: src/luau-lsp/build/
 
       - name: Verify
         if: steps.linter.outputs.checks-failed > 0

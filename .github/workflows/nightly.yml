@@ -8,6 +8,10 @@ on:
 env:
   MACOSX_DEPLOYMENT_TARGET: "10.15"
 
+defaults:
+  run:
+    working-directory: src/luau-lsp
+
 jobs:
   dist:
     strategy:
@@ -130,14 +134,14 @@ jobs:
           cp LICENSE.md editors/code/LICENSE
 
       - run: npm ci
-        working-directory: editors/code
+        working-directory: src/luau-lsp/editors/code
 
       - name: Package Extension
-        working-directory: editors/code
+        working-directory: src/luau-lsp/editors/code
         run: npx vsce package -o "../../dist/${{ matrix.artifact-name }}.vsix"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: nightly-${{ matrix.artifact-name }}
-          path: ./dist
+          path: src/luau-lsp/dist

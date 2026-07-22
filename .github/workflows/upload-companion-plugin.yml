@@ -3,6 +3,10 @@ name: Upload Companion Plugin (Manual)
 on:
   workflow_dispatch:
 
+defaults:
+  run:
+    working-directory: src/luau-lsp
+
 jobs:
   upload-plugin:
     name: Upload Roblox Studio Plugin
@@ -18,12 +22,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Luau.rbxm
-          path: Luau.rbxm
+          path: src/luau-lsp/Luau.rbxm
 
       - name: Publish Plugin to Roblox
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-        working-directory: plugin
+        working-directory: src/luau-lsp/plugin
         run: |
           rojo build test.project.json --output plugin_place.rbxl
           lune run cloud/execute_task.luau plugin_place.rbxl cloud/publishing_task.luau

@@ -8,6 +8,10 @@ on:
 env:
   MACOSX_DEPLOYMENT_TARGET: "10.15"
 
+defaults:
+  run:
+    working-directory: src/luau-lsp
+
 jobs:
   create-release:
     name: Create Release
@@ -40,7 +44,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Luau.rbxm
-          path: Luau.rbxm
+          path: src/luau-lsp/Luau.rbxm
 
       - name: Upload Plugin to Release
         uses: actions/upload-release-asset@v1
@@ -48,14 +52,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: Luau.rbxm
+          asset_path: src/luau-lsp/Luau.rbxm
           asset_name: Luau.rbxm
           asset_content_type: application/octet-stream
 
       - name: Publish Plugin to Roblox
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-        working-directory: plugin
+        working-directory: src/luau-lsp/plugin
         run: |
           rojo build test.project.json --output plugin_place.rbxl
           lune run cloud/execute_task.luau plugin_place.rbxl cloud/publishing_task.luau
@@ -180,7 +184,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.artifact-name }}
-          path: ./dist
+          path: src/luau-lsp/dist
 
       - name: Upload Server to Release
         uses: actions/upload-release-asset@v1
@@ -188,17 +192,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           upload_url: ${{ needs.create-release.outputs.upload_url }}
-          asset_path: ./dist/server.zip
+          asset_path: src/luau-lsp/dist/server.zip
           asset_name: ${{ matrix.artifact-name }}.zip
           asset_content_type: application/octet-stream
 
       - run: npm ci
-        working-directory: editors/code
+        working-directory: src/luau-lsp/editors/code
 
       - name: Publish Extension
-        working-directory: editors/code
+        working-directory: src/luau-lsp/editors/code
         run: npx @vscode/vsce publish --pat ${{ secrets.MARKETPLACE_TOKEN }} --target ${{ join(matrix.code-target, ' ') }}
 
       - name: Publish OpenVSX Extension
-        working-directory: editors/code
+        working-directory: src/luau-lsp/editors/code
         run: npx ovsx publish --pat ${{ secrets.OVSX_TOKEN }} --target ${{ join(matrix.code-target, ' ') }}

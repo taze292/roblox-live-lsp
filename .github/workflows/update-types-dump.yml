@@ -8,7 +8,13 @@ on:
     branches:
       - "main"
     paths:
-      - "scripts/dumpRobloxTypes.py"
+      - "src/luau-lsp/scripts/dumpRobloxTypes.py"
+      - "src/luau-lsp/scripts/mergeEnvironmentTypes.py"
+      - ".github/workflows/update-types-dump.yml"
+
+defaults:
+  run:
+    working-directory: src/luau-lsp
 
 jobs:
   sync:
@@ -31,6 +37,7 @@ jobs:
         run: |
           cd scripts
           python dumpRobloxTypes.py > globalTypes.d.luau
+          python mergeEnvironmentTypes.py globalTypes.d.luau
           python dumpRobloxTypes.py None > globalTypes.None.d.luau
           python dumpRobloxTypes.py LocalUserSecurity > globalTypes.LocalUserSecurity.d.luau
           python dumpRobloxTypes.py PluginSecurity > globalTypes.PluginSecurity.d.luau
@@ -51,11 +58,12 @@ jobs:
         id: create_pull_request
         uses: peter-evans/create-pull-request@v6
         with:
+          path: src/luau-lsp
           title: Update to latest types dump
           body: |
             Pulls in latest types dump
             - This pull request is **auto-generated**
-          branch: auto/update-dump
+          branch: auto/luau-lsp-update-dump
           commit-message: Update types dump
           base: main
           token: ${{ steps.generate_token.outputs.token }}
