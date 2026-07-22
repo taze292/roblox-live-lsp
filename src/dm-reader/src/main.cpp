@@ -296,7 +296,14 @@ int main(int argc, char* argv[]) {
                 }
             }
         } catch (const std::exception& e) {
-            // Process likely died — wait and try to find a new one
+            if (proc && proc->is_alive()) {
+                // Process is still running — transient read error (e.g., place loading/teleport)
+                std::cerr << "[dm-reader] Transient read error: " << e.what() << "\n";
+                std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
+                continue;
+            }
+
+            // Process actually died — wait and try to find a new one
             std::cerr << "[dm-reader] Error: " << e.what() << "\n";
             std::cout << "[dm-reader] Disconnected from Roblox\n" << std::flush;
             pid  = 0;

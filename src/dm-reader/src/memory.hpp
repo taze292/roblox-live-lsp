@@ -117,15 +117,25 @@ public:
         return {};
     }
 
+    bool is_alive() const {
+        DWORD exitCode = 0;
+        if (GetExitCodeProcess(handle_, &exitCode)) {
+            return exitCode == STILL_ACTIVE;
+        }
+        return false;
+    }
+
     std::string get_version_hash() const {
         std::string path = get_image_path();
         std::size_t pos = path.find("version-");
         if (pos != std::string::npos) {
-            std::size_t endPos = path.find_first_of("/\\", pos);
-            if (endPos != std::string::npos) {
-                return path.substr(pos, endPos - pos);
-            } else {
-                return path.substr(pos);
+            std::size_t hashStart = pos + 8;
+            std::size_t len = 0;
+            while (hashStart + len < path.size() && std::isxdigit(static_cast<unsigned char>(path[hashStart + len]))) {
+                len++;
+            }
+            if (len > 0) {
+                return path.substr(pos, 8 + len);
             }
         }
         return {};
