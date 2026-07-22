@@ -930,7 +930,7 @@ declare function setrbxclipboard(data: string): boolean
     @param source string -- The source code to execute.
     @param ...any -- Arguments to pass to the executed code.
 ]]
-declare function run_on_actor(actor: Actor, source: string, ...any): (nil)
+declare function run_on_actor(actor: Actor, source: string, ...: any): ()
 
 --[[
     Creates a communication channel between the main Luau state and Actor states.
