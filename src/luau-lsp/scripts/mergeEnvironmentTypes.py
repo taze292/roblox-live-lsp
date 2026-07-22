@@ -43,11 +43,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Append luau-defs environment globals to generated Roblox definitions."
     )
-    parser.add_argument("target", type=Path, help="Generated .d.luau file to update")
+    parser.add_argument(
+        "targets",
+        type=Path,
+        nargs="+",
+        help="One or more generated .d.luau files to update",
+    )
     parser.add_argument("--source-url", default=DEFAULT_SOURCE_URL)
     args = parser.parse_args()
 
-    merge_types(args.target, download_types(args.source_url), args.source_url)
+    environment_types = download_types(args.source_url)
+    for target in args.targets:
+        merge_types(target, environment_types, args.source_url)
 
 
 if __name__ == "__main__":

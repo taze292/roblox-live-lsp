@@ -1,0 +1,61 @@
+name: Deploy Type Definitions to Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/luau-lsp/scripts/globalTypes*.d.luau"
+      - "src/luau-lsp/scripts/mergeEnvironmentTypes.py"
+      - ".github/workflows/deploy-pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Stage type definitions
+        run: |
+          mkdir -p _site/type-definitions
+          cp src/luau-lsp/scripts/globalTypes.d.luau _site/type-definitions/
+          cp src/luau-lsp/scripts/globalTypes.None.d.luau _site/type-definitions/
+          cp src/luau-lsp/scripts/globalTypes.LocalUserSecurity.d.luau _site/type-definitions/
+          cp src/luau-lsp/scripts/globalTypes.PluginSecurity.d.luau _site/type-definitions/
+          cp src/luau-lsp/scripts/globalTypes.RobloxScriptSecurity.d.luau _site/type-definitions/
+          touch _site/.nojekyll
+
+      - name: Merge executor environment definitions
+        working-directory: _site/type-definitions
+        run: |
+          python ../../src/luau-lsp/scripts/mergeEnvironmentTypes.py \
+            globalTypes.d.luau \
+            globalTypes.None.d.luau \
+            globalTypes.LocalUserSecurity.d.luau \
+            globalTypes.PluginSecurity.d.luau \
+            globalTypes.RobloxScriptSecurity.d.luau
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

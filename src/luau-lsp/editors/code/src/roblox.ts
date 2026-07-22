@@ -35,7 +35,7 @@ const getDmReaderPath = (): string => {
       dmReaderPath = vscode.Uri.joinPath(
         extensionContext.extensionUri,
         "bin",
-        "dm-reader.exe"
+        "dm-reader.exe",
       ).fsPath;
     } else {
       dmReaderPath = "dm-reader.exe";
@@ -44,13 +44,20 @@ const getDmReaderPath = (): string => {
   return dmReaderPath;
 };
 
-const getPlayerAvatarUrl = async (userId: number): Promise<string | undefined> => {
+const getPlayerAvatarUrl = async (
+  userId: number,
+): Promise<string | undefined> => {
   if (userId <= 0) return undefined;
   try {
     const url = `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${userId}&size=48x48&format=Png&isCircular=true`;
     const res = await fetch(url);
     const data: any = await res.json();
-    if (data && data.data && data.data[0] && data.data[0].state === "Completed") {
+    if (
+      data &&
+      data.data &&
+      data.data[0] &&
+      data.data[0].state === "Completed"
+    ) {
       return data.data[0].imageUrl;
     }
   } catch (e) {
@@ -77,13 +84,16 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
         const list = Array.isArray(parsed) ? parsed : [];
         const processes: RobloxProcess[] = list.map((item: any) => ({
           pid: item.pid,
-          name: (item.name && item.name !== "") ? item.name : "Roblox Client",
-          title: item.dataModelFound === false
-            ? "⚠️ Offsets/DataModel Failed (Click to set Version Hash)"
-            : (item.placeId > 0 ? `Playing Place ID: ${item.placeId}` : "Home Screen"),
+          name: item.name && item.name !== "" ? item.name : "Roblox Client",
+          title:
+            item.dataModelFound === false
+              ? "⚠️ Offsets/DataModel Failed (Click to set Version Hash)"
+              : item.placeId > 0
+                ? `Playing Place ID: ${item.placeId}`
+                : "Home Screen",
           userId: item.userId || 0,
           versionHash: item.versionHash || "",
-          dataModelFound: item.dataModelFound ?? true
+          dataModelFound: item.dataModelFound ?? true,
         }));
         resolve(processes);
       } catch (e) {
@@ -97,14 +107,15 @@ const updatePidStatusBar = () => {
   if (!pidStatusBarItem) {
     pidStatusBarItem = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left,
-      10
+      10,
     );
     pidStatusBarItem.command = "luau-lsp.selectRobloxPid";
   }
 
   if (activePid === undefined) {
     pidStatusBarItem.text = "$(link) Roblox LSP: Auto Detect";
-    pidStatusBarItem.tooltip = "Click to select a specific Roblox process PID for autocompletion.";
+    pidStatusBarItem.tooltip =
+      "Click to select a specific Roblox process PID for autocompletion.";
   } else {
     pidStatusBarItem.text = `$(link) Roblox LSP: PID ${activePid}`;
     pidStatusBarItem.tooltip = `Currently attached to Roblox PID ${activePid}. Click to change.`;
@@ -114,7 +125,11 @@ const updatePidStatusBar = () => {
 
 const checkShowPidStatusBar = () => {
   const config = vscode.workspace.getConfiguration("luau-lsp.sourcemap");
-  if (config.get<boolean>("enabled") && config.get<string>("type") === "dm-reader" && process.platform === "win32") {
+  if (
+    config.get<boolean>("enabled") &&
+    config.get<string>("type") === "dm-reader" &&
+    process.platform === "win32"
+  ) {
     updatePidStatusBar();
   } else {
     if (pidStatusBarItem) {
@@ -122,7 +137,6 @@ const checkShowPidStatusBar = () => {
     }
   }
 };
-
 
 const getStudioPluginValue = <T>(key: string, defaultValue: T): T => {
   const newInspect = vscode.workspace
@@ -161,8 +175,11 @@ const setupStudioPlugin = async (client: LanguageClient | undefined) => {
   vscode.env.openExternal(vscode.Uri.parse(STUDIO_PLUGIN_URL));
 };
 
+const TYPE_DEFINITIONS_BASE_URL =
+  "https://roblox-live-lsp.pages.dev";
+
 const globalTypesEndpointForSecurityLevel = (securityLevel: string) => {
-  return `https://luau-lsp.pages.dev/type-definitions/globalTypes.${securityLevel}.d.luau`;
+  return `${TYPE_DEFINITIONS_BASE_URL}/globalTypes.${securityLevel}.d.luau`;
 };
 
 const globalTypesUri = (
@@ -299,9 +316,15 @@ const cleanupSourcemapDisposables = async (
 
   // Clean up stubs and temporary live sourcemap on extension side
   try {
-    const tempDir = path.join(process.env.TEMP || process.env.TMP || os.tmpdir(), `roblox-lsp-${process.pid}`);
+    const tempDir = path.join(
+      process.env.TEMP || process.env.TMP || os.tmpdir(),
+      `roblox-lsp-${process.pid}`,
+    );
     const tempDirUri = vscode.Uri.file(tempDir);
-    await vscode.workspace.fs.delete(tempDirUri, { recursive: true, useTrash: false });
+    await vscode.workspace.fs.delete(tempDirUri, {
+      recursive: true,
+      useTrash: false,
+    });
   } catch (e) {
     // Ignore error
   }
@@ -327,7 +350,8 @@ const startSourcemapGeneration = async (
 
   const loggingFunc = client ? client.info.bind(client) : console.log;
   loggingFunc(
-    `Starting sourcemap generation for ${workspaceFolder.name
+    `Starting sourcemap generation for ${
+      workspaceFolder.name
     } (${workspaceFolder.uri.toString(true)})`,
   );
 
@@ -335,16 +359,22 @@ const startSourcemapGeneration = async (
 
   const spawnChildProcess = async () => {
     loggingFunc(
-      `Spawning sourcemap generator for ${workspaceFolder.name
+      `Spawning sourcemap generator for ${
+        workspaceFolder.name
       } (${workspaceFolder.uri.toString(true)})`,
     );
 
     let childProcess;
-    const sourcemapType = config.get<string>("type", process.platform === "win32" ? "dm-reader" : "rojo");
+    const sourcemapType = config.get<string>(
+      "type",
+      process.platform === "win32" ? "dm-reader" : "rojo",
+    );
 
     if (sourcemapType === "dm-reader") {
       if (process.platform !== "win32") {
-        vscode.window.showErrorMessage("dm-reader is only supported on Windows.");
+        vscode.window.showErrorMessage(
+          "dm-reader is only supported on Windows.",
+        );
         return;
       }
 
@@ -354,22 +384,33 @@ const startSourcemapGeneration = async (
           dmReaderPath = vscode.Uri.joinPath(
             extensionContext.extensionUri,
             "bin",
-            "dm-reader.exe"
+            "dm-reader.exe",
           ).fsPath;
         } else {
           dmReaderPath = "dm-reader.exe";
         }
       }
 
-      const tempDir = path.join(process.env.TEMP || process.env.TMP || os.tmpdir(), `roblox-lsp-${process.pid}`);
+      const tempDir = path.join(
+        process.env.TEMP || process.env.TMP || os.tmpdir(),
+        `roblox-lsp-${process.pid}`,
+      );
       const tempDirUri = vscode.Uri.file(tempDir);
       await vscode.workspace.fs.createDirectory(tempDirUri);
 
-      const sourcemapFileUri = vscode.Uri.joinPath(tempDirUri, "sourcemap.json");
+      const sourcemapFileUri = vscode.Uri.joinPath(
+        tempDirUri,
+        "sourcemap.json",
+      );
       const stubsUri = vscode.Uri.joinPath(tempDirUri, "stubs");
       await vscode.workspace.fs.createDirectory(stubsUri);
 
-      const args = ["--out", sourcemapFileUri.fsPath, "--stubs", stubsUri.fsPath];
+      const args = [
+        "--out",
+        sourcemapFileUri.fsPath,
+        "--stubs",
+        stubsUri.fsPath,
+      ];
       if (activePid !== undefined) {
         args.push("--pid", activePid.toString());
       }
@@ -382,15 +423,15 @@ const startSourcemapGeneration = async (
       const notifyClientOfSourcemapChange = () => {
         if (client) {
           client.sendNotification("$/roblox/updateSourcemap", {
-            path: sourcemapFileUri.fsPath
+            path: sourcemapFileUri.fsPath,
           });
           client.sendNotification("workspace/didChangeWatchedFiles", {
             changes: [
               {
                 uri: sourcemapFileUri.toString(),
-                type: 2 // Changed
-              }
-            ]
+                type: 2, // Changed
+              },
+            ],
           });
         }
       };
@@ -404,7 +445,7 @@ const startSourcemapGeneration = async (
       addSourcemapDisposable(workspaceFolder, {
         dispose: () => {
           fs.unwatchFile(sourcemapFileUri.fsPath);
-        }
+        },
       });
 
       // Also check existing file size after 1.5s in case dm-reader wrote quickly
@@ -416,12 +457,14 @@ const startSourcemapGeneration = async (
               notifyClientOfSourcemapChange();
             }
           }
-        } catch (_) { }
+        } catch (_) {}
       }, 1500);
 
       childProcess.stdout.on("data", (data) => {
         const text = data.toString();
-        const match = text.match(/Found Roblox PID:\s*(\d+)/) || text.match(/Reconnected to PID:\s*(\d+)/);
+        const match =
+          text.match(/Found Roblox PID:\s*(\d+)/) ||
+          text.match(/Reconnected to PID:\s*(\d+)/);
         if (match) {
           activePid = parseInt(match[1], 10);
           updatePidStatusBar();
@@ -650,7 +693,7 @@ const startPluginServer = async (client: LanguageClient | undefined) => {
         .status(413)
         .send(
           `Result is too large. Limit: ${bytesFormat(err.limit)}, Received: ${bytesFormat(err.received)}.\n` +
-          `Increase your available limits by updating the 'luau-lsp.studioPlugin.maximumRequestBodySize' property in VSCode, or by reducing the include list in the Studio Plugin settings`,
+            `Increase your available limits by updating the 'luau-lsp.studioPlugin.maximumRequestBodySize' property in VSCode, or by reducing the include list in the Studio Plugin settings`,
         );
     }
   };
@@ -712,7 +755,9 @@ export const onActivate = async (
   context.subscriptions.push(
     vscode.commands.registerCommand("luau-lsp.selectRobloxPid", async () => {
       if (process.platform !== "win32") {
-        vscode.window.showErrorMessage("Roblox client PID selection is only supported on Windows.");
+        vscode.window.showErrorMessage(
+          "Roblox client PID selection is only supported on Windows.",
+        );
         return;
       }
       const processes = await getRobloxProcesses();
@@ -721,11 +766,13 @@ export const onActivate = async (
       items.push({
         label: "Auto Detect",
         description: "Automatically find and attach to RobloxPlayerBeta.exe",
-        picked: activePid === undefined
+        picked: activePid === undefined,
       });
 
       for (const p of processes) {
-        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("person");
+        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon(
+          "person",
+        );
         if (p.userId && p.userId > 0) {
           const avatarUrl = await getPlayerAvatarUrl(p.userId);
           if (avatarUrl) {
@@ -736,19 +783,20 @@ export const onActivate = async (
         items.push({
           label: `${p.name} (PID: ${p.pid})`,
           description: p.title,
-          detail: p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
+          detail:
+            p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
           picked: activePid === p.pid,
-          iconPath: iconPath
+          iconPath: iconPath,
         });
       }
 
       items.push({
         label: "Enter PID Manually...",
-        description: "Manually input a process ID"
+        description: "Manually input a process ID",
       });
 
       const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: "Select a Roblox process to connect to"
+        placeHolder: "Select a Roblox process to connect to",
       });
 
       if (!selected) return;
@@ -761,9 +809,10 @@ export const onActivate = async (
           prompt: "Enter Roblox Process ID (PID)",
           validateInput: (val) => {
             const num = parseInt(val, 10);
-            if (isNaN(num) || num <= 0) return "Please enter a valid positive number";
+            if (isNaN(num) || num <= 0)
+              return "Please enter a valid positive number";
             return null;
-          }
+          },
         });
         if (input) {
           activePid = parseInt(input, 10);
@@ -779,10 +828,11 @@ export const onActivate = async (
             const inputVersion = await vscode.window.showInputBox({
               prompt: `Offsets/DataModel failed for Roblox PID ${activePid}. Enter Roblox Version Hash:`,
               value: foundProc.versionHash || activeCustomVersionHash || "",
-              placeHolder: "version-ddf02245bdbb428c"
+              placeHolder: "version-ddf02245bdbb428c",
             });
             if (inputVersion !== undefined) {
-              activeCustomVersionHash = inputVersion.trim() !== "" ? inputVersion.trim() : undefined;
+              activeCustomVersionHash =
+                inputVersion.trim() !== "" ? inputVersion.trim() : undefined;
             }
           }
         }
@@ -795,7 +845,7 @@ export const onActivate = async (
           startSourcemapGeneration(platformContext.client, folder);
         }
       }
-    })
+    }),
   );
 
   checkShowPidStatusBar();

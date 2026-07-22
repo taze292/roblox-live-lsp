@@ -48,5 +48,6 @@ trace.json
 *.out
 *.app
 
-# Python venvs
+# Python
 .venv
+__pycache__/

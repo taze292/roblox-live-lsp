@@ -1,5 +1,5 @@
 # Cloudflare Pages Redirects
-/ https://github.com/JohnnyMorganz/luau-lsp
+/ https://github.com/notpoiu/roblox-live-lsp
 
 # In future, we want to move the type definitions in a separate folder
 # For now, let's serve it as a redirect
