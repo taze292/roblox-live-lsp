@@ -58,9 +58,11 @@ jobs:
 
       - name: Create Pull Request
         id: create_pull_request
-        uses: peter-evans/create-pull-request@v6
+        uses: peter-evans/create-pull-request@v7
         with:
-          path: src/luau-lsp
+          add-paths: |
+            src/luau-lsp/scripts/globalTypes*.d.luau
+            src/luau-lsp/scripts/api-docs/**
           title: Update to latest types dump
           body: |
             Pulls in latest types dump
