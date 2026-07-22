@@ -10,6 +10,7 @@ on:
     paths:
       - "src/luau-lsp/scripts/dumpRobloxTypes.py"
       - "src/luau-lsp/scripts/mergeEnvironmentTypes.py"
+      - "src/luau-lsp/scripts/typesToMerge.d.luau"
       - ".github/workflows/update-types-dump.yml"
 
 permissions:
