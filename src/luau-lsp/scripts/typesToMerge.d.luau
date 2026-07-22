@@ -417,6 +417,19 @@ type debug = {
     ]]
     setupvalue: (func_or_level: AnyFunction | number, index: number, value: any) -> (),
 
+    --[[
+        Alias for getrawmetatable. Returns the raw metatable of an object, bypassing __metatable.
+        @param object any -- The object whose metatable to retrieve.
+        @return AnyTable? -- The raw metatable, or nil.
+    ]]
+    getmetatable: (object: any) -> AnyTable?,
+    --[[
+        Alias for setrawmetatable. Forcibly sets the metatable of a value, bypassing __metatable.
+        @param object any -- The value whose metatable to overwrite.
+        @param metatable AnyTable -- The new metatable.
+    ]]
+    setmetatable: (object: any, metatable: AnyTable) -> (),
+
     getinfo: (func_or_level: AnyFunction | number) -> DebugInfo,
 }
 declare debug: debug & typeof(debug)
