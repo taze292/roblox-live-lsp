@@ -3,7 +3,7 @@ import { Server } from "http";
 import express, { ErrorRequestHandler } from "express";
 import { format as bytesFormat } from "bytes";
 import { fetch } from "undici";
-import { spawn } from "child_process";
+import { spawn, exec } from "child_process";
 import { LanguageClient } from "vscode-languageclient/node";
 import { AddArgCallback, PlatformContext } from "./extension";
 
@@ -11,6 +11,108 @@ import * as utils from "./utils";
 
 let pluginServer: Server | undefined = undefined;
 let extensionContext: vscode.ExtensionContext | undefined = undefined;
+interface RobloxProcess {
+  pid: number;
+  name: string;
+  title: string;
+  userId?: number;
+}
+
+let activePid: number | undefined = undefined;
+let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
+
+const getDmReaderPath = (): string => {
+  const config = vscode.workspace.getConfiguration("luau-lsp.sourcemap");
+  let dmReaderPath = config.get<string>("dmReaderPath", "").trim();
+  if (dmReaderPath === "") {
+    if (extensionContext) {
+      dmReaderPath = vscode.Uri.joinPath(
+        extensionContext.extensionUri,
+        "bin",
+        "dm-reader.exe"
+      ).fsPath;
+    } else {
+      dmReaderPath = "dm-reader.exe";
+    }
+  }
+  return dmReaderPath;
+};
+
+const getPlayerAvatarUrl = async (userId: number): Promise<string | undefined> => {
+  if (userId <= 0) return undefined;
+  try {
+    const url = `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${userId}&size=48x48&format=Png&isCircular=true`;
+    const res = await fetch(url);
+    const data: any = await res.json();
+    if (data && data.data && data.data[0] && data.data[0].state === "Completed") {
+      return data.data[0].imageUrl;
+    }
+  } catch (e) {
+    // Ignore error
+  }
+  return undefined;
+};
+
+const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") {
+      resolve([]);
+      return;
+    }
+
+    const dmReaderPath = getDmReaderPath();
+    exec(`"${dmReaderPath}" --clients`, (err, stdout) => {
+      if (err || !stdout) {
+        resolve([]);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout.trim());
+        const list = Array.isArray(parsed) ? parsed : [];
+        const processes: RobloxProcess[] = list.map((item: any) => ({
+          pid: item.pid,
+          name: (item.name && item.name !== "") ? item.name : "Roblox Client",
+          title: item.placeId > 0 ? `Playing Place ID: ${item.placeId}` : "Home Screen",
+          userId: item.userId || 0
+        }));
+        resolve(processes);
+      } catch (e) {
+        resolve([]);
+      }
+    });
+  });
+};
+
+const updatePidStatusBar = () => {
+  if (!pidStatusBarItem) {
+    pidStatusBarItem = vscode.window.createStatusBarItem(
+      vscode.StatusBarAlignment.Left,
+      10
+    );
+    pidStatusBarItem.command = "luau-lsp.selectRobloxPid";
+  }
+
+  if (activePid === undefined) {
+    pidStatusBarItem.text = "$(link) Roblox LSP: Auto Detect";
+    pidStatusBarItem.tooltip = "Click to select a specific Roblox process PID for autocompletion.";
+  } else {
+    pidStatusBarItem.text = `$(link) Roblox LSP: PID ${activePid}`;
+    pidStatusBarItem.tooltip = `Currently attached to Roblox PID ${activePid}. Click to change.`;
+  }
+  pidStatusBarItem.show();
+};
+
+const checkShowPidStatusBar = () => {
+  const config = vscode.workspace.getConfiguration("luau-lsp.sourcemap");
+  if (config.get<boolean>("enabled") && config.get<string>("type") === "dm-reader" && process.platform === "win32") {
+    updatePidStatusBar();
+  } else {
+    if (pidStatusBarItem) {
+      pidStatusBarItem.hide();
+    }
+  }
+};
+
 
 const getStudioPluginValue = <T>(key: string, defaultValue: T): T => {
   const newInspect = vscode.workspace
@@ -246,6 +348,9 @@ const startSourcemapGeneration = async (
       const sourcemapFileUri = utils.resolveUri(workspaceFolder.uri, sourcemapFileName);
 
       const args = ["--out", sourcemapFileUri.fsPath];
+      if (activePid !== undefined) {
+        args.push("--pid", activePid.toString());
+      }
       
       const stubsUri = vscode.Uri.joinPath(workspaceFolder.uri, ".lsp-stubs");
       await vscode.workspace.fs.createDirectory(stubsUri);
@@ -527,6 +632,85 @@ export const onActivate = async (
   context: vscode.ExtensionContext,
 ) => {
   extensionContext = context;
+  context.subscriptions.push(
+    vscode.commands.registerCommand("luau-lsp.selectRobloxPid", async () => {
+      if (process.platform !== "win32") {
+        vscode.window.showErrorMessage("Roblox client PID selection is only supported on Windows.");
+        return;
+      }
+      const processes = await getRobloxProcesses();
+      const items: vscode.QuickPickItem[] = [];
+
+      items.push({
+        label: "Auto Detect",
+        description: "Automatically find and attach to RobloxPlayerBeta.exe",
+        picked: activePid === undefined
+      });
+
+      for (const p of processes) {
+        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("person");
+        if (p.userId && p.userId > 0) {
+          const avatarUrl = await getPlayerAvatarUrl(p.userId);
+          if (avatarUrl) {
+            iconPath = vscode.Uri.parse(avatarUrl);
+          }
+        }
+
+        items.push({
+          label: `${p.name} (PID: ${p.pid})`,
+          description: p.title,
+          detail: p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
+          picked: activePid === p.pid,
+          iconPath: iconPath
+        });
+      }
+
+      items.push({
+        label: "Enter PID Manually...",
+        description: "Manually input a process ID"
+      });
+
+      const selected = await vscode.window.showQuickPick(items, {
+        placeHolder: "Select a Roblox process to connect to"
+      });
+
+      if (!selected) return;
+
+      if (selected.label === "Auto Detect") {
+        activePid = undefined;
+      } else if (selected.label === "Enter PID Manually...") {
+        const input = await vscode.window.showInputBox({
+          prompt: "Enter Roblox Process ID (PID)",
+          validateInput: (val) => {
+            const num = parseInt(val, 10);
+            if (isNaN(num) || num <= 0) return "Please enter a valid positive number";
+            return null;
+          }
+        });
+        if (input) {
+          activePid = parseInt(input, 10);
+        } else {
+          return;
+        }
+      } else {
+        const match = selected.label.match(/\(PID:\s*(\d+)\)/);
+        if (match) {
+          activePid = parseInt(match[1], 10);
+        }
+      }
+
+      updatePidStatusBar();
+
+      if (vscode.workspace.workspaceFolders) {
+        for (const folder of vscode.workspace.workspaceFolders) {
+          startSourcemapGeneration(platformContext.client, folder);
+        }
+      }
+    })
+  );
+
+  checkShowPidStatusBar();
+
   const startSourcemapGenerationForAllFolders = () => {
     if (vscode.workspace.workspaceFolders) {
       for (const folder of vscode.workspace.workspaceFolders) {
@@ -551,6 +735,7 @@ export const onActivate = async (
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("luau-lsp.sourcemap")) {
+        checkShowPidStatusBar();
         if (vscode.workspace.workspaceFolders) {
           for (const folder of vscode.workspace.workspaceFolders) {
             const config = vscode.workspace.getConfiguration(
@@ -630,6 +815,10 @@ export const postLanguageServerStart = async (
 };
 
 export const onDeactivate = () => {
+  if (pidStatusBarItem) {
+    pidStatusBarItem.dispose();
+    pidStatusBarItem = undefined;
+  }
   return [
     ...Array.from(sourcemapDisposables.keys()).map((workspace) =>
       cleanupSourcemapDisposables(workspace),

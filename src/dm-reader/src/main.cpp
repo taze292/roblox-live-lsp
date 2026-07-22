@@ -53,6 +53,64 @@ static bool write_file(const std::string& path, const std::string& content) {
     return true;
 }
 
+
+static void list_clients() {
+    // Scan all processes
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) {
+        std::cout << "[]\n";
+        return;
+    }
+
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snap, &entry)) { CloseHandle(snap); std::cout << "[]\n"; return; }
+
+    std::vector<int> pids;
+    do {
+        if (std::wstring(entry.szExeFile) == L"RobloxPlayerBeta.exe") {
+            pids.push_back(static_cast<int>(entry.th32ProcessID));
+        }
+    } while (Process32NextW(snap, &entry));
+    CloseHandle(snap);
+
+    std::cout << "[";
+    bool first = true;
+
+    for (int pid : pids) {
+        try {
+            Process proc(pid);
+            auto dm = find_datamodel(proc);
+            if (!dm) continue;
+
+            std::int64_t placeId = proc.read<std::int64_t>(dm->addr + offset("DataModel", "PlaceId"));
+            std::string playerName = "";
+            std::int64_t userId = 0;
+
+            auto players = dm->FindFirstChildOfClass("Players");
+            if (players) {
+                std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Players", "LocalPlayer"));
+                if (lpAddr) {
+                    playerName = RBXInstance{lpAddr, &proc}.Name();
+                    userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+                }
+            }
+
+            if (!first) std::cout << ",";
+            std::cout << "{\n"
+                      << "  \"pid\": " << pid << ",\n"
+                      << "  \"placeId\": " << placeId << ",\n"
+                      << "  \"name\": \"" << json_escape(playerName) << "\",\n"
+                      << "  \"userId\": " << userId << "\n"
+                      << "}";
+            first = false;
+        } catch (...) {
+            // Ignore failure to open/read a specific client
+        }
+    }
+    std::cout << "]\n";
+}
+
 static void log(const char* msg) {
     std::cout << "[dm-reader] " << msg << "\n" << std::flush;
 }
@@ -61,6 +119,20 @@ static void log(const char* msg) {
 // Main
 // ---------------------------------------------------------------------------
 int main(int argc, char* argv[]) {
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--clients") {
+            try {
+                fetch_offsets();
+                list_clients();
+            } catch (...) {
+                std::cout << "[]\n";
+            }
+            return 0;
+        }
+    }
+
     std::string outPath  = "sourcemap.json";
     std::string stubDir  = "stubs";
     int         pollMs   = 500;

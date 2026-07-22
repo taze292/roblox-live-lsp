@@ -152,6 +152,10 @@
         "command": "luau-lsp.requireGraphForFile",
         "title": "Luau: View Require Graph for current file",
         "enablement": "resourceLangId == luau"
+      },
+      {
+        "command": "luau-lsp.selectRobloxPid",
+        "title": "Luau: Select Roblox PID"
       }
     ],
     "menus": {
