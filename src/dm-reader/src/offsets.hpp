@@ -29,6 +29,7 @@ inline std::uintptr_t offset(const std::string& category, const std::string& fie
 // HTTP fetch (WinINet — no extra deps)
 // ---------------------------------------------------------------------------
 #include <wininet.h>
+#include <iostream>
 #pragma comment(lib, "wininet.lib")
 
 namespace detail {
@@ -45,7 +46,23 @@ inline std::string wininet_get(const std::wstring& host, const std::wstring& pat
                                      INTERNET_FLAG_SECURE | INTERNET_FLAG_NO_CACHE_WRITE, 0);
     if (!req) { InternetCloseHandle(conn); InternetCloseHandle(session); throw std::runtime_error("HttpOpenRequest failed"); }
 
-    HttpSendRequestW(req, nullptr, 0, nullptr, 0);
+    if (!HttpSendRequestW(req, nullptr, 0, nullptr, 0)) {
+        InternetCloseHandle(req);
+        InternetCloseHandle(conn);
+        InternetCloseHandle(session);
+        throw std::runtime_error("HttpSendRequest failed");
+    }
+
+    DWORD statusCode = 0;
+    DWORD statusCodeSize = sizeof(statusCode);
+    if (HttpQueryInfoW(req, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusCodeSize, nullptr)) {
+        if (statusCode != 200) {
+            InternetCloseHandle(req);
+            InternetCloseHandle(conn);
+            InternetCloseHandle(session);
+            throw std::runtime_error("HTTP status code: " + std::to_string(statusCode));
+        }
+    }
 
     std::string body;
     char buf[4096];
@@ -61,9 +78,38 @@ inline std::string wininet_get(const std::wstring& host, const std::wstring& pat
 
 } // namespace detail
 
-// Call once at startup. Throws on network failure or parse error.
-inline void fetch_offsets() {
-    std::string body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
+// Call to populate offset table. Tries version-specific URL first if versionHash provided, otherwise falls back to LIVE.
+inline void fetch_offsets(const std::string& versionHash = "") {
+    std::string body;
+    bool loadedVersionSpecific = false;
+
+    if (!versionHash.empty()) {
+        std::vector<std::string> candidatePaths = {
+            "/" + versionHash + "/offsets.json",
+            "/" + versionHash + "/Offsets.json"
+        };
+        for (const auto& pathStr : candidatePaths) {
+            std::wstring wpath(pathStr.begin(), pathStr.end());
+            try {
+                std::cerr << "[dm-reader] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
+                body = detail::wininet_get(L"offsets.imtheo.lol", wpath);
+                loadedVersionSpecific = true;
+                std::cerr << "[dm-reader] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
+                break;
+            } catch (const std::exception& e) {
+                std::cerr << "[dm-reader] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
+            }
+        }
+    }
+
+    if (!loadedVersionSpecific) {
+        std::cerr << "[dm-reader] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
+        try {
+            body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
+        } catch (...) {
+            body = detail::wininet_get(L"offsets.imtheo.lol", L"/offsets.json");
+        }
+    }
 
     nlohmann::json doc;
     try {
@@ -72,11 +118,17 @@ inline void fetch_offsets() {
         throw std::runtime_error(std::string("Offset JSON parse error: ") + e.what());
     }
 
-    auto it = doc.find("Offsets");
-    if (it == doc.end() || !it->is_object())
-        throw std::runtime_error("Offset fetch returned no 'Offsets' key");
+    const nlohmann::json* offsetsObj = nullptr;
+    if (doc.contains("Offsets") && doc["Offsets"].is_object()) {
+        offsetsObj = &doc["Offsets"];
+    } else if (doc.is_object()) {
+        offsetsObj = &doc;
+    } else {
+        throw std::runtime_error("Offset fetch returned invalid JSON structure");
+    }
 
-    for (auto& [cat, fields] : it->items()) {
+    g_offsets.clear();
+    for (auto& [cat, fields] : offsetsObj->items()) {
         if (!fields.is_object()) continue;
         for (auto& [field, val] : fields.items()) {
             if (val.is_number_integer()) {

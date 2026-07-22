@@ -35,15 +35,30 @@ static int find_roblox_pid() {
     entry.dwSize = sizeof(entry);
     if (!Process32FirstW(snap, &entry)) { CloseHandle(snap); return 0; }
 
+    std::vector<int> pids;
     do {
-        if (std::wstring(entry.szExeFile) == L"RobloxPlayerBeta.exe") {
-            CloseHandle(snap);
-            return static_cast<int>(entry.th32ProcessID);
+        std::wstring exe = entry.szExeFile;
+        if (exe == L"RobloxPlayerBeta.exe") {
+            pids.push_back(static_cast<int>(entry.th32ProcessID));
         }
     } while (Process32NextW(snap, &entry));
-
     CloseHandle(snap);
-    return 0;
+
+    if (pids.empty()) return 0;
+
+    // Prioritize PIDs with valid DataModel if offsets are available
+    if (!g_offsets.empty()) {
+        for (int pid : pids) {
+            try {
+                Process proc(pid);
+                if (find_datamodel(proc)) {
+                    return pid;
+                }
+            } catch (...) {}
+        }
+    }
+
+    return pids[0];
 }
 
 static bool write_file(const std::string& path, const std::string& content) {
@@ -64,6 +79,10 @@ static bool write_file(const std::string& path, const std::string& content) {
 
 
 static void list_clients() {
+    try {
+        fetch_offsets("");
+    } catch (...) {}
+
     // Scan all processes
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) {
@@ -89,6 +108,10 @@ static void list_clients() {
     for (int pid : pids) {
         try {
             Process proc(pid);
+            std::string versionHash = proc.get_version_hash();
+            if (!versionHash.empty()) {
+                try { fetch_offsets(versionHash); } catch (...) {}
+            }
             auto dm = find_datamodel(proc);
             if (!dm) continue;
 
@@ -174,21 +197,16 @@ int main(int argc, char* argv[]) {
         else if (arg == "--pid"      && i+1 < argc) { pid      = std::stoi(argv[++i]); }
     }
 
-    // 1. Fetch offsets
-    log("Fetching offsets from imtheo.lol...");
+    // Initial offset fetch so find_datamodel has working offset table
     try {
-        fetch_offsets();
-        log("Offsets loaded.");
-    } catch (const std::exception& e) {
-        std::cerr << "[dm-reader] Offset fetch failed: " << e.what() << "\n";
-        return 1;
-    }
+        fetch_offsets("");
+    } catch (...) {}
 
     // Write empty sourcemap and clear stubs on startup to reset LSP state
     write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
     clear_stubs_dir(stubDir, emitStubs);
 
-    // 2. Find Roblox
+    // 1. Find Roblox
     if (!pid) {
         log("Looking for RobloxPlayerBeta.exe...");
         while (!pid) {
@@ -201,18 +219,32 @@ int main(int argc, char* argv[]) {
         std::cout << "[dm-reader] Found Roblox PID: " << pid << "\n" << std::flush;
     }
 
-    // 3. Open process
+    // 2. Open process & fetch version offsets
     std::unique_ptr<Process> proc;
     try {
         proc = std::make_unique<Process>(pid);
+        std::string imagePath = proc->get_image_path();
+        std::string versionHash = proc->get_version_hash();
+        if (!imagePath.empty()) {
+            std::cout << "[dm-reader] Process path: " << imagePath << "\n" << std::flush;
+        }
+        if (!versionHash.empty()) {
+            std::cout << "[dm-reader] Detected Roblox version hash: " << versionHash << "\n" << std::flush;
+        }
+        try {
+            fetch_offsets(versionHash);
+            log("Offsets loaded.");
+        } catch (const std::exception& e) {
+            std::cerr << "[dm-reader] Warning: Offset fetch failed (" << e.what() << "). Will retry when DataModel is polled.\n" << std::flush;
+        }
         log("Process opened.");
         clear_stubs_dir(stubDir, emitStubs);
     } catch (const std::exception& e) {
-        std::cerr << "[dm-reader] Failed to open process: " << e.what() << "\n";
-        return 1;
+        std::cerr << "[dm-reader] Failed to open process: " << e.what() << "\n" << std::flush;
     }
 
     // 4. Poll loop
+    std::uintptr_t lastDmAddr = 0;
     std::string lastJson;
     log("Starting poll loop...");
 
@@ -220,17 +252,36 @@ int main(int argc, char* argv[]) {
         try {
             auto dm = find_datamodel(*proc);
             if (!dm) {
-                log("DataModel not found, waiting...");
+                if (!lastJson.empty()) {
+                    write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
+                    clear_stubs_dir(stubDir, emitStubs);
+                    lastJson.clear();
+                    lastDmAddr = 0;
+                    std::cout << "[dm-reader] Wrote reset sourcemap (DataModel lost)\n" << std::flush;
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                 continue;
             }
 
             // Don't touch the sourcemap when on the Roblox home screen (LuaApp).
             if (is_lua_app(*dm)) {
-                log("LuaApp (home screen) detected — skipping sourcemap write.");
-                lastJson.clear(); // force a fresh write when a real game loads
+                if (!lastJson.empty()) {
+                    write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
+                    clear_stubs_dir(stubDir, emitStubs);
+                    lastJson.clear();
+                    lastDmAddr = 0;
+                    std::cout << "[dm-reader] Wrote reset sourcemap (LuaApp home screen)\n" << std::flush;
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                 continue;
+            }
+
+            // If DataModel address changed (e.g. joined a new place in the same client instance)
+            if (dm->addr != lastDmAddr) {
+                std::cout << "[dm-reader] DataModel changed (0x" << std::hex << lastDmAddr << " -> 0x" << dm->addr << std::dec << ")\n" << std::flush;
+                lastDmAddr = dm->addr;
+                lastJson.clear();
+                clear_stubs_dir(stubDir, emitStubs);
             }
 
             std::string json = build_sourcemap(*dm, stubDir, emitStubs);
@@ -263,6 +314,11 @@ int main(int argc, char* argv[]) {
             std::cout << "[dm-reader] Reconnected to PID: " << pid << "\n" << std::flush;
             try {
                 proc = std::make_unique<Process>(pid);
+                std::string versionHash = proc->get_version_hash();
+                if (!versionHash.empty()) {
+                    std::cout << "[dm-reader] Reconnected version hash: " << versionHash << "\n" << std::flush;
+                }
+                fetch_offsets(versionHash);
                 clear_stubs_dir(stubDir, emitStubs);
             } catch (...) {
                 pid = 0;

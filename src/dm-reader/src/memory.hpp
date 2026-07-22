@@ -106,6 +106,31 @@ public:
     Process(const Process&) = delete;
     Process& operator=(const Process&) = delete;
 
+    std::string get_image_path() const {
+        wchar_t pathBuf[MAX_PATH] = {0};
+        DWORD size = MAX_PATH;
+        if (QueryFullProcessImageNameW(handle_, 0, pathBuf, &size)) {
+            char utf8Buf[MAX_PATH * 4] = {0};
+            WideCharToMultiByte(CP_UTF8, 0, pathBuf, -1, utf8Buf, sizeof(utf8Buf), nullptr, nullptr);
+            return std::string(utf8Buf);
+        }
+        return {};
+    }
+
+    std::string get_version_hash() const {
+        std::string path = get_image_path();
+        std::size_t pos = path.find("version-");
+        if (pos != std::string::npos) {
+            std::size_t endPos = path.find_first_of("/\\", pos);
+            if (endPos != std::string::npos) {
+                return path.substr(pos, endPos - pos);
+            } else {
+                return path.substr(pos);
+            }
+        }
+        return {};
+    }
+
     std::vector<std::uint8_t> read_bytes(std::uintptr_t addr, std::size_t size) const {
         std::vector<std::uint8_t> buf(size, 0);
         SIZE_T nread = 0;

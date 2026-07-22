@@ -16,8 +16,6 @@ Write-Host "Preparing extension binaries..." -ForegroundColor Green
 $null = New-Item -ItemType Directory -Force -Path "src/luau-lsp/editors/code/bin"
 Copy-Item -Path "src/luau-lsp/build/Release/luau-lsp.exe" -Destination "src/luau-lsp/editors/code/bin/server.exe" -Force
 Copy-Item -Path "src/dm-reader/build/Release/dm-reader.exe" -Destination "src/luau-lsp/editors/code/bin/dm-reader.exe" -Force
-Copy-Item -Path "src/luau-lsp/build/Release/luau-lsp.exe" -Destination "luau-lsp.exe" -Force
-Copy-Item -Path "src/dm-reader/build/Release/dm-reader.exe" -Destination "dm-reader.exe" -Force
 
 Write-Host "Packaging extension..." -ForegroundColor Green
 Push-Location src/luau-lsp/editors/code

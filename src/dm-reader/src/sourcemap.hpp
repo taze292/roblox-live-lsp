@@ -17,9 +17,23 @@ static const std::unordered_set<std::string> kScriptClasses = {
 };
 
 // Classes too large / irrelevant to recurse into deeply for the LSP tree.
-// Workspace terrain and physics internals bloat the sourcemap for no benefit.
 static const std::unordered_set<std::string> kSkipChildren = {
-    "Terrain"
+    "Terrain", "CoreGui", "CorePackages", "PluginDebugService", "RobloxPluginGuiService", "NetworkClient", "PhysicsService", "Selection"
+};
+
+// Leaf geometry/physics/visual effect classes to omit when they have 0 children
+// to keep sourcemap size tiny and autocomplete lightning fast.
+static const std::unordered_set<std::string> kSkipEmptyLeafClasses = {
+    "Part", "MeshPart", "WedgePart", "CornerWedgePart", "TrussPart",
+    "Attachment", "Weld", "WeldConstraint", "Motor6D", "Snap", "Rotate", "RotateP", "RotateV", "Motor",
+    "Decal", "Texture", "SpecialMesh", "BlockMesh", "CylinderMesh", "FileMesh",
+    "ParticleEmitter", "Sparkles", "Smoke", "Fire", "Trail", "Beam",
+    "PointLight", "SpotLight", "SurfaceLight",
+    "TouchTransmitter", "ClickDetector", "ProximityPrompt",
+    "VectorForce", "AlignPosition", "AlignOrientation", "LinearVelocity", "Torque", "AngularVelocity",
+    "PlaneConstraint", "PrismaticConstraint", "RopeConstraint", "RodConstraint", "SpringConstraint", "UniversalConstraint", "HingeConstraint", "BallSocketConstraint", "CylindricalConstraint",
+    "Highlight", "HumanoidDescription", "WrapTarget", "WrapLayer", "SurfaceAppearance",
+    "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "DepthOfFieldEffect", "SunRaysEffect", "Atmosphere", "Sky"
 };
 
 // JSON escape a string (minimal — only what appears in Roblox names)
@@ -102,13 +116,30 @@ static void write_node(std::ostringstream& out, const RBXInstance& inst,
     } else if (!kSkipChildren.count(className)) {
         auto children = inst.GetChildren();
         if (!children.empty()) {
-            out << "\n";
-            for (std::size_t i = 0; i < children.size(); ++i) {
-                write_node(out, children[i], depth + 2, stubDir, emitStubs);
-                if (i + 1 < children.size()) out << ",";
-                out << "\n";
+            std::vector<RBXInstance> filteredChildren;
+            filteredChildren.reserve(children.size());
+            std::unordered_set<std::string> seenChildNames;
+
+            for (const auto& child : children) {
+                std::string childName = child.Name();
+                // If a child has no children and we already wrote a child with the exact same name under this parent,
+                // skip duplicate sibling names to avoid bloating the parent's property table.
+                if (child.GetChildren().empty() && seenChildNames.count(childName)) {
+                    continue;
+                }
+                seenChildNames.insert(childName);
+                filteredChildren.push_back(child);
             }
-            out << indent << "  ";
+
+            if (!filteredChildren.empty()) {
+                out << "\n";
+                for (std::size_t i = 0; i < filteredChildren.size(); ++i) {
+                    write_node(out, filteredChildren[i], depth + 2, stubDir, emitStubs);
+                    if (i + 1 < filteredChildren.size()) out << ",";
+                    out << "\n";
+                }
+                out << indent << "  ";
+            }
         }
     }
 
