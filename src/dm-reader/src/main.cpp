@@ -47,10 +47,19 @@ static int find_roblox_pid() {
 }
 
 static bool write_file(const std::string& path, const std::string& content) {
-    std::ofstream f(path, std::ios::out | std::ios::trunc);
-    if (!f) return false;
-    f << content;
-    return true;
+    namespace fs = std::filesystem;
+    try {
+        fs::path p(path);
+        if (p.has_parent_path()) {
+            fs::create_directories(p.parent_path());
+        }
+        std::ofstream f(path, std::ios::out | std::ios::trunc);
+        if (!f) return false;
+        f << content;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 
@@ -89,7 +98,7 @@ static void list_clients() {
 
             auto players = dm->FindFirstChildOfClass("Players");
             if (players) {
-                std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Players", "LocalPlayer"));
+                std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Player", "LocalPlayer"));
                 if (lpAddr) {
                     playerName = RBXInstance{lpAddr, &proc}.Name();
                     userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
@@ -113,6 +122,20 @@ static void list_clients() {
 
 static void log(const char* msg) {
     std::cout << "[dm-reader] " << msg << "\n" << std::flush;
+}
+
+static void clear_stubs_dir(const std::string& stub_dir, bool emit_stubs) {
+    if (!emit_stubs || stub_dir.empty()) return;
+    namespace fs = std::filesystem;
+    try {
+        if (fs::exists(stub_dir)) {
+            fs::remove_all(stub_dir);
+        }
+        fs::create_directories(stub_dir);
+        log("Cleared stubs directory.");
+    } catch (const std::exception& e) {
+        std::cerr << "[dm-reader] Failed to clear stubs directory: " << e.what() << "\n";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +184,10 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    // Write empty sourcemap and clear stubs on startup to reset LSP state
+    write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
+    clear_stubs_dir(stubDir, emitStubs);
+
     // 2. Find Roblox
     if (!pid) {
         log("Looking for RobloxPlayerBeta.exe...");
@@ -179,6 +206,7 @@ int main(int argc, char* argv[]) {
     try {
         proc = std::make_unique<Process>(pid);
         log("Process opened.");
+        clear_stubs_dir(stubDir, emitStubs);
     } catch (const std::exception& e) {
         std::cerr << "[dm-reader] Failed to open process: " << e.what() << "\n";
         return 1;
@@ -219,9 +247,14 @@ int main(int argc, char* argv[]) {
         } catch (const std::exception& e) {
             // Process likely died — wait and try to find a new one
             std::cerr << "[dm-reader] Error: " << e.what() << "\n";
+            std::cout << "[dm-reader] Disconnected from Roblox\n" << std::flush;
             pid  = 0;
             proc = nullptr;
             lastJson.clear();
+
+            // Write empty sourcemap on disconnect to reset LSP state
+            write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
+            clear_stubs_dir(stubDir, emitStubs);
 
             while (!pid) {
                 std::this_thread::sleep_for(std::chrono::seconds(2));
@@ -230,6 +263,7 @@ int main(int argc, char* argv[]) {
             std::cout << "[dm-reader] Reconnected to PID: " << pid << "\n" << std::flush;
             try {
                 proc = std::make_unique<Process>(pid);
+                clear_stubs_dir(stubDir, emitStubs);
             } catch (...) {
                 pid = 0;
             }

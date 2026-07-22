@@ -1,4 +1,7 @@
 import * as vscode from "vscode";
+import * as path from "path";
+import * as os from "os";
+import * as fs from "fs";
 import { Server } from "http";
 import express, { ErrorRequestHandler } from "express";
 import { format as bytesFormat } from "bytes";
@@ -286,13 +289,22 @@ const cleanupSourcemapDisposables = async (
     }
   }
   sourcemapDisposables.delete(workspaceFolder);
+
+  // Clean up stubs and temporary live sourcemap on extension side
+  try {
+    const tempDir = path.join(process.env.TEMP || process.env.TMP || os.tmpdir(), `roblox-lsp-${process.pid}`);
+    const tempDirUri = vscode.Uri.file(tempDir);
+    await vscode.workspace.fs.delete(tempDirUri, { recursive: true, useTrash: false });
+  } catch (e) {
+    // Ignore error
+  }
 };
 
 const startSourcemapGeneration = async (
   client: LanguageClient | undefined,
   workspaceFolder: vscode.WorkspaceFolder,
 ) => {
-  cleanupSourcemapDisposables(workspaceFolder);
+  await cleanupSourcemapDisposables(workspaceFolder);
 
   const config = vscode.workspace.getConfiguration(
     "luau-lsp.sourcemap",
@@ -308,8 +320,7 @@ const startSourcemapGeneration = async (
 
   const loggingFunc = client ? client.info.bind(client) : console.log;
   loggingFunc(
-    `Starting sourcemap generation for ${
-      workspaceFolder.name
+    `Starting sourcemap generation for ${workspaceFolder.name
     } (${workspaceFolder.uri.toString(true)})`,
   );
 
@@ -317,13 +328,12 @@ const startSourcemapGeneration = async (
 
   const spawnChildProcess = async () => {
     loggingFunc(
-      `Spawning sourcemap generator for ${
-        workspaceFolder.name
+      `Spawning sourcemap generator for ${workspaceFolder.name
       } (${workspaceFolder.uri.toString(true)})`,
     );
 
     let childProcess;
-    const sourcemapType = config.get<string>("type", "rojo");
+    const sourcemapType = config.get<string>("type", process.platform === "win32" ? "dm-reader" : "rojo");
 
     if (sourcemapType === "dm-reader") {
       if (process.platform !== "win32") {
@@ -344,19 +354,76 @@ const startSourcemapGeneration = async (
         }
       }
 
-      const sourcemapFileName = config.get<string>("sourcemapFile") ?? "sourcemap.json";
-      const sourcemapFileUri = utils.resolveUri(workspaceFolder.uri, sourcemapFileName);
+      const tempDir = path.join(process.env.TEMP || process.env.TMP || os.tmpdir(), `roblox-lsp-${process.pid}`);
+      const tempDirUri = vscode.Uri.file(tempDir);
+      await vscode.workspace.fs.createDirectory(tempDirUri);
 
-      const args = ["--out", sourcemapFileUri.fsPath];
+      const sourcemapFileUri = vscode.Uri.joinPath(tempDirUri, "sourcemap.json");
+      const stubsUri = vscode.Uri.joinPath(tempDirUri, "stubs");
+      await vscode.workspace.fs.createDirectory(stubsUri);
+
+      const args = ["--out", sourcemapFileUri.fsPath, "--stubs", stubsUri.fsPath];
       if (activePid !== undefined) {
         args.push("--pid", activePid.toString());
       }
-      
-      const stubsUri = vscode.Uri.joinPath(workspaceFolder.uri, ".lsp-stubs");
-      await vscode.workspace.fs.createDirectory(stubsUri);
-      args.push("--stubs", stubsUri.fsPath);
 
       childProcess = spawn(dmReaderPath, args, { cwd });
+
+      const notifyClientOfSourcemapChange = () => {
+        if (client) {
+          client.sendNotification("$/roblox/updateSourcemap", {
+            path: sourcemapFileUri.fsPath
+          });
+          client.sendNotification("workspace/didChangeWatchedFiles", {
+            changes: [
+              {
+                uri: sourcemapFileUri.toString(),
+                type: 2 // Changed
+              }
+            ]
+          });
+        }
+      };
+
+      // Watch temp sourcemap using native fs.watchFile (polls every 500ms for size/mtime changes outside workspace)
+      fs.watchFile(sourcemapFileUri.fsPath, { interval: 500 }, (curr, prev) => {
+        if (curr.mtimeMs !== prev.mtimeMs || curr.size !== prev.size) {
+          notifyClientOfSourcemapChange();
+        }
+      });
+      addSourcemapDisposable(workspaceFolder, {
+        dispose: () => {
+          fs.unwatchFile(sourcemapFileUri.fsPath);
+        }
+      });
+
+      // Also check existing file size after 1.5s in case dm-reader wrote quickly
+      setTimeout(() => {
+        try {
+          if (fs.existsSync(sourcemapFileUri.fsPath)) {
+            const stat = fs.statSync(sourcemapFileUri.fsPath);
+            if (stat.size > 200) {
+              notifyClientOfSourcemapChange();
+            }
+          }
+        } catch (_) { }
+      }, 1500);
+
+      childProcess.stdout.on("data", (data) => {
+        const text = data.toString();
+        const match = text.match(/Found Roblox PID:\s*(\d+)/) || text.match(/Reconnected to PID:\s*(\d+)/);
+        if (match) {
+          activePid = parseInt(match[1], 10);
+          updatePidStatusBar();
+        } else if (text.includes("Disconnected from Roblox")) {
+          activePid = undefined;
+          updatePidStatusBar();
+        }
+
+        if (text.includes("Wrote ")) {
+          notifyClientOfSourcemapChange();
+        }
+      });
     } else if (customGeneratorCommand && customGeneratorCommand.trim() !== "") {
       // TODO: should we support shell execution here?
       // It allows us to delegate to the shell for argument parsing
@@ -573,7 +640,7 @@ const startPluginServer = async (client: LanguageClient | undefined) => {
         .status(413)
         .send(
           `Result is too large. Limit: ${bytesFormat(err.limit)}, Received: ${bytesFormat(err.received)}.\n` +
-            `Increase your available limits by updating the 'luau-lsp.studioPlugin.maximumRequestBodySize' property in VSCode, or by reducing the include list in the Studio Plugin settings`,
+          `Increase your available limits by updating the 'luau-lsp.studioPlugin.maximumRequestBodySize' property in VSCode, or by reducing the include list in the Studio Plugin settings`,
         );
     }
   };

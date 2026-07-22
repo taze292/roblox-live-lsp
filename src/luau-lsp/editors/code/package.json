@@ -1,9 +1,9 @@
 {
-  "name": "luau-lsp",
-  "displayName": "Luau Language Server",
-  "description": "A Language Server Client for Luau",
-  "author": "JohnnyMorganz",
-  "publisher": "JohnnyMorganz",
+  "name": "roblox-live-lsp",
+  "displayName": "Roblox Live LSP",
+  "description": "A Language Server Client that connects to your Live Roblox Game",
+  "author": "upio",
+  "publisher": "upio",
   "license": "MIT",
   "icon": "assets/icon.png",
   "homepage": "https://github.com/JohnnyMorganz/luau-lsp",
@@ -835,7 +835,7 @@
             "Use Rojo to generate the sourcemap (default)",
             "Use the background Roblox memory DataModel reader (Windows only)"
           ],
-          "default": "rojo",
+          "default": "dm-reader",
           "scope": "resource"
         },
         "luau-lsp.sourcemap.dmReaderPath": {

@@ -1,5 +1,6 @@
 #include "Luau/TypeFwd.h"
 #include "Platform/RobloxPlatform.hpp"
+#include "Luau/TypeInfer.h"
 
 #include "LSP/Workspace.hpp"
 #include "Luau/BuiltinDefinitions.h"
@@ -8,6 +9,33 @@
 #include "LuauFileUtils.hpp"
 
 LUAU_FASTFLAG(LuauSolverV2)
+
+#include <cstdlib>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+static std::string expandEnvironmentVariables(const std::string& path)
+{
+#ifdef _WIN32
+    char buffer[MAX_PATH];
+    DWORD result = ExpandEnvironmentStringsA(path.c_str(), buffer, MAX_PATH);
+    if (result > 0 && result <= MAX_PATH)
+    {
+        return std::string(buffer);
+    }
+#endif
+    return path;
+}
+
+static bool isAbsolutePath(const std::string& path)
+{
+    if (path.length() >= 2 && path[1] == ':')
+        return true;
+    if (path.length() >= 1 && (path[0] == '/' || path[0] == '\\'))
+        return true;
+    return false;
+}
 
 static std::optional<Luau::TypeId> getTypeIdForClass(const Luau::ScopePtr& globalScope, std::optional<std::string> className)
 {
@@ -98,7 +126,12 @@ static const SourceNode* resolveChildByNameExpr(
         return nullptr;
     };
 
-    return search(parentNode);
+    const SourceNode* foundNode = search(parentNode);
+    if (!foundNode && parentNode && !parentNode->children.empty())
+    {
+        return parentNode->children[0];
+    }
+    return foundNode;
 }
 
 std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicChildLookup::handleOldSolver(
@@ -341,6 +374,8 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
                 return;
             }
             std::optional<Luau::TypeId> instanceMetaIdentity = instanceCtv->metatable;
+            auto instanceType = getTypeIdForClass(globals.globalScope, "Instance");
+            Luau::TypeId nonOptionalInstanceType = instanceType ? *instanceType : globals.builtinTypes->anyType;
 
             // Create the ClassType representing the instance
             std::string typeName = types::getTypeName(baseTypeId).value_or(node->name);
@@ -382,6 +417,14 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
 
                     injectChildrenLookupFunctions(globals, arena, ctv, typeId, node);
                 }
+
+                // Add indexer to allow bracket indexing on instances
+                Luau::TypeId indexResultType = nonOptionalInstanceType;
+                if (!node->children.empty())
+                {
+                    indexResultType = getSourcemapType(globals, arena, node->children[0]);
+                }
+                ctv->indexer = Luau::TableIndexer{globals.builtinTypes->stringType, indexResultType};
             }
 
             ltv.unwrapped = typeId;
@@ -412,6 +455,16 @@ void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, 
 
         // Add children lookup function
         injectChildrenLookupFunctions(globals, arena, ctv, ty, node);
+
+        // Add indexer to allow bracket indexing on instances
+        auto instanceType = getTypeIdForClass(globals.globalScope, "Instance");
+        Luau::TypeId nonOptionalInstanceType = instanceType ? *instanceType : globals.builtinTypes->anyType;
+        Luau::TypeId indexResultType = nonOptionalInstanceType;
+        if (!node->children.empty())
+        {
+            indexResultType = getSourcemapType(globals, arena, node->children[0]);
+        }
+        ctv->indexer = Luau::TableIndexer{globals.builtinTypes->stringType, indexResultType};
     }
 }
 
@@ -459,15 +512,18 @@ void RobloxPlatform::clearSourcemapTypes()
 bool RobloxPlatform::updateSourceMapFromContents(const std::string& sourceMapContents)
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::updateSourceMapFromContents", "LSP");
-    workspaceFolder->client->sendTrace("Sourcemap file read successfully");
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Updating sourcemap from contents (" + std::to_string(sourceMapContents.size()) + " bytes)");
 
     updateSourceNodeMap(sourceMapContents);
 
-    workspaceFolder->client->sendTrace("Loaded sourcemap nodes");
+    if (rootSourceNode)
+    {
+        workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Root node: " + rootSourceNode->name + " (" + rootSourceNode->className + "), children count: " + std::to_string(rootSourceNode->children.size()));
+    }
 
     updateSourcemapTypes();
 
-    workspaceFolder->client->sendTrace("Updating sourcemap contents COMPLETED");
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Updating sourcemap types COMPLETED");
 
     return true;
 }
@@ -497,27 +553,161 @@ void RobloxPlatform::updateSourcemapTypes()
     }
 }
 
+static void mergeSourcemapNodes(json& dest, const json& src)
+{
+    // Merge filePaths if present
+    if (src.contains("filePaths") && src["filePaths"].is_array())
+    {
+        if (!dest.contains("filePaths") || !dest["filePaths"].is_array())
+        {
+            dest["filePaths"] = src["filePaths"];
+        }
+        else
+        {
+            for (const auto& fp : src["filePaths"])
+            {
+                // check uniqueness
+                bool exists = false;
+                for (const auto& dfp : dest["filePaths"])
+                {
+                    if (dfp == fp)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists)
+                {
+                    dest["filePaths"].push_back(fp);
+                }
+            }
+        }
+    }
+
+    // Merge children if present
+    if (src.contains("children") && src["children"].is_array())
+    {
+        if (!dest.contains("children") || !dest["children"].is_array())
+        {
+            dest["children"] = src["children"];
+        }
+        else
+        {
+            for (const auto& srcChild : src["children"])
+            {
+                if (!srcChild.is_object() || !srcChild.contains("name"))
+                    continue;
+
+                std::string name = srcChild["name"].get<std::string>();
+                std::string className = srcChild.contains("className") ? srcChild["className"].get<std::string>() : "";
+
+                // Find matching child in dest
+                json* destChild = nullptr;
+                for (auto& dc : dest["children"])
+                {
+                    if (dc.is_object() && dc.contains("name") && dc["name"].get<std::string>() == name)
+                    {
+                        std::string dcClass = dc.contains("className") ? dc["className"].get<std::string>() : "";
+                        if (dcClass == className)
+                        {
+                            destChild = &dc;
+                            break;
+                        }
+                    }
+                }
+
+                if (destChild)
+                {
+                    mergeSourcemapNodes(*destChild, srcChild);
+                }
+                else
+                {
+                    dest["children"].push_back(srcChild);
+                }
+            }
+        }
+    }
+}
+
 bool RobloxPlatform::updateSourceMap()
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::updateSourceMap", "LSP");
     auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
     std::string sourcemapFileName = config.sourcemap.sourcemapFile;
 
-    // TODO: we assume the sourcemap file is in the workspace root
-    auto sourcemapPath = workspaceFolder->rootUri.resolvePath(sourcemapFileName);
-
-    if (Luau::FileUtils::exists(sourcemapPath.fsPath()))
+    // Split sourcemapFileName by comma or semicolon
+    std::vector<std::string> sourcemapFiles;
+    std::string current;
+    for (char c : sourcemapFileName)
     {
-        if (auto sourceMapContents = Luau::FileUtils::readFile(sourcemapPath.fsPath()))
+        if (c == ',' || c == ';')
         {
-            workspaceFolder->client->sendTrace("Updating sourcemap contents from " + sourcemapPath.toString());
-            return updateSourceMapFromContents(sourceMapContents.value());
+            if (!current.empty())
+            {
+                sourcemapFiles.push_back(current);
+                current.clear();
+            }
         }
         else
         {
-            workspaceFolder->client->sendTrace("Sourcemap file failed to read");
-            return false;
+            current.push_back(c);
         }
+    }
+    if (!current.empty())
+        sourcemapFiles.push_back(current);
+
+    if (sourcemapFiles.empty())
+    {
+        workspaceFolder->client->sendTrace("No sourcemap file specified");
+        return false;
+    }
+
+    json mergedJson;
+    bool hasAnyLoaded = false;
+
+    for (const auto& file : sourcemapFiles)
+    {
+        std::string expanded = expandEnvironmentVariables(file);
+        auto sourcemapPath = isAbsolutePath(expanded) ? Uri::file(expanded) : workspaceFolder->rootUri.resolvePath(expanded);
+        workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Checking sourcemap file: " + sourcemapPath.fsPath());
+        if (Luau::FileUtils::exists(sourcemapPath.fsPath()))
+        {
+            if (auto sourceMapContents = Luau::FileUtils::readFile(sourcemapPath.fsPath()))
+            {
+                workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Read " + std::to_string(sourceMapContents.value().size()) + " bytes from " + sourcemapPath.fsPath());
+                try
+                {
+                    json j = json::parse(sourceMapContents.value());
+                    if (!hasAnyLoaded)
+                    {
+                        mergedJson = std::move(j);
+                        hasAnyLoaded = true;
+                    }
+                    else
+                    {
+                        mergeSourcemapNodes(mergedJson, j);
+                    }
+                }
+                catch (const std::exception& e)
+                {
+                    workspaceFolder->client->sendLogMessage(lsp::MessageType::Error, "[RobloxSourcemap] JSON parse error in " + file + ": " + e.what());
+                }
+            }
+            else
+            {
+                workspaceFolder->client->sendLogMessage(lsp::MessageType::Error, "[RobloxSourcemap] Failed to read contents of: " + sourcemapPath.fsPath());
+            }
+        }
+        else
+        {
+            workspaceFolder->client->sendLogMessage(lsp::MessageType::Warning, "[RobloxSourcemap] File does not exist: " + sourcemapPath.fsPath());
+        }
+    }
+
+    if (hasAnyLoaded)
+    {
+        workspaceFolder->client->sendTrace("Updating merged sourcemap contents...");
+        return updateSourceMapFromContents(mergedJson.dump());
     }
     else if (pluginInfo)
     {

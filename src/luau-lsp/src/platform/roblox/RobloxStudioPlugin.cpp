@@ -192,7 +192,26 @@ void RobloxPlatform::onStudioPluginClear()
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
 {
-    if (method == "$/plugin/full")
+    if (method == "$/roblox/updateSourcemap")
+    {
+        workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Received $/roblox/updateSourcemap custom notification");
+        if (params && params->is_object() && params->contains("path"))
+        {
+            std::string filePath = (*params)["path"].get<std::string>();
+            workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Updating sourcemap directly from path: " + filePath);
+            if (Luau::FileUtils::exists(filePath))
+            {
+                if (auto sourceMapContents = Luau::FileUtils::readFile(filePath))
+                {
+                    updateSourceMapFromContents(sourceMapContents.value());
+                    return true;
+                }
+            }
+        }
+        updateSourceMap();
+        return true;
+    }
+    else if (method == "$/plugin/full")
     {
         onStudioPluginFullChange(JSON_REQUIRED_PARAMS(params, "$/plugin/full"));
         return true;

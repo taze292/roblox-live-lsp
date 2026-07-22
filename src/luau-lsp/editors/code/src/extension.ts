@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 import * as os from "os";
+import * as path from "path";
+import * as fs from "fs";
 import { fetch } from "undici";
 import {
   CloseAction,
@@ -524,6 +526,39 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
     errorHandler: new ClientErrorHandler(context, 4),
     middleware: {
       provideOnTypeFormattingEdits: onTypeFormattingMiddleware,
+      workspace: {
+        configuration: async (params, token, next) => {
+          const result = await next(params, token);
+          if (Array.isArray(result)) {
+            for (let i = 0; i < params.items.length; i++) {
+              const item = params.items[i];
+              if (item.section === "luau-lsp" || item.section === "luau-lsp.sourcemap") {
+                let config = result[i];
+                if (config) {
+                  config = JSON.parse(JSON.stringify(config));
+                  const sourcemapConfig = item.section === "luau-lsp" ? config.sourcemap : config;
+                  if (sourcemapConfig && typeof sourcemapConfig.sourcemapFile === "string") {
+                    const tempSourcemapPath = path.join(
+                      process.env.TEMP || process.env.TMP || os.tmpdir(),
+                      `roblox-lsp-${process.pid}`,
+                      "sourcemap.json"
+                    );
+                    const normalizedPath = tempSourcemapPath.replace(/\\/g, "/");
+                    
+                    const files = sourcemapConfig.sourcemapFile.split(/[;,]/).map((s: string) => s.trim()).filter((s: string) => s !== "");
+                    if (!files.includes(normalizedPath)) {
+                      files.unshift(normalizedPath);
+                    }
+                    sourcemapConfig.sourcemapFile = files.join(",");
+                  }
+                  result[i] = config;
+                }
+              }
+            }
+          }
+          return result;
+        }
+      }
     },
   };
 
@@ -593,8 +628,50 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
   await client.start();
 };
 
+const isPidAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: any) {
+    return err && err.code === "EPERM";
+  }
+};
+
+const cleanupDeadTempDirectories = () => {
+  try {
+    const tempBase = process.env.TEMP || process.env.TMP || os.tmpdir();
+    if (!fs.existsSync(tempBase)) return;
+
+    const entries = fs.readdirSync(tempBase, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name.startsWith("roblox-lsp-")) {
+        const pidStr = entry.name.substring("roblox-lsp-".length);
+        const pid = parseInt(pidStr, 10);
+        if (!isNaN(pid) && pid > 0 && pid !== process.pid) {
+          if (!isPidAlive(pid)) {
+            const dirPath = path.join(tempBase, entry.name);
+            try {
+              fs.rmSync(dirPath, { recursive: true, force: true });
+              console.log(`[roblox-lsp] Cleaned up dead temp directory: ${dirPath}`);
+            } catch (_) {}
+          }
+        }
+      }
+    }
+  } catch (_) {}
+};
+
 export async function activate(context: vscode.ExtensionContext) {
   console.log("Luau LSP activated");
+
+  cleanupDeadTempDirectories();
+  const cleanupInterval = setInterval(cleanupDeadTempDirectories, 60000);
+  context.subscriptions.push({
+    dispose: () => {
+      clearInterval(cleanupInterval);
+      cleanupDeadTempDirectories();
+    },
+  });
 
   await roblox.onActivate(platformContext, context);
 
