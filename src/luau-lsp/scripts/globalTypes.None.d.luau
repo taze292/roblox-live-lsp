@@ -1,4 +1,4 @@
---#METADATA#{"CREATABLE_INSTANCES": ["AccessoryDescription", "Accoutrement", "Accessory", "Hat", "AdPortal", "AdvancedDragger", "Animation", "AnimationGraphDefinition", "CurveAnimation", "KeyframeSequence", "AnimationController", "AnimationNodeDefinition", "AnimationRigData", "Animator", "Annotation", "WorkspaceAnnotation", "Atmosphere", "Attachment", "Bone", "AudioAnalyzer", "AudioChannelMixer", "AudioChannelSplitter", "AudioChorus", "AudioCompressor", "AudioDeviceInput", "AudioDeviceOutput", "AudioDistortion", "AudioEcho", "AudioEmitter", "AudioEqualizer", "AudioFader", "AudioFilter", "AudioFlanger", "AudioGate", "AudioLimiter", "AudioListener", "AudioPitchShifter", "AudioPlayer", "AudioRecorder", "AudioReverb", "AudioSearchParams", "AudioSpeechToText", "AudioTextToSpeech", "AudioTremolo", "AvatarAbilityRules", "AvatarAccessoryRules", "AvatarAnimationRules", "AvatarBodyRules", "AvatarClothingRules", "AvatarCollisionRules", "AvatarRules", "Backpack", "RemoteEvent", "UnreliableRemoteEvent", "WrapDeformer", "WrapLayer", "WrapTarget", "Beam", "BindableEvent", "BindableFunction", "BodyAngularVelocity", "BodyForce", "BodyGyro", "BodyPosition", "BodyThrust", "BodyVelocity", "RocketPropulsion", "BodyPartDescription", "Breakpoint", "BodyColors", "CharacterMesh", "Pants", "Shirt", "ShirtGraphic", "Skin", "ClickDetector", "DragDetector", "Clouds", "CompositeValueCurve", "Configuration", "AlignOrientation", "AlignPosition", "AngularVelocity", "AnimationConstraint", "BallSocketConstraint", "HingeConstraint", "LineForce", "LinearVelocity", "PlaneConstraint", "Plane", "RigidConstraint", "RodConstraint", "RopeConstraint", "CylindricalConstraint", "PrismaticConstraint", "SpringConstraint", "Torque", "TorsionSpringConstraint", "UniversalConstraint", "VectorForce", "HumanoidController", "SkateboardController", "VehicleController", "AirController", "ClimbController", "GroundController", "SwimController", "ControllerManager", "CustomEvent", "CustomEventReceiver", "CustomLog", "BlockMesh", "CylinderMesh", "FileMesh", "SpecialMesh", "DataStoreGetOptions", "DataStoreIncrementOptions", "DataStoreOptions", "DataStoreSetOptions", "DebuggerWatch", "Dialog", "DialogChoice", "DigitsRigDescription", "Dragger", "EulerRotationCurve", "ExperienceInviteOptions", "ExplorerFilter", "Explosion", "FaceControls", "Decal", "Texture", "Hole", "MotorFeature", "Fire", "FloatCurve", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "Folder", "GeneratedFolder", "ForceField", "FunctionalTest", "GetTextBoundsParams", "CanvasGroup", "Frame", "ImageButton", "TextButton", "ImageLabel", "TextLabel", "RelativeGui", "ScrollingFrame", "TextBox", "TextChannelWindow", "VideoDisplay", "VideoFrame", "ViewportFrame", "BillboardGui", "ScreenGui", "GuiMain", "AdGui", "SurfaceGui", "FloorWire", "SelectionBox", "BoxHandleAdornment", "ConeHandleAdornment", "CylinderHandleAdornment", "ImageHandleAdornment", "LineHandleAdornment", "PyramidHandleAdornment", "SphereHandleAdornment", "WireframeHandleAdornment", "ParabolaAdornment", "SelectionSphere", "ArcHandles", "Handles", "SurfaceSelection", "SelectionPartLasso", "SelectionPointLasso", "Path2D", "HapticEffect", "HeightmapImporterService", "HiddenSurfaceRemovalAsset", "Highlight", "Humanoid", "HumanoidDescription", "HumanoidRigDescription", "IKControl", "InputAction", "InputBinding", "InputContext", "InternalSyncItem", "RotateP", "RotateV", "Glue", "ManualGlue", "ManualWeld", "Motor", "Motor6D", "Rotate", "Snap", "VelocityMotor", "Weld", "Keyframe", "KeyframeMarker", "PointLight", "SpotLight", "SurfaceLight", "LocalizationTable", "AuroraScript", "Script", "LocalScript", "ModuleScript", "MakeupDescription", "MarkerCurve", "MaterialVariant", "MemoryStoreService", "Message", "Hint", "NoCollisionConstraint", "Noise", "OperationGraph", "CornerWedgePart", "Part", "FlagStand", "Seat", "SkateboardPlatform", "SpawnLocation", "WedgePart", "MeshPart", "PartOperation", "IntersectOperation", "NegateOperation", "UnionOperation", "TrussPart", "VehicleSeat", "Camera", "Model", "Actor", "HopperBin", "Tool", "Flag", "ProceduralModel", "WorldModel", "PartOperationAsset", "ParticleEmitter", "PathfindingLink", "PathfindingModifier", "Player", "PluginAction", "PluginCapabilities", "NumberPose", "Pose", "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "ColorGradingEffect", "DepthOfFieldEffect", "SunRaysEffect", "ProximityPrompt", "ProximityPromptService", "RTAnimationTracker", "RealtimeMedia", "ReflectionMetadata", "ReflectionMetadataCallbacks", "ReflectionMetadataClasses", "ReflectionMetadataEnums", "ReflectionMetadataEvents", "ReflectionMetadataFunctions", "ReflectionMetadataClass", "ReflectionMetadataEnum", "ReflectionMetadataEnumItem", "ReflectionMetadataMember", "ReflectionMetadataProperties", "ReflectionMetadataYieldFunctions", "RemoteFunction", "RenderingTest", "RotationCurve", "AtmosphereSensor", "BuoyancySensor", "ControllerPartSensor", "FluidForceSensor", "Sky", "Smoke", "Sound", "ChorusSoundEffect", "CompressorSoundEffect", "DistortionSoundEffect", "EchoSoundEffect", "EqualizerSoundEffect", "FlangeSoundEffect", "PitchShiftSoundEffect", "ReverbSoundEffect", "TremoloSoundEffect", "SoundGroup", "Sparkles", "StandalonePluginScripts", "StarterGear", "StudioAttachment", "StudioCallout", "StyleRule", "StyleSheet", "StyleDerive", "StyleLink", "StyleQuery", "SurfaceAppearance", "Team", "TeleportOptions", "TerrainDetail", "TerrainRegion", "TestService", "TextChannel", "TextChatCommand", "TextChatMessageProperties", "BubbleChatMessageProperties", "TextGenerator", "TrackerStreamAnimation", "Trail", "Tween", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIDragDetector", "UIFlexItem", "UIGradient", "UIGridLayout", "UIListLayout", "UIPageLayout", "UITableLayout", "UIPadding", "UIScale", "UIShadow", "UIStroke", "BinaryStringValue", "BoolValue", "BrickColorValue", "CFrameValue", "Color3Value", "DoubleConstrainedValue", "IntConstrainedValue", "IntValue", "NumberValue", "ObjectValue", "RayValue", "StringValue", "Vector3Value", "ValueCurve", "Vector3Curve", "VideoDeviceInput", "VideoPlayer", "VirtualInputManager", "VisualizationMode", "VisualizationModeCategory", "WeldConstraint", "Wire", "WrapTextureTransfer"], "SERVICES": ["AccountService", "AchievementService", "ActivityHistoryEventService", "AdService", "AnalyticsService", "AnimationClipProvider", "AnimationFromVideoCreatorService", "AnimationFromVideoCreatorStudioService", "AnnotationsService", "AppAgeSignalsService", "AppLifecycleObserverService", "AppRatingPromptService", "AppUpdateService", "AssetCounterService", "AssetDeliveryProxy", "AssetImportService", "AssetManagerService", "AssetQualityService", "AssetService", "AudioFocusService", "AuroraScriptService", "AuroraService", "AvatarChatService", "AvatarCreationService", "AvatarEditorService", "AvatarImportService", "AvatarSettings", "BadgeService", "CoreGui", "StarterGui", "BrowserService", "BugReporterService", "BulkImportService", "CacheableContentProvider", "HSRDataContentProvider", "MeshContentProvider", "SlimContentProvider", "SolidModelContentProvider", "CalloutService", "CaptureService", "ChangeHistoryService", "ChangeHistoryStreamingService", "Chat", "ClientStorageService", "CloudCRUDService", "CloudExecutionService", "ClusterPacketCache", "CollaboratorsService", "CollectionService", "CommerceService", "ConfigService", "ConfigureServerService", "ConnectivityService", "ContentProvider", "ContextActionService", "ControllerService", "CookiesService", "CoreGuiConfiguration", "CorePackages", "CoreScriptDebuggingManagerHelper", "CoreScriptSyncService", "CreationDBService", "CreatorStoreService", "CrossDMScriptChangeListener", "DataModelPatchService", "DataStoreService", "Debris", "DebugSettings", "DebuggablePluginWatcher", "DebuggerConnectionManager", "DebuggerManager", "DebuggerUIService", "DeferredAssetManagerService", "DesignFoundationsService", "DeviceDisplayService", "DeviceIdService", "DraftsService", "DraggerService", "EditableService", "EditorSourceService", "EncodingService", "EventIngestService", "ExampleV2Service", "ExperienceAuthService", "ExperienceNotificationService", "ExperienceService", "ExperienceStateCaptureService", "ExperienceStateRecordingService", "ExplorerServiceVisibilityService", "FaceAnimatorService", "FacialAgeEstimationService", "FacialAnimationRecordingService", "FacialAnimationStreamingServiceV2", "FeatureRestrictionManager", "FileManagerService", "FileSyncReplicationService", "FlagStandService", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "FriendService", "GamePassService", "GameSettings", "GamepadService", "GenerationService", "GenericChallengeService", "Geometry", "GeometryService", "GongService", "GroupService", "GuiService", "GuidRegistryService", "HapticService", "HarmonyService", "HeapProfilerService", "HeatmapQueryService", "HeatmapService", "HeightmapImporterService", "Hopper", "HttpRbxApiService", "HttpService", "ILegacyStudioBridge", "LegacyStudioBridge", "IXPService", "ImageScreenCaptureService", "IncrementalPatchBuilder", "InsertService", "InstanceExtensionsService", "InstanceFileSyncService", "InternalMessagingService", "InternalMessagingServiceVerifier", "InternalSyncService", "JointsService", "KeyboardService", "KeyframeSequenceProvider", "LanguageService", "Lighting", "LinkingService", "LiveScriptingService", "LiveSyncService", "LocalStorageService", "AppStorageService", "UserStorageService", "LocalizationService", "LodDataService", "LogReporterService", "LogService", "LoginService", "LuaSettings", "LuaWebService", "LuauScriptAnalyzerService", "MLModelDeliveryService", "MLService", "MarketplaceService", "MatchmakingService", "MaterialGenerationService", "MaterialService", "MemStorageService", "MemoryStoreService", "MessageBusService", "MessagingService", "MetaBreakpointManager", "MicroProfilerService", "ModerationService", "MouseService", "NetworkClient", "NetworkServer", "NetworkSettings", "NotificationService", "OmniRecommendationsService", "OpenCloudService", "Workspace", "PackageService", "PackageUIService", "Packages", "PartyEmulatorService", "PatchBundlerFileWatch", "PathfindingService", "PerformanceControlService", "PermissionsService", "PhysicsService", "PhysicsSettings", "PlaceAssetIdsService", "PlaceStatsService", "PlacesService", "PlatformCloudStorageService", "PlatformFriendsService", "PlatformLibraries", "PlayerDataService", "PlayerEmulatorService", "PlayerHydrationService", "PlayerViewService", "Players", "PluginConnectionService", "PluginDebugService", "PluginGuiService", "PluginManagementService", "PluginPolicyService", "PointsService", "PolicyService", "PopLatencyService", "Preloaded", "ProceduralBehaviorSchedulerService", "ProcessInstancePhysicsService", "ProximityPromptService", "PublishService", "RbxAnalyticsService", "RecommendationService", "ReflectionService", "RemoteCommandService", "RemoteCursorService", "RemoteDebuggerServer", "RenderSettings", "ReplicatedFirst", "ReplicatedStorage", "RibbonNotificationService", "RobloxPluginGuiService", "RobloxReplicatedStorage", "RobloxServerStorage", "RolloutValidationService", "RomarkRbxAnalyticsService", "RomarkService", "RtMessagingService", "RunService", "RuntimeContentService", "RuntimeScriptService", "SafetyService", "SceneAnalysisService", "ScriptChangeService", "ScriptCloneWatcher", "ScriptCloneWatcherHelper", "ScriptCommitService", "ScriptContext", "ScriptDebuggerService", "ScriptEditorService", "ScriptProfilerService", "ScriptRegistrationService", "ScriptService", "Selection", "SelectionHighlightManager", "SerializationService", "ServerScriptService", "ServerStorage", "ServiceVisibilityService", "SessionCheckService", "SessionService", "SharedTableRegistry", "SlimAnimationReplicationService", "SlimDebugSettings", "SlimReplicationService", "SlimService", "SmoothVoxelsUpgraderService", "SnippetService", "SocialService", "SoundService", "SoundShimService", "SpawnerService", "StartPageService", "StarterPack", "StarterPlayer", "StartupMessageService", "Stats", "StopWatchReporter", "Studio", "StudioAssetService", "StudioCameraService", "StudioCaptureService", "StudioData", "StudioDeviceEmulatorService", "StudioDeviceSimulatorService", "StudioPublishService", "StudioScriptDebugEventListener", "StudioSdkService", "StudioService", "StudioTestService", "StudioUserService", "StudioWidgetsService", "StylingService", "SystemThemeService", "TaskScheduler", "TeamCreateData", "TeamCreatePublishService", "TeamCreateService", "Teams", "TelemetryService", "TeleportService", "TemporaryCageMeshProvider", "TemporaryScriptService", "TestService", "TextBoxService", "TextChatService", "TextService", "TextureGenerationService", "ThirdPartyUserService", "TimerService", "ToastNotificationService", "TouchInputService", "TraceRouteService", "TracerService", "TutorialService", "TweenService", "UGCAvatarService", "UGCValidationService", "UIDragDetectorService", "UniqueIdLookupService", "UnvalidatedAssetService", "UserGameSettings", "UserInputService", "UserService", "VRService", "VRStatusService", "VersionControlService", "VideoCaptureService", "VideoScreenCaptureService", "VideoService", "VirtualInputManager", "VirtualUser", "VisibilityCheckDispatcher", "Visit", "VisualizationModeService", "VoiceChatInternal", "VoiceChatService", "WebSocketService", "WebViewService", "WrapDeformMeshProvider"]}
+--#METADATA#{"CREATABLE_INSTANCES": ["AccessoryDescription", "Accoutrement", "Accessory", "Hat", "AdPortal", "AdvancedDragger", "Animation", "AnimationGraphDefinition", "CurveAnimation", "KeyframeSequence", "AnimationController", "AnimationNodeDefinition", "AnimationRigData", "Animator", "Annotation", "WorkspaceAnnotation", "Atmosphere", "Attachment", "Bone", "AudioAnalyzer", "AudioChannelMixer", "AudioChannelSplitter", "AudioChorus", "AudioCompressor", "AudioDeviceInput", "AudioDeviceOutput", "AudioDistortion", "AudioEcho", "AudioEmitter", "AudioEqualizer", "AudioFader", "AudioFilter", "AudioFlanger", "AudioGate", "AudioLimiter", "AudioListener", "AudioPitchShifter", "AudioPlayer", "AudioRecorder", "AudioReverb", "AudioSearchParams", "AudioSpeechToText", "AudioTextToSpeech", "AudioTremolo", "AvatarAbilityRules", "AvatarAccessoryRules", "AvatarAnimationRules", "AvatarBodyRules", "AvatarClothingRules", "AvatarCollisionRules", "AvatarRules", "Backpack", "RemoteEvent", "UnreliableRemoteEvent", "WrapDeformer", "WrapLayer", "WrapTarget", "Beam", "BindableEvent", "BindableFunction", "BodyAngularVelocity", "BodyForce", "BodyGyro", "BodyPosition", "BodyThrust", "BodyVelocity", "RocketPropulsion", "BodyPartDescription", "Breakpoint", "BodyColors", "CharacterMesh", "Pants", "Shirt", "ShirtGraphic", "Skin", "ClickDetector", "DragDetector", "Clouds", "CompositeValueCurve", "Configuration", "AlignOrientation", "AlignPosition", "AngularVelocity", "AnimationConstraint", "BallSocketConstraint", "HingeConstraint", "LineForce", "LinearVelocity", "PlaneConstraint", "Plane", "RigidConstraint", "RodConstraint", "RopeConstraint", "CylindricalConstraint", "PrismaticConstraint", "SpringConstraint", "Torque", "TorsionSpringConstraint", "UniversalConstraint", "VectorForce", "HumanoidController", "SkateboardController", "VehicleController", "AirController", "ClimbController", "GroundController", "SwimController", "ControllerManager", "CustomEvent", "CustomEventReceiver", "CustomLog", "BlockMesh", "CylinderMesh", "FileMesh", "SpecialMesh", "DataStoreGetOptions", "DataStoreIncrementOptions", "DataStoreOptions", "DataStoreSetOptions", "DebuggerWatch", "Dialog", "DialogChoice", "DigitsRigDescription", "Dragger", "EulerRotationCurve", "ExperienceInviteOptions", "ExplorerFilter", "Explosion", "FaceControls", "Decal", "Texture", "Hole", "MotorFeature", "Fire", "FloatCurve", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "Folder", "GeneratedFolder", "ForceField", "FunctionalTest", "GetTextBoundsParams", "CanvasGroup", "Frame", "ImageButton", "TextButton", "ImageLabel", "TextLabel", "RelativeGui", "ScrollingFrame", "TextBox", "TextChannelWindow", "VideoDisplay", "VideoFrame", "ViewportFrame", "BillboardGui", "ScreenGui", "GuiMain", "AdGui", "SurfaceGui", "FloorWire", "SelectionBox", "BoxHandleAdornment", "ConeHandleAdornment", "CylinderHandleAdornment", "ImageHandleAdornment", "LineHandleAdornment", "PyramidHandleAdornment", "SphereHandleAdornment", "WireframeHandleAdornment", "ParabolaAdornment", "SelectionSphere", "ArcHandles", "Handles", "SurfaceSelection", "SelectionPartLasso", "SelectionPointLasso", "Path2D", "HapticEffect", "HeightmapImporterService", "HiddenSurfaceRemovalAsset", "Highlight", "Humanoid", "HumanoidDescription", "HumanoidRigDescription", "IKControl", "InputAction", "InputBinding", "InputContext", "InternalSyncItem", "RotateP", "RotateV", "Glue", "ManualGlue", "ManualWeld", "Motor", "Motor6D", "Rotate", "Snap", "VelocityMotor", "Weld", "Keyframe", "KeyframeMarker", "PointLight", "SpotLight", "SurfaceLight", "LocalizationTable", "AuroraScript", "Script", "LocalScript", "ModuleScript", "MakeupDescription", "MarkerCurve", "MaterialVariant", "MemoryStoreService", "Message", "Hint", "NoCollisionConstraint", "Noise", "OperationGraph", "CornerWedgePart", "Part", "FlagStand", "Seat", "SkateboardPlatform", "SpawnLocation", "WedgePart", "MeshPart", "PartOperation", "IntersectOperation", "NegateOperation", "UnionOperation", "TrussPart", "VehicleSeat", "Camera", "Model", "Actor", "HopperBin", "Tool", "Flag", "ProceduralModel", "WorldModel", "PartOperationAsset", "ParticleEmitter", "Path3D", "PathfindingLink", "PathfindingModifier", "Player", "PluginAction", "PluginCapabilities", "NumberPose", "Pose", "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "ColorGradingEffect", "DepthOfFieldEffect", "SunRaysEffect", "ProximityPrompt", "ProximityPromptService", "RTAnimationTracker", "RealtimeMedia", "ReflectionMetadata", "ReflectionMetadataCallbacks", "ReflectionMetadataClasses", "ReflectionMetadataEnums", "ReflectionMetadataEvents", "ReflectionMetadataFunctions", "ReflectionMetadataClass", "ReflectionMetadataEnum", "ReflectionMetadataEnumItem", "ReflectionMetadataMember", "ReflectionMetadataProperties", "ReflectionMetadataYieldFunctions", "RemoteFunction", "RenderingTest", "RotationCurve", "AtmosphereSensor", "BuoyancySensor", "ControllerPartSensor", "FluidForceSensor", "Sky", "Smoke", "Sound", "ChorusSoundEffect", "CompressorSoundEffect", "DistortionSoundEffect", "EchoSoundEffect", "EqualizerSoundEffect", "FlangeSoundEffect", "PitchShiftSoundEffect", "ReverbSoundEffect", "TremoloSoundEffect", "SoundGroup", "Sparkles", "StandalonePluginScripts", "StarterGear", "StudioAttachment", "StudioCallout", "StyleRule", "StyleSheet", "StyleDerive", "StyleLink", "StyleQuery", "SurfaceAppearance", "Team", "TeleportOptions", "TerrainDetail", "TerrainRegion", "TestService", "TextChannel", "TextChatCommand", "TextChatMessageProperties", "BubbleChatMessageProperties", "TextGenerator", "TrackerStreamAnimation", "Trail", "Tween", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIDragDetector", "UIFlexItem", "UIGradient", "UIGridLayout", "UIListLayout", "UIPageLayout", "UITableLayout", "UIPadding", "UIScale", "UIShadow", "UIStroke", "BinaryStringValue", "BoolValue", "BrickColorValue", "CFrameValue", "Color3Value", "DoubleConstrainedValue", "IntConstrainedValue", "IntValue", "NumberValue", "ObjectValue", "RayValue", "StringValue", "Vector3Value", "ValueCurve", "Vector3Curve", "VideoDeviceInput", "VideoPlayer", "VirtualInputManager", "VisualizationMode", "VisualizationModeCategory", "WeldConstraint", "Wire", "WrapTextureTransfer"], "SERVICES": ["AccountService", "AchievementService", "ActivityHistoryEventService", "AdService", "AnalyticsService", "AnimationClipProvider", "AnimationFromVideoCreatorService", "AnimationFromVideoCreatorStudioService", "AnnotationsService", "AppAgeSignalsService", "AppLifecycleObserverService", "AppRatingPromptService", "AppUpdateService", "AssetCounterService", "AssetDeliveryProxy", "AssetImportService", "AssetManagerService", "AssetQualityService", "AssetService", "AudioFocusService", "AuroraScriptService", "AuroraService", "AvatarChatService", "AvatarCreationService", "AvatarEditorService", "AvatarImportService", "AvatarSettings", "BadgeService", "CoreGui", "StarterGui", "BrowserService", "BugReporterService", "BulkImportService", "CacheableContentProvider", "HSRDataContentProvider", "MeshContentProvider", "SlimContentProvider", "SolidModelContentProvider", "CalloutService", "CaptureService", "ChangeHistoryService", "ChangeHistoryStreamingService", "Chat", "ClientStorageService", "CloudCRUDService", "CloudExecutionService", "ClusterPacketCache", "CollaboratorsService", "CollectionService", "CommerceService", "ConfigService", "ConfigureServerService", "ConnectivityService", "ContentProvider", "ContextActionService", "ControllerService", "CookiesService", "CoreGuiConfiguration", "CorePackages", "CoreScriptDebuggingManagerHelper", "CoreScriptSyncService", "CreationDBService", "CreatorStoreService", "CrossDMScriptChangeListener", "DataModelPatchService", "DataStoreService", "Debris", "DebugSettings", "DebuggablePluginWatcher", "DebuggerConnectionManager", "DebuggerManager", "DebuggerUIService", "DeferredAssetManagerService", "DesignFoundationsService", "DeviceDisplayService", "DeviceIdService", "DraftsService", "DraggerService", "EditableService", "EditorSourceService", "EncodingService", "EventIngestService", "ExampleV2Service", "ExperienceAuthService", "ExperienceNotificationService", "ExperienceService", "ExperienceStateCaptureService", "ExperienceStateRecordingService", "ExplorerServiceVisibilityService", "FaceAnimatorService", "FacialAgeEstimationService", "FacialAnimationRecordingService", "FacialAnimationStreamingServiceV2", "FeatureRestrictionManager", "FileManagerService", "FileSyncReplicationService", "FlagStandService", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "FriendService", "GamePassService", "GameSettings", "GamepadService", "GenerationService", "GenericChallengeService", "Geometry", "GeometryService", "GongService", "GroupService", "GuiService", "GuidRegistryService", "HapticService", "HarmonyService", "HeapProfilerService", "HeatmapQueryService", "HeatmapService", "HeightmapImporterService", "Hopper", "HttpRbxApiService", "HttpService", "ILegacyStudioBridge", "LegacyStudioBridge", "IXPService", "ImageScreenCaptureService", "IncrementalPatchBuilder", "InsertService", "InstanceExtensionsService", "InstanceFileSyncService", "InternalMessagingService", "InternalMessagingServiceVerifier", "InternalSyncService", "JointsService", "KeyboardService", "KeyframeSequenceProvider", "LanguageService", "Lighting", "LinkingService", "LiveScriptingService", "LiveSyncService", "LocalStorageService", "AppStorageService", "UserStorageService", "LocalizationService", "LodDataService", "LogReporterService", "LogService", "LoginService", "LuaSettings", "LuaWebService", "LuauExpressionService", "LuauScriptAnalyzerService", "MLModelDeliveryService", "MLService", "MarketplaceService", "MatchmakingService", "MaterialGenerationService", "MaterialService", "MemStorageService", "MemoryStoreService", "MessageBusService", "MessagingService", "MetaBreakpointManager", "MicroProfilerService", "ModerationService", "MouseService", "NetworkClient", "NetworkServer", "NetworkSettings", "NotificationService", "OmniRecommendationsService", "OpenCloudService", "Workspace", "PackageService", "PackageUIService", "Packages", "PartyEmulatorService", "PatchBundlerFileWatch", "PathfindingService", "PerformanceControlService", "PermissionsService", "PhysicsService", "PhysicsSettings", "PinShortcutService", "PlaceAssetIdsService", "PlaceStatsService", "PlacesService", "PlatformCloudStorageService", "PlatformFriendsService", "PlatformLibraries", "PlayerDataService", "PlayerEmulatorService", "PlayerHydrationService", "PlayerViewService", "Players", "PluginConnectionService", "PluginDebugService", "PluginGuiService", "PluginManagementService", "PluginPolicyService", "PointsService", "PolicyService", "PopLatencyService", "Preloaded", "ProceduralBehaviorSchedulerService", "ProcessInstancePhysicsService", "ProximityPromptService", "PublishService", "RbxAnalyticsService", "RecommendationService", "ReflectionService", "RemoteCommandService", "RemoteCursorService", "RemoteDebuggerServer", "RenderSettings", "ReplicatedFirst", "ReplicatedStorage", "RequestOrchestratorService", "RibbonNotificationService", "RobloxPluginGuiService", "RobloxReplicatedStorage", "RobloxServerStorage", "RolloutValidationService", "RomarkRbxAnalyticsService", "RomarkService", "RtMessagingService", "RunService", "RuntimeContentService", "RuntimeScriptService", "SafetyService", "SceneAnalysisService", "ScriptChangeService", "ScriptCloneWatcher", "ScriptCloneWatcherHelper", "ScriptCommitService", "ScriptContext", "ScriptDebuggerService", "ScriptEditorService", "ScriptProfilerService", "ScriptRegistrationService", "ScriptService", "Selection", "SelectionHighlightManager", "SerializationService", "ServerScriptService", "ServerStorage", "ServiceVisibilityService", "SessionCheckService", "SessionService", "SharedTableRegistry", "SlimAnimationReplicationService", "SlimDebugSettings", "SlimReplicationService", "SlimService", "SmoothVoxelsUpgraderService", "SnippetService", "SocialService", "SoundService", "SoundShimService", "SpawnerService", "StartPageService", "StarterPack", "StarterPlayer", "StartupMessageService", "Stats", "StopWatchReporter", "Studio", "StudioAssetService", "StudioCameraService", "StudioCaptureService", "StudioData", "StudioDeviceEmulatorService", "StudioDeviceSimulatorService", "StudioPublishService", "StudioScriptDebugEventListener", "StudioSdkService", "StudioService", "StudioTestService", "StudioUserService", "StudioWidgetsService", "StylingService", "SystemThemeService", "TaskScheduler", "TeamCreateData", "TeamCreatePublishService", "TeamCreateService", "Teams", "TelemetryService", "TeleportService", "TemporaryCageMeshProvider", "TemporaryScriptService", "TestService", "TextBoxService", "TextChatService", "TextService", "TextureGenerationService", "ThirdPartyUserService", "TimerService", "ToastNotificationService", "TouchInputService", "TraceRouteService", "TracerService", "TutorialService", "TweenService", "UGCAvatarService", "UGCValidationService", "UIDragDetectorService", "UniqueIdLookupService", "UnvalidatedAssetService", "UserGameSettings", "UserInputService", "UserService", "VRService", "VRStatusService", "VersionControlService", "VideoCaptureService", "VideoScreenCaptureService", "VideoService", "VirtualInputManager", "VirtualUser", "VisibilityCheckDispatcher", "Visit", "VisualizationModeService", "VoiceChatInternal", "VoiceChatService", "WebSocketService", "WebViewService", "WindowProtocolService", "WrapDeformMeshProvider"]}
 
 
 type ContentId = string
@@ -2180,6 +2180,17 @@ declare extern type EnumDisplaySize_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumDisplaySize?
 	function FromValue(self, Value: number): EnumDisplaySize?
 end
+declare extern type EnumDistanceAttenuationMode extends EnumItem with end
+declare extern type EnumDistanceAttenuationMode_INTERNAL extends Enum with
+	Custom: EnumDistanceAttenuationMode
+	Inverse: EnumDistanceAttenuationMode
+	InverseTapered: EnumDistanceAttenuationMode
+	Linear: EnumDistanceAttenuationMode
+	LinearSquared: EnumDistanceAttenuationMode
+	function GetEnumItems(self): { EnumDistanceAttenuationMode }
+	function FromName(self, Name: string): EnumDistanceAttenuationMode?
+	function FromValue(self, Value: number): EnumDistanceAttenuationMode?
+end
 declare extern type EnumDomainType extends EnumItem with end
 declare extern type EnumDomainType_INTERNAL extends Enum with
 	EXPERIENCE: EnumDomainType
@@ -3320,14 +3331,20 @@ declare extern type EnumKeyCode_INTERNAL extends Enum with
 	Break: EnumKeyCode
 	ButtonA: EnumKeyCode
 	ButtonB: EnumKeyCode
+	ButtonBack: EnumKeyCode
+	ButtonCenter: EnumKeyCode
+	ButtonDown: EnumKeyCode
 	ButtonL1: EnumKeyCode
 	ButtonL2: EnumKeyCode
 	ButtonL3: EnumKeyCode
+	ButtonLeft: EnumKeyCode
 	ButtonR1: EnumKeyCode
 	ButtonR2: EnumKeyCode
 	ButtonR3: EnumKeyCode
+	ButtonRight: EnumKeyCode
 	ButtonSelect: EnumKeyCode
 	ButtonStart: EnumKeyCode
+	ButtonUp: EnumKeyCode
 	ButtonX: EnumKeyCode
 	ButtonY: EnumKeyCode
 	C: EnumKeyCode
@@ -3423,6 +3440,7 @@ declare extern type EnumKeyCode_INTERNAL extends Enum with
 	MouseY: EnumKeyCode
 	N: EnumKeyCode
 	Nine: EnumKeyCode
+	None: EnumKeyCode
 	NumLock: EnumKeyCode
 	O: EnumKeyCode
 	One: EnumKeyCode
@@ -3482,7 +3500,6 @@ declare extern type EnumKeyCode_INTERNAL extends Enum with
 	U: EnumKeyCode
 	Underscore: EnumKeyCode
 	Undo: EnumKeyCode
-	Unknown: EnumKeyCode
 	Up: EnumKeyCode
 	V: EnumKeyCode
 	W: EnumKeyCode
@@ -3614,6 +3631,13 @@ declare extern type EnumKeywordFilterType_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumKeywordFilterType }
 	function FromName(self, Name: string): EnumKeywordFilterType?
 	function FromValue(self, Value: number): EnumKeywordFilterType?
+end
+declare extern type EnumKnownWindow extends EnumItem with end
+declare extern type EnumKnownWindow_INTERNAL extends Enum with
+	Main: EnumKnownWindow
+	function GetEnumItems(self): { EnumKnownWindow }
+	function FromName(self, Name: string): EnumKnownWindow?
+	function FromValue(self, Value: number): EnumKnownWindow?
 end
 declare extern type EnumLanguage extends EnumItem with end
 declare extern type EnumLanguage_INTERNAL extends Enum with
@@ -4375,6 +4399,15 @@ declare extern type EnumPhysicsSteppingMethod_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumPhysicsSteppingMethod?
 	function FromValue(self, Value: number): EnumPhysicsSteppingMethod?
 end
+declare extern type EnumPioneerSource extends EnumItem with end
+declare extern type EnumPioneerSource_INTERNAL extends Enum with
+	DaveyBazooka: EnumPioneerSource
+	Oof: EnumPioneerSource
+	Roblox: EnumPioneerSource
+	function GetEnumItems(self): { EnumPioneerSource }
+	function FromName(self, Name: string): EnumPioneerSource?
+	function FromValue(self, Value: number): EnumPioneerSource?
+end
 declare extern type EnumPlaceContentPreference extends EnumItem with end
 declare extern type EnumPlaceContentPreference_INTERNAL extends Enum with
 	All: EnumPlaceContentPreference
@@ -4580,6 +4613,7 @@ declare extern type EnumPreferredInput extends EnumItem with end
 declare extern type EnumPreferredInput_INTERNAL extends Enum with
 	Gamepad: EnumPreferredInput
 	KeyboardAndMouse: EnumPreferredInput
+	MicroGamepad: EnumPreferredInput
 	Touch: EnumPreferredInput
 	function GetEnumItems(self): { EnumPreferredInput }
 	function FromName(self, Name: string): EnumPreferredInput?
@@ -6408,6 +6442,23 @@ declare extern type EnumTickCountSampleMethod_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumTickCountSampleMethod?
 	function FromValue(self, Value: number): EnumTickCountSampleMethod?
 end
+declare extern type EnumTitleBarControlsPosition extends EnumItem with end
+declare extern type EnumTitleBarControlsPosition_INTERNAL extends Enum with
+	Left: EnumTitleBarControlsPosition
+	Right: EnumTitleBarControlsPosition
+	Unknown: EnumTitleBarControlsPosition
+	function GetEnumItems(self): { EnumTitleBarControlsPosition }
+	function FromName(self, Name: string): EnumTitleBarControlsPosition?
+	function FromValue(self, Value: number): EnumTitleBarControlsPosition?
+end
+declare extern type EnumTitleBarMode extends EnumItem with end
+declare extern type EnumTitleBarMode_INTERNAL extends Enum with
+	Custom: EnumTitleBarMode
+	Native: EnumTitleBarMode
+	function GetEnumItems(self): { EnumTitleBarMode }
+	function FromName(self, Name: string): EnumTitleBarMode?
+	function FromValue(self, Value: number): EnumTitleBarMode?
+end
 declare extern type EnumTonemapperPreset extends EnumItem with end
 declare extern type EnumTonemapperPreset_INTERNAL extends Enum with
 	Default: EnumTonemapperPreset
@@ -6682,6 +6733,23 @@ declare extern type EnumUsageContext_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumUsageContext?
 	function FromValue(self, Value: number): EnumUsageContext?
 end
+declare extern type EnumUserAcquisitionSource extends EnumItem with end
+declare extern type EnumUserAcquisitionSource_INTERNAL extends Enum with
+	Ads: EnumUserAcquisitionSource
+	ContinueToPlay: EnumUserAcquisitionSource
+	Curation: EnumUserAcquisitionSource
+	Friends: EnumUserAcquisitionSource
+	HomeOther: EnumUserAcquisitionSource
+	HomeRecommendation: EnumUserAcquisitionSource
+	Other: EnumUserAcquisitionSource
+	PendingAttribution: EnumUserAcquisitionSource
+	Search: EnumUserAcquisitionSource
+	Teleport: EnumUserAcquisitionSource
+	Unknown: EnumUserAcquisitionSource
+	function GetEnumItems(self): { EnumUserAcquisitionSource }
+	function FromName(self, Name: string): EnumUserAcquisitionSource?
+	function FromValue(self, Value: number): EnumUserAcquisitionSource?
+end
 declare extern type EnumUserCFrame extends EnumItem with end
 declare extern type EnumUserCFrame_INTERNAL extends Enum with
 	Floor: EnumUserCFrame
@@ -6691,6 +6759,15 @@ declare extern type EnumUserCFrame_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumUserCFrame }
 	function FromName(self, Name: string): EnumUserCFrame?
 	function FromValue(self, Value: number): EnumUserCFrame?
+end
+declare extern type EnumUserIdMode extends EnumItem with end
+declare extern type EnumUserIdMode_INTERNAL extends Enum with
+	Domain: EnumUserIdMode
+	Global: EnumUserIdMode
+	Invalid: EnumUserIdMode
+	function GetEnumItems(self): { EnumUserIdMode }
+	function FromName(self, Name: string): EnumUserIdMode?
+	function FromValue(self, Value: number): EnumUserIdMode?
 end
 declare extern type EnumUserInputState extends EnumItem with end
 declare extern type EnumUserInputState_INTERNAL extends Enum with
@@ -6729,6 +6806,15 @@ declare extern type EnumUserInputType_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumUserInputType }
 	function FromName(self, Name: string): EnumUserInputType?
 	function FromValue(self, Value: number): EnumUserInputType?
+end
+declare extern type EnumUserReturnStatus extends EnumItem with end
+declare extern type EnumUserReturnStatus_INTERNAL extends Enum with
+	New: EnumUserReturnStatus
+	Returning: EnumUserReturnStatus
+	Unknown: EnumUserReturnStatus
+	function GetEnumItems(self): { EnumUserReturnStatus }
+	function FromName(self, Name: string): EnumUserReturnStatus?
+	function FromValue(self, Value: number): EnumUserReturnStatus?
 end
 declare extern type EnumVRComfortSetting extends EnumItem with end
 declare extern type EnumVRComfortSetting_INTERNAL extends Enum with
@@ -7091,6 +7177,15 @@ declare extern type EnumWhisperChatPrivacyMode_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumWhisperChatPrivacyMode?
 	function FromValue(self, Value: number): EnumWhisperChatPrivacyMode?
 end
+declare extern type EnumWindowState extends EnumItem with end
+declare extern type EnumWindowState_INTERNAL extends Enum with
+	Maximized: EnumWindowState
+	Minimized: EnumWindowState
+	Normal: EnumWindowState
+	function GetEnumItems(self): { EnumWindowState }
+	function FromName(self, Name: string): EnumWindowState?
+	function FromValue(self, Value: number): EnumWindowState?
+end
 declare extern type EnumWrapLayerAutoSkin extends EnumItem with end
 declare extern type EnumWrapLayerAutoSkin_INTERNAL extends Enum with
 	Disabled: EnumWrapLayerAutoSkin
@@ -7332,6 +7427,7 @@ type ENUM_LIST = {
 	DiscountType: EnumDiscountType_INTERNAL,
 	DisplayScalingMode: EnumDisplayScalingMode_INTERNAL,
 	DisplaySize: EnumDisplaySize_INTERNAL,
+	DistanceAttenuationMode: EnumDistanceAttenuationMode_INTERNAL,
 	DomainType: EnumDomainType_INTERNAL,
 	DominantAxis: EnumDominantAxis_INTERNAL,
 	DraftStatusCode: EnumDraftStatusCode_INTERNAL,
@@ -7436,6 +7532,7 @@ type ENUM_LIST = {
 	KeyCodeStringFormat: EnumKeyCodeStringFormat_INTERNAL,
 	KeyInterpolationMode: EnumKeyInterpolationMode_INTERNAL,
 	KeywordFilterType: EnumKeywordFilterType_INTERNAL,
+	KnownWindow: EnumKnownWindow_INTERNAL,
 	Language: EnumLanguage_INTERNAL,
 	LeftRight: EnumLeftRight_INTERNAL,
 	LexemeType: EnumLexemeType_INTERNAL,
@@ -7507,6 +7604,7 @@ type ENUM_LIST = {
 	PhysicalConstraintType: EnumPhysicalConstraintType_INTERNAL,
 	PhysicsSimulationRate: EnumPhysicsSimulationRate_INTERNAL,
 	PhysicsSteppingMethod: EnumPhysicsSteppingMethod_INTERNAL,
+	PioneerSource: EnumPioneerSource_INTERNAL,
 	PlaceContentPreference: EnumPlaceContentPreference_INTERNAL,
 	PlacePublishType: EnumPlacePublishType_INTERNAL,
 	Platform: EnumPlatform_INTERNAL,
@@ -7677,6 +7775,8 @@ type ENUM_LIST = {
 	ThumbnailSize: EnumThumbnailSize_INTERNAL,
 	ThumbnailType: EnumThumbnailType_INTERNAL,
 	TickCountSampleMethod: EnumTickCountSampleMethod_INTERNAL,
+	TitleBarControlsPosition: EnumTitleBarControlsPosition_INTERNAL,
+	TitleBarMode: EnumTitleBarMode_INTERNAL,
 	TonemapperPreset: EnumTonemapperPreset_INTERNAL,
 	TopBottom: EnumTopBottom_INTERNAL,
 	TouchCameraMovementMode: EnumTouchCameraMovementMode_INTERNAL,
@@ -7705,9 +7805,12 @@ type ENUM_LIST = {
 	UpdateState: EnumUpdateState_INTERNAL,
 	UploadCaptureResult: EnumUploadCaptureResult_INTERNAL,
 	UsageContext: EnumUsageContext_INTERNAL,
+	UserAcquisitionSource: EnumUserAcquisitionSource_INTERNAL,
 	UserCFrame: EnumUserCFrame_INTERNAL,
+	UserIdMode: EnumUserIdMode_INTERNAL,
 	UserInputState: EnumUserInputState_INTERNAL,
 	UserInputType: EnumUserInputType_INTERNAL,
+	UserReturnStatus: EnumUserReturnStatus_INTERNAL,
 	VRComfortSetting: EnumVRComfortSetting_INTERNAL,
 	VRControllerModelMode: EnumVRControllerModelMode_INTERNAL,
 	VRDeviceType: EnumVRDeviceType_INTERNAL,
@@ -7743,6 +7846,7 @@ type ENUM_LIST = {
 	WeldConstraintPreserve: EnumWeldConstraintPreserve_INTERNAL,
 	WhenUserFirstPlayed: EnumWhenUserFirstPlayed_INTERNAL,
 	WhisperChatPrivacyMode: EnumWhisperChatPrivacyMode_INTERNAL,
+	WindowState: EnumWindowState_INTERNAL,
 	WrapLayerAutoSkin: EnumWrapLayerAutoSkin_INTERNAL,
 	WrapLayerDebugMode: EnumWrapLayerDebugMode_INTERNAL,
 	WrapTargetDebugMode: EnumWrapTargetDebugMode_INTERNAL,
@@ -8711,6 +8815,14 @@ type GenerateModelSchema = {
     PredefinedSchema: string,
 }
 
+type Path3DControlPoint = {
+    Position: Vector3,
+    LeftTangent: Vector3?,
+    RightTangent: Vector3?,
+}
+
+type Path3DControlPoints = { Path3DControlPoint }
+
 type AccessoriesInfo = {
     AccessoryType : EnumAccessoryType,
     AssetId : number,
@@ -9401,6 +9513,8 @@ declare extern type AudioEmitter extends Instance with
 	AcousticSimulationEnabled: boolean
 	AudioInteractionGroup: string
 	DiffractionEnabled: EnumSimulationMode
+	DistanceAttenuationBounds: NumberRange
+	DistanceAttenuationMode: EnumDistanceAttenuationMode
 	OcclusionEnabled: EnumSimulationMode
 	PositionInstance: Instance
 	PositionType: EnumEmitterPositionType
@@ -9801,6 +9915,7 @@ declare extern type BadgeService extends Instance with
 	function AwardBadgeAsync(self, userId: (User | number), badgeId: number): boolean
 	function CheckUserBadgesAsync(self, userId: (User | number), badgeIds: { any }): { any }
 	function GetBadgeInfoAsync(self, badgeId: number): { [string]: any }
+	function GetUserBadgesAsync(self, userId: (User | number), badgeIds: { any }): { any }
 	function UserHasBadgeAsync(self, userId: (User | number), badgeId: number): boolean
 end
 
@@ -11226,6 +11341,7 @@ declare extern type GenerationService extends Instance with
 	function GetVideoGenSessionAsync(self): ...any
 	function GetVideoGenTriggersAsync(self, sessionId: string, lookbackSeconds: number): { [string]: any }
 	function LoadGeneratedMeshAsync(self, generationId: string): MeshPart
+	function SegmentMeshAsync(self, meshPart: MeshPart, schema: { [string]: any }, options: { [string]: any }?): ...any
 	function StartVideoGenSessionAsync(self, sessionId: string, prompt: string, imageData: string, imageS3Reference: string, triggers: { [string]: any }): boolean
 	function UpdateVideoGenSessionPromptAsync(self, sessionId: string, prompt: string, imageData: string, imageS3Reference: string, mode: string): boolean
 	function UpdateVideoGenSessionTriggersAsync(self, sessionId: string, triggers: { [string]: any }): boolean
@@ -12654,6 +12770,9 @@ end
 declare extern type LuaWebService extends Instance with
 end
 
+declare extern type LuauExpressionService extends Instance with
+end
+
 declare extern type LuauScriptAnalyzerService extends Instance with
 end
 
@@ -13519,6 +13638,9 @@ declare extern type Path extends Instance with
 	function GetWaypoints(self): { PathWaypoint }
 end
 
+declare extern type Path3D extends Instance with
+end
+
 declare extern type PathfindingLink extends Instance with
 	Attachment0: Attachment?
 	Attachment1: Attachment?
@@ -13581,6 +13703,9 @@ declare extern type PhysicsService extends Instance with
 end
 
 declare extern type PhysicsSettings extends Instance with
+end
+
+declare extern type PinShortcutService extends Instance with
 end
 
 declare extern type PlaceAssetIdsService extends Instance with
@@ -14175,6 +14300,9 @@ declare extern type ReplicatedFirst extends Instance with
 end
 
 declare extern type ReplicatedStorage extends Instance with
+end
+
+declare extern type RequestOrchestratorService extends Instance with
 end
 
 declare extern type RibbonNotificationService extends Instance with
@@ -15030,9 +15158,11 @@ end
 
 declare extern type TestCase extends Instance with
 	function Assert(self, condition: boolean, message: string?, source: Instance?, line: number?): nil
+	function AssertLegacy(self, condition: boolean, message: string?, source: Instance?, line: number?): nil
 	function EndTest(self, message: string?, source: Instance?, line: number?): nil
 	function Message(self, text: string, source: Instance?, line: number?): nil
 	function Require(self, condition: boolean, message: string?, source: Instance?, line: number?): nil
+	function RequireLegacy(self, condition: boolean, message: string?, source: Instance?, line: number?): nil
 end
 
 declare extern type TestService extends Instance with
@@ -15060,6 +15190,7 @@ declare extern type TestService extends Instance with
 	function GetTestControls(self, providerName: string): { [string]: any }
 	function Message(self, text: string, source: Instance?, line: number?): nil
 	function RegisterTest(self, testOptions: { [string]: any }): TestCase
+	function RegisterTestLegacy(self, testOptions: { [string]: any }): TestCase
 	function RequestValidationAsync(self, artifactType: string, artifactName: string): ...any
 	function Require(self, condition: boolean, description: string, source: Instance?, line: number?): nil
 	function ResetTestControl(self, providerName: string, controlName: string): nil
@@ -15897,6 +16028,9 @@ declare extern type WeldConstraint extends Instance with
 	Part1: BasePart
 end
 
+declare extern type WindowProtocolService extends Instance with
+end
+
 declare extern type Wire extends Instance with
 	Connected: boolean
 	SourceInstance: Instance
@@ -15912,6 +16046,9 @@ declare extern type WrapTextureTransfer extends Instance with
 	ReferenceCageMeshContent: Content
 	UVMaxBound: Vector2
 	UVMinBound: Vector2
+end
+
+declare extern type LuauExpression extends Object with
 end
 
 declare extern type MLSession extends Object with
@@ -16226,3 +16363,364 @@ declare function PluginManager(): PluginManager
 @[deprecated {use = 'game:GetService("DebuggerManager")'}]
 declare function DebuggerManager(): DebuggerManager
 
+-- BEGIN luau-defs environment.d.luau
+-- Source: https://raw.githubusercontent.com/ActualMasterOogway/luau-defs/main/types/environment.d.luau
+--#region Helper types
+type GenericFunction<A..., R...> = (A...) -> R...
+type GenericScript = LocalScript | ModuleScript
+type AnyFunction = <A..., R...>(A...) -> R...
+type AnyTable = { [any]: any }
+type AnyArray = { any }
+type BuiltIn = nil | string | number | boolean
+type BooleanNumber = number 
+type Metamethods =
+    "__index" |
+    "__newindex" |
+    "__call" |
+    "__concat" |
+    "__unm" |
+    "__add" |
+    "__sub" |
+    "__mul" |
+    "__div" |
+    "__idiv" |
+    "__mod" |
+    "__pow" |
+    "__tostring" |
+    "__metatable" |
+    "__eq" |
+    "__lt" |
+    "__le" |
+    "__mode" |
+    "__len" |
+    "__iter" |
+    "__namecall"
+--#endregion
+    
+--#region Cache
+type cache = {
+    iscached: (object: Instance) -> boolean,
+    invalidate: (object: Instance) -> (),
+    replace: (object: Instance, newObject: Instance) -> (),
+}
+declare cache: cache
+--#endregion
+
+--#region Closures
+declare function checkcaller(): boolean
+declare function clonefunction<A..., R...>(function_to_clone: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function getfunctionhash(function_to_hash: AnyFunction): string
+declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function hookmetamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function iscclosure(func: AnyFunction): boolean
+declare function isexecutorclosure(func: AnyFunction): boolean
+declare function islclosure(func: AnyFunction): boolean
+declare function newcclosure<A..., R...>(function_to_wrap: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function restorefunction(functionToRestore: AnyFunction): ()
+
+declare function getnamecallmethod(): string
+declare function setnamecallmethod(method: string): ()
+--#endregion
+
+--#region Console
+declare function rconsoleclear(): ()
+declare function rconsolecreate(): ()
+declare function rconsoledestroy(): ()
+declare function rconsoleinput(): string
+declare function rconsoleprint(text: string): ()
+declare function rconsolesettitle(title: string): ()
+--#endregion
+
+--#region Cryptography
+type CryptCipherMode = "CBC" | "ECB" | "CTR" | "CFB" | "OFB" | "GCM"
+type CryptHashAlgorithm = "shA" | "sha384" | "sha512" | "md5" | "sha256" | "sha3-224" | "sha3-256" | "sha3-512"
+type crypt = {
+    base64decode: (data: string) -> string,
+    base64encode: (data: string) -> string,
+
+    encrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+    generatebytes: (size: number) -> string,
+    generatekey: () -> string,
+    hash: (data: string, algorithm: CryptHashAlgorithm) -> string,
+}
+declare crypt: crypt
+--#endregion
+
+--#region Debug
+type DebugInfo = {
+    source: string,
+    short_src: string,
+    func: AnyFunction,
+    what: "Lua" | "C",
+    currentline: number,
+    name: string,
+    nups: number,
+    numparams: number,
+    is_vararg: BooleanNumber,
+}
+type debug = {
+    getconstant: (func_or_level: AnyFunction | number, index: number) -> BuiltIn,
+    getconstants: (func_or_level: AnyFunction | number) -> { BuiltIn },
+    getproto: ((func_or_level: AnyFunction | number, index: number, activated: true) -> { AnyFunction }) &
+              ((func_or_level: AnyFunction | number, index: number, activated: false?) -> AnyFunction),
+    getprotos: (func_or_level: AnyFunction | number) -> { AnyFunction },
+    getstack: (level: number, index: number?) -> any | AnyArray,
+    getupvalue: (func_or_level: AnyFunction | number, index: number) -> any,
+    getupvalues: (func_or_level: AnyFunction | number) -> AnyArray?,
+    setconstant: (func_or_level: AnyFunction | number, index: number, value: BuiltIn) -> (),
+    setstack: (level: number, index: number, value: any) -> (),
+    setupvalue: (func_or_level: AnyFunction | number, index: number, value: any) -> (),
+
+    getinfo: (func_or_level: AnyFunction | number) -> DebugInfo,
+}
+declare debug: debug & typeof(debug)
+--#endregion
+
+--#region Drawing
+declare class DrawingObject
+    Visible: boolean
+    ZIndex: number
+    Transparency: number
+    Color: Color3
+    __OBJECT_EXISTS: boolean
+    function Remove(self)
+    function Destroy(self)
+end
+declare class DrawingLine extends DrawingObject
+    Thickness: number
+    From: Vector2
+    To: Vector2
+end
+declare class DrawingText extends DrawingObject
+    Text: string
+    Size: number
+    Center: boolean
+    Outline: boolean
+    OutlineColor: Color3
+    Position: Vector2
+    TextBounds: Vector2 
+end
+declare class DrawingImage extends DrawingObject
+    Data: string 
+    Size: Vector2
+    Position: Vector2
+    Rounding: number
+end
+declare class DrawingCircle extends DrawingObject
+    Thickness: number
+    NumSides: number
+    Radius: number
+    Filled: boolean
+    Position: Vector2
+end
+declare class DrawingSquare extends DrawingObject
+    Thickness: number
+    Size: Vector2
+    Position: Vector2
+    Filled: boolean
+end
+declare class DrawingQuad extends DrawingObject
+    Thickness: number
+    PointA: Vector2
+    PointB: Vector2
+    PointC: Vector2
+    PointD: Vector2
+    Filled: boolean
+end
+declare class DrawingTriangle extends DrawingObject
+    Thickness: number
+    PointA: Vector2
+    PointB: Vector2
+    PointC: Vector2
+    Filled: boolean
+end
+type DrawingFonts = {
+    UI: number,
+    System: number,
+    Plex: number,
+    Monospace: number,
+}
+export type DrawingNewTypes = "Line" | "Text" | "Image" | "Circle" | "Square" | "Quad" | "Triangle"
+export type DrawingNewFunction =
+    (("Line") -> DrawingLine)
+    & (("Text") -> DrawingText)
+    & (("Image") -> DrawingImage)
+    & (("Circle") -> DrawingCircle)
+    & (("Square") -> DrawingSquare)
+    & (("Quad") -> DrawingQuad)
+    & (("Triangle") -> DrawingTriangle)
+export type Drawing = {
+    Fonts: DrawingFonts,
+    new: DrawingNewFunction
+}
+declare Drawing: Drawing
+declare function cleardrawcache(): ()
+declare function getrenderproperty(drawing: DrawingObject, property: string): any
+declare function isrenderobj(object: any): boolean
+declare function setrenderproperty(drawing: DrawingObject, property: string, value: any): ()
+--#endregion
+
+--#region Environment
+type FunctionFilterOptions = {
+    Name: string?,
+    IgnoreExecutor: boolean?,
+    Hash: string?,
+    Constants: AnyArray?,
+    Upvalues: AnyArray?,
+}
+type TableFilterOptions = {
+    Keys: AnyArray?,
+    Values: AnyArray?,
+    KeyValuePairs: AnyTable?,
+    Metatable: any?,
+}
+declare getgc:
+    ((include_tables: false?) -> AnyArray)
+    & ((include_tables: true) -> { any | AnyArray })
+declare function getgenv(): AnyTable
+declare function getreg(): AnyArray
+declare function getrenv(): AnyTable
+declare filtergc: (
+    (filter_type: "table", filter_options: TableFilterOptions, return_one: true) -> AnyTable?
+) & (
+    (filter_type: "table", filter_options: TableFilterOptions, return_one: false?) -> { AnyTable }
+) & (
+    (filter_type: "function", filter_options: FunctionFilterOptions, return_one: true) -> AnyFunction?
+) & (
+    (filter_type: "function", filter_options: FunctionFilterOptions, return_one: false?) -> { AnyFunction }
+)
+--#endregion
+
+--#region Filesystem
+declare function appendfile(path: string, contents: string): ()
+declare function delfile(path: string): ()
+declare function delfolder(path: string): ()
+declare function getcustomasset(path: string): string
+declare function isfile(path: string): boolean
+declare function isfolder(path: string): boolean
+declare function listfiles(path: string): { string }
+declare function loadfile(path: string): (AnyFunction?, string?)
+declare function makefolder(path: string): ()
+declare function readfile(path: string): string
+declare function writefile(path: string, data: string): ()
+
+declare function dofile(path: string): ()
+--#endregion
+
+--#region Input
+declare function isrbxactive(): boolean
+declare function mouse1click(): ()
+declare function mouse1press(): ()
+declare function mouse1release(): ()
+declare function mouse2click(): ()
+declare function mouse2press(): ()
+declare function mouse2release(): ()
+declare function mousemoveabs(x: number, y: number): ()
+declare function mousemoverel(x: number, y: number): ()
+declare function mousescroll(pixels: number): ()
+--#endregion
+
+--#region Instances
+declare function cloneref<T>(object: T & Instance): T
+declare function compareinstances(object1: Instance, object2: Instance): boolean
+declare function fireclickdetector(object: ClickDetector, distance: number?, event: ("MouseClick" | "MouseHoverEnter" | "MouseHoverLeave" | "RightMouseClick")?): ()
+declare function fireproximityprompt(object: ProximityPrompt): ()
+declare function firetouchinterest(part: BasePart, part2: BasePart, toggle: boolean | BooleanNumber): ()
+declare function getcallbackvalue(object: Instance, property: string): AnyFunction
+declare function gethui(): Instance
+declare function getinstances(): { Instance }
+declare function getnilinstances(): { Instance }
+declare function isscriptable(object: Instance, property: string): boolean
+declare function setrbxclipboard(data: string): boolean
+--#endregion
+
+--#region Metatable
+declare function getrawmetatable(object: any): AnyTable?
+declare function isreadonly(table: AnyTable): boolean
+declare function setrawmetatable<T>(object: T, metatable: AnyTable): T
+declare function setreadonly(table: AnyTable, state: boolean): ()
+--#endregion
+
+--#region Miscellaneous
+type Request = {
+    Url: string,
+    Method: string,
+    Body: string?,
+    Headers: { [string]: any }?,
+    Cookies: { [string]: any }?,
+}
+type Response = {
+    Body: string,
+    StatusCode: number,
+    StatusMessage: string,
+    Success: boolean,
+    Headers: { [string]: any },
+}
+type ExtraDataModel = {
+    HttpGet: (self: typeof(game), url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string,
+}
+declare function identifyexecutor(): (string, string)
+declare function request(options: Request): Response
+
+declare function setclipboard(text: string): ()
+declare function setfpscap(fps: number): ()
+declare game: typeof(game) & ExtraDataModel
+--#endregion
+
+--#region Reflection
+declare function gethiddenproperty(instance: Instance, property_name: string): (any, boolean)
+declare function getthreadidentity(): number
+declare function sethiddenproperty(instance: Instance, property_name: string, property_value: any): boolean
+declare function setscriptable(object: Instance, property: string, state: boolean): boolean?
+declare function setthreadidentity(id: number): ()
+--#endregion
+
+--#region Scripts
+declare function getcallingscript(): GenericScript?
+declare function getloadedmodules(excludeCore: boolean?): { ModuleScript }
+declare function getrunningscripts(): { GenericScript }
+declare function getscriptbytecode(script: GenericScript): string?
+declare function getscriptclosure(script: GenericScript): AnyFunction?
+declare function getscripthash(script: GenericScript): string?
+declare function getscripts(): { GenericScript }
+declare function getsenv(script: GenericScript): { [any]: any }
+declare function loadstring<A...>(src: string, chunkname: string?): (((A...) -> any) | nil, string?)
+declare function getscriptfromthread(Thread: thread): GenericScript?
+--#endregion
+
+--#region Signals
+declare class Connection
+    Enabled: boolean
+    ForeignState: boolean
+    LuaConnection: boolean
+    Function: AnyFunction?
+    Thread: thread?
+    function Fire(self, ...: any): ()
+    function Defer(self, ...: any): ()
+    function Disconnect(self): ()
+    function Disable(self): ()
+    function Enable(self): ()
+end
+declare function firesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
+declare function getconnections<T...>(signal: RBXScriptSignal<T...>): { Connection }
+declare function lz4compress(data: string): string
+declare function lz4decompress(data: string, size: number): string
+declare function messagebox(text: string, caption: string, flags: number): number
+declare function queue_on_teleport(code: string): ()
+declare function replicatesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
+--#endregion
+
+--#region WebSocket
+type WebSocketConnection = {
+    OnMessage: RBXScriptSignal<string>,
+    OnClose: RBXScriptSignal<()>,
+    Send: (self: WebSocketConnection, message: string) -> (),
+    Close: (self: WebSocketConnection) -> (),
+}
+type WebSocket = {
+    connect: (url: string) -> WebSocketConnection
+}
+declare WebSocket: WebSocket
+--#endregion
+-- END luau-defs environment.d.luau
