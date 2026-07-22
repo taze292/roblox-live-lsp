@@ -3,6 +3,8 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -78,6 +80,45 @@ inline std::string wininet_get(const std::wstring& host, const std::wstring& pat
 
 } // namespace detail
 
+inline bool g_quiet = false;
+
+inline std::filesystem::path get_version_cache_path() {
+    wchar_t tempPath[MAX_PATH];
+    GetTempPathW(MAX_PATH, tempPath);
+    return std::filesystem::path(tempPath) / "roblox_version_cache.json";
+}
+
+inline std::string get_cached_version(const std::string& exeHash) {
+    if (exeHash.empty()) return {};
+    auto p = get_version_cache_path();
+    if (!std::filesystem::exists(p)) return {};
+    try {
+        std::ifstream f(p);
+        nlohmann::json cacheJson = nlohmann::json::parse(f);
+        if (cacheJson.contains(exeHash) && cacheJson[exeHash].is_string()) {
+            return cacheJson[exeHash].get<std::string>();
+        }
+    } catch (...) {}
+    return {};
+}
+
+inline void save_cached_version(const std::string& exeHash, const std::string& versionHash) {
+    if (exeHash.empty() || versionHash.empty()) return;
+    auto p = get_version_cache_path();
+    nlohmann::json cacheJson = nlohmann::json::object();
+    if (std::filesystem::exists(p)) {
+        try {
+            std::ifstream f(p);
+            cacheJson = nlohmann::json::parse(f);
+        } catch (...) {}
+    }
+    cacheJson[exeHash] = versionHash;
+    try {
+        std::ofstream f(p);
+        f << cacheJson.dump(2);
+    } catch (...) {}
+}
+
 // Call to populate offset table. Tries version-specific URL first if versionHash provided, otherwise falls back to LIVE.
 inline void fetch_offsets(const std::string& versionHash = "") {
     std::string body;
@@ -91,19 +132,19 @@ inline void fetch_offsets(const std::string& versionHash = "") {
         for (const auto& pathStr : candidatePaths) {
             std::wstring wpath(pathStr.begin(), pathStr.end());
             try {
-                std::cerr << "[dm-reader] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[dm-reader] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
                 body = detail::wininet_get(L"offsets.imtheo.lol", wpath);
                 loadedVersionSpecific = true;
-                std::cerr << "[dm-reader] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[dm-reader] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
                 break;
             } catch (const std::exception& e) {
-                std::cerr << "[dm-reader] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[dm-reader] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
             }
         }
     }
 
     if (!loadedVersionSpecific) {
-        std::cerr << "[dm-reader] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
+        if (!g_quiet) std::cerr << "[dm-reader] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
         try {
             body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
         } catch (...) {

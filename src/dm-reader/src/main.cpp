@@ -79,9 +79,12 @@ static bool write_file(const std::string& path, const std::string& content) {
 
 
 static void list_clients() {
+    g_quiet = true;
     try {
         fetch_offsets("");
     } catch (...) {}
+
+    nlohmann::json clientsJson = nlohmann::json::array();
 
     // Scan all processes
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -92,7 +95,11 @@ static void list_clients() {
 
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
-    if (!Process32FirstW(snap, &entry)) { CloseHandle(snap); std::cout << "[]\n"; return; }
+    if (!Process32FirstW(snap, &entry)) {
+        CloseHandle(snap);
+        std::cout << "[]\n";
+        return;
+    }
 
     std::vector<int> pids;
     do {
@@ -102,45 +109,62 @@ static void list_clients() {
     } while (Process32NextW(snap, &entry));
     CloseHandle(snap);
 
-    std::cout << "[";
-    bool first = true;
-
     for (int pid : pids) {
         try {
             Process proc(pid);
+            std::string exeHash = proc.get_exe_hash();
             std::string versionHash = proc.get_version_hash();
+            if (versionHash.empty()) {
+                versionHash = get_cached_version(exeHash);
+            }
             if (!versionHash.empty()) {
-                try { fetch_offsets(versionHash); } catch (...) {}
+                try {
+                    fetch_offsets(versionHash);
+                    save_cached_version(exeHash, versionHash);
+                } catch (...) {}
             }
             auto dm = find_datamodel(proc);
-            if (!dm) continue;
 
-            std::int64_t placeId = proc.read<std::int64_t>(dm->addr + offset("DataModel", "PlaceId"));
+            std::int64_t placeId = 0;
             std::string playerName = "";
             std::int64_t userId = 0;
+            bool dmFound = false;
 
-            auto players = dm->FindFirstChildOfClass("Players");
-            if (players) {
-                std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Player", "LocalPlayer"));
-                if (lpAddr) {
-                    playerName = RBXInstance{lpAddr, &proc}.Name();
-                    userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+            if (dm) {
+                dmFound = true;
+                placeId = proc.read<std::int64_t>(dm->addr + offset("DataModel", "PlaceId"));
+                auto players = dm->FindFirstChildOfClass("Players");
+                if (players) {
+                    std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Player", "LocalPlayer"));
+                    if (lpAddr) {
+                        playerName = RBXInstance{lpAddr, &proc}.Name();
+                        userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+                    }
                 }
             }
 
-            if (!first) std::cout << ",";
-            std::cout << "{\n"
-                      << "  \"pid\": " << pid << ",\n"
-                      << "  \"placeId\": " << placeId << ",\n"
-                      << "  \"name\": \"" << json_escape(playerName) << "\",\n"
-                      << "  \"userId\": " << userId << "\n"
-                      << "}";
-            first = false;
+            clientsJson.push_back({
+                {"pid", pid},
+                {"placeId", placeId},
+                {"name", playerName.empty() ? "Roblox Client" : playerName},
+                {"userId", userId},
+                {"versionHash", versionHash},
+                {"dataModelFound", dmFound}
+            });
         } catch (...) {
-            // Ignore failure to open/read a specific client
+            // Include client even if opening process failed
+            clientsJson.push_back({
+                {"pid", pid},
+                {"placeId", 0},
+                {"name", "Roblox Client"},
+                {"userId", 0},
+                {"versionHash", ""},
+                {"dataModelFound", false}
+            });
         }
     }
-    std::cout << "]\n";
+
+    std::cout << clientsJson.dump(2) << std::endl;
 }
 
 static void log(const char* msg) {
@@ -169,6 +193,7 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--clients") {
+            g_quiet = true;
             try {
                 fetch_offsets();
                 list_clients();
@@ -184,6 +209,7 @@ int main(int argc, char* argv[]) {
     int         pollMs   = 500;
     int         pid      = 0;
     bool        emitStubs = true;
+    std::string customVersionHash = "";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -195,11 +221,12 @@ int main(int argc, char* argv[]) {
         else if (arg == "--no-stubs") { emitStubs = false; }
         else if (arg == "--poll-ms"  && i+1 < argc) { pollMs   = std::stoi(argv[++i]); }
         else if (arg == "--pid"      && i+1 < argc) { pid      = std::stoi(argv[++i]); }
+        else if (arg == "--version"  && i+1 < argc) { customVersionHash = argv[++i]; }
     }
 
     // Initial offset fetch so find_datamodel has working offset table
     try {
-        fetch_offsets("");
+        fetch_offsets(customVersionHash);
     } catch (...) {}
 
     // Write empty sourcemap and clear stubs on startup to reset LSP state
@@ -224,15 +251,29 @@ int main(int argc, char* argv[]) {
     try {
         proc = std::make_unique<Process>(pid);
         std::string imagePath = proc->get_image_path();
-        std::string versionHash = proc->get_version_hash();
+        std::string exeHash = proc->get_exe_hash();
+        std::string versionHash = customVersionHash;
+        if (versionHash.empty()) {
+            versionHash = proc->get_version_hash();
+        }
+        if (versionHash.empty()) {
+            versionHash = get_cached_version(exeHash);
+            if (!versionHash.empty()) {
+                std::cout << "[dm-reader] Loaded version hash from persistent cache: " << versionHash << "\n" << std::flush;
+            }
+        }
+
         if (!imagePath.empty()) {
             std::cout << "[dm-reader] Process path: " << imagePath << "\n" << std::flush;
         }
         if (!versionHash.empty()) {
-            std::cout << "[dm-reader] Detected Roblox version hash: " << versionHash << "\n" << std::flush;
+            std::cout << "[dm-reader] Using Roblox version hash: " << versionHash << "\n" << std::flush;
         }
         try {
             fetch_offsets(versionHash);
+            if (!versionHash.empty() && !exeHash.empty()) {
+                save_cached_version(exeHash, versionHash);
+            }
             log("Offsets loaded.");
         } catch (const std::exception& e) {
             std::cerr << "[dm-reader] Warning: Offset fetch failed (" << e.what() << "). Will retry when DataModel is polled.\n" << std::flush;

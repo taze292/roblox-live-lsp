@@ -19,9 +19,12 @@ interface RobloxProcess {
   name: string;
   title: string;
   userId?: number;
+  versionHash?: string;
+  dataModelFound?: boolean;
 }
 
 let activePid: number | undefined = undefined;
+let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
 
 const getDmReaderPath = (): string => {
@@ -75,8 +78,12 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
         const processes: RobloxProcess[] = list.map((item: any) => ({
           pid: item.pid,
           name: (item.name && item.name !== "") ? item.name : "Roblox Client",
-          title: item.placeId > 0 ? `Playing Place ID: ${item.placeId}` : "Home Screen",
-          userId: item.userId || 0
+          title: item.dataModelFound === false
+            ? "⚠️ Offsets/DataModel Failed (Click to set Version Hash)"
+            : (item.placeId > 0 ? `Playing Place ID: ${item.placeId}` : "Home Screen"),
+          userId: item.userId || 0,
+          versionHash: item.versionHash || "",
+          dataModelFound: item.dataModelFound ?? true
         }));
         resolve(processes);
       } catch (e) {
@@ -365,6 +372,9 @@ const startSourcemapGeneration = async (
       const args = ["--out", sourcemapFileUri.fsPath, "--stubs", stubsUri.fsPath];
       if (activePid !== undefined) {
         args.push("--pid", activePid.toString());
+      }
+      if (activeCustomVersionHash) {
+        args.push("--version", activeCustomVersionHash);
       }
 
       childProcess = spawn(dmReaderPath, args, { cwd });
@@ -745,6 +755,7 @@ export const onActivate = async (
 
       if (selected.label === "Auto Detect") {
         activePid = undefined;
+        activeCustomVersionHash = undefined;
       } else if (selected.label === "Enter PID Manually...") {
         const input = await vscode.window.showInputBox({
           prompt: "Enter Roblox Process ID (PID)",
@@ -763,6 +774,17 @@ export const onActivate = async (
         const match = selected.label.match(/\(PID:\s*(\d+)\)/);
         if (match) {
           activePid = parseInt(match[1], 10);
+          const foundProc = processes.find((p) => p.pid === activePid);
+          if (foundProc && foundProc.dataModelFound === false) {
+            const inputVersion = await vscode.window.showInputBox({
+              prompt: `Offsets/DataModel failed for Roblox PID ${activePid}. Enter Roblox Version Hash:`,
+              value: foundProc.versionHash || activeCustomVersionHash || "",
+              placeHolder: "version-ddf02245bdbb428c"
+            });
+            if (inputVersion !== undefined) {
+              activeCustomVersionHash = inputVersion.trim() !== "" ? inputVersion.trim() : undefined;
+            }
+          }
         }
       }
 

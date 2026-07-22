@@ -11,6 +11,9 @@
 
 #include <cstdint>
 #include <cstring>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -139,6 +142,29 @@ public:
             }
         }
         return {};
+    }
+
+    std::string get_exe_hash() const {
+        std::string path = get_image_path();
+        if (path.empty()) return {};
+
+        std::ifstream file(path, std::ios::binary);
+        if (!file.is_open()) return {};
+
+        std::vector<char> buffer(4 * 1024 * 1024);
+        file.read(buffer.data(), buffer.size());
+        std::streamsize bytesRead = file.gcount();
+        if (bytesRead <= 0) return {};
+
+        std::uint64_t hash = 14695981039346656037ULL;
+        for (std::streamsize i = 0; i < bytesRead; ++i) {
+            hash ^= static_cast<std::uint8_t>(buffer[i]);
+            hash *= 1099511628211ULL;
+        }
+
+        std::stringstream ss;
+        ss << std::hex << std::setfill('0') << std::setw(16) << hash;
+        return ss.str();
     }
 
     std::vector<std::uint8_t> read_bytes(std::uintptr_t addr, std::size_t size) const {
