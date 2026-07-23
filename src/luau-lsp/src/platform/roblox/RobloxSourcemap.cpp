@@ -727,7 +727,7 @@ bool RobloxPlatform::updateSourceMap()
     else if (pluginInfo)
     {
         workspaceFolder->client->sendTrace("Creating sourcemap from plugin provided information");
-        workspaceFolder->client->sendWindowMessage(
+        workspaceFolder->client->sendLogMessage(
             lsp::MessageType::Info, "Couldn't find " + sourcemapFileName + " for workspace '" + workspaceFolder->name +
                                         "'. Using available datamodel info from companion plugin (require paths may be missing)");
         return updateSourceMapFromContents("{\"name\":\"Default\",\"className\":\"DataModel\",\"children\":[]}");
@@ -807,6 +807,7 @@ void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
     }
 
     // Mutate with plugin info
+    pluginSourceNodeAllocator.clear();
     hydrateSourcemapWithPluginInfo();
 
     // Write paths
@@ -818,6 +819,7 @@ void RobloxPlatform::updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocat
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::updateSourceNodeMapFromTree", "LSP");
     g_sourcemapGeneration++;
     rootSourceNode = newRoot;
+    sourceNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     sourceNodeAllocator = std::move(newAlloc);
     realPathsToSourceNodes.clear();
     virtualPathsToSourceNodes.clear();
@@ -826,6 +828,7 @@ void RobloxPlatform::updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocat
         return;
 
     // Mutate with plugin info
+    pluginSourceNodeAllocator.clear();
     hydrateSourcemapWithPluginInfo();
 
     // Write paths

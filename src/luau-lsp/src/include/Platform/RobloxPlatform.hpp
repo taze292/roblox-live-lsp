@@ -111,6 +111,7 @@ public:
     // The root source node from a parsed Rojo source map
     SourceNode* rootSourceNode = nullptr;
     Luau::TypedAllocator<SourceNode> sourceNodeAllocator;
+    Luau::TypedAllocator<SourceNode> pluginSourceNodeAllocator;
     Luau::TypedAllocator<PluginNode> pluginNodeAllocator;
 
     mutable std::unordered_map<Luau::ModuleName, const SourceNode*> virtualPathsToSourceNodes{};

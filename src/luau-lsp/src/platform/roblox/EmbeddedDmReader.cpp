@@ -278,6 +278,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         if (rbxPlatform) {
                             {
                                 std::lock_guard<std::mutex> lock(rbxPlatform->pendingPluginMutex);
+                                rbxPlatform->pendingPluginData = std::nullopt; // Prevents TypedAllocator move-assignment leak
                                 rbxPlatform->pendingPluginData = RobloxPlatform::PendingPluginData{tree, std::move(newAlloc)};
                             }
                             workspace->client->sendNotification("$/roblox/dmReaderTreeChanged", {});

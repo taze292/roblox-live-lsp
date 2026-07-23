@@ -132,28 +132,13 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
         return false;
     }
 
-    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, sourceNodeAllocator);
+    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
 
     if (didUpdateSourcemap)
     {
-        // Update the sourcemap file if needed
-        auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
-        if (config.sourcemap.enabled && config.sourcemap.autogenerate)
-        {
-            auto sourcemapPath = workspaceFolder->rootUri.resolvePath(config.sourcemap.sourcemapFile);
-
-            workspaceFolder->client->sendLogMessage(
-                lsp::MessageType::Info, "Updating " + config.sourcemap.sourcemapFile + " with information from plugin");
-
-            try
-            {
-                Luau::FileUtils::writeFileIfModified(sourcemapPath.fsPath(), rootSourceNode->toJson().dump(2));
-            }
-            catch (const std::exception& e)
-            {
-                std::cerr << "Failed to write sourcemap file: " << e.what() << '\n';
-            }
-        }
+        // We no longer write the merged memory tree back to sourcemap.json on disk,
+        // because it contains internal:// URIs and dynamic game instances that shouldn't
+        // pollute the user's workspace or fight with Rojo's watch mode.
     }
 
     return didUpdateSourcemap;
@@ -166,12 +151,13 @@ void RobloxPlatform::onStudioPluginFullChange(const json& dataModel)
     pluginNodeAllocator.clear();
     setPluginInfo(PluginNode::fromJson(dataModel, pluginNodeAllocator));
 
-    hydrateSourcemapWithPluginInfo();
+    if (rootSourceNode)
+        clearPluginManagedNodesFromSourcemap(rootSourceNode);
+    pluginSourceNodeAllocator.clear();
 
-    // Rebuild the path maps from scratch: hydration may have pruned nodes, and writePathsToMap
-    // only overwrites entries for nodes still in the tree. A stale entry pointing at a pruned
-    // node would let later type checks reach its (freed) cached sourcemap types
+    hydrateSourcemapWithPluginInfo();
     rebuildPathMaps();
+    
     updateSourcemapTypes();
 }
 
@@ -179,12 +165,17 @@ void RobloxPlatform::onStudioPluginFullChange(PluginNode* root, Luau::TypedAlloc
 {
     workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received full change from internal dm reader");
 
+    pluginNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     pluginNodeAllocator = std::move(alloc);
     setPluginInfo(root);
 
-    hydrateSourcemapWithPluginInfo();
+    if (rootSourceNode)
+        clearPluginManagedNodesFromSourcemap(rootSourceNode);
+    pluginSourceNodeAllocator.clear();
 
+    hydrateSourcemapWithPluginInfo();
     rebuildPathMaps();
+
     updateSourcemapTypes();
 }
 
@@ -192,16 +183,14 @@ void RobloxPlatform::onStudioPluginClear()
 {
     workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received clear from studio plugin");
 
-    // TODO: properly handle multi-workspace setup
-    pluginNodeAllocator.clear();
-    setPluginInfo(nullptr);
-
     if (rootSourceNode)
-    {
         clearPluginManagedNodesFromSourcemap(rootSourceNode);
-        rebuildPathMaps();
-        updateSourcemapTypes();
-    }
+    pluginSourceNodeAllocator.clear();
+    pluginNodeAllocator.clear();
+    pluginInfo = nullptr;
+
+    rebuildPathMaps();
+    updateSourcemapTypes();
 }
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
