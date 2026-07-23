@@ -126,10 +126,58 @@ export const downloadExternalFiles = async (
             return f.file.url;
           }
         }).join(", ");
-        vscode.window.showErrorMessage(
-          `Failed to download ${failures.length} file(s): ${failedUrls}. ${failures[0].reason}`,
+        const firstErr = failures[0].reason;
+        const causeMsg = firstErr?.cause ? `, cause: ${firstErr.cause}` : "";
+        const action = await vscode.window.showErrorMessage(
+          `Failed to download ${failures.length} file(s): ${failedUrls}. ${firstErr}${causeMsg}`,
+          "Download Manually",
         );
+
+        if (action === "Download Manually") {
+          await manualDownloadFallback(failures.map((f) => f.file));
+        }
       }
     },
   );
+};
+
+/**
+ * Opens failed download URLs in the system browser, then prompts the user
+ * to select each downloaded file and copies it to the correct location.
+ */
+const manualDownloadFallback = async (files: DownloadFileDefinition[]) => {
+  for (const file of files) {
+    const fileName = file.url.split("/").pop() ?? "file";
+
+    // Open the URL in the default browser
+    await vscode.env.openExternal(vscode.Uri.parse(file.url));
+
+    const selected = await vscode.window.showOpenDialog({
+      title: `Select the downloaded "${fileName}" file`,
+      canSelectMany: false,
+      filters: {
+        "All Files": ["*"],
+      },
+      openLabel: "Import",
+    });
+
+    if (selected && selected.length > 0) {
+      try {
+        // Ensure parent directory exists
+        const parentDir = vscode.Uri.joinPath(file.outputUri, "..");
+        await vscode.workspace.fs.createDirectory(parentDir);
+
+        await vscode.workspace.fs.copy(selected[0], file.outputUri, {
+          overwrite: true,
+        });
+        vscode.window.showInformationMessage(
+          `Imported ${fileName} successfully.`,
+        );
+      } catch (err) {
+        vscode.window.showErrorMessage(
+          `Failed to import ${fileName}: ${err}`,
+        );
+      }
+    }
+  }
 };
