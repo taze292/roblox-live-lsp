@@ -68,9 +68,20 @@ static bool write_file(const std::string& path, const std::string& content) {
         if (p.has_parent_path()) {
             fs::create_directories(p.parent_path());
         }
-        std::ofstream f(path, std::ios::out | std::ios::trunc);
-        if (!f) return false;
-        f << content;
+        std::string tmpPath = path + ".tmp";
+        {
+            std::ofstream f(tmpPath, std::ios::out | std::ios::binary | std::ios::trunc);
+            if (!f) return false;
+            f.write(content.data(), content.size());
+            f.flush();
+        }
+        std::error_code ec;
+        fs::rename(tmpPath, p, ec);
+        if (ec) {
+            fs::copy_file(tmpPath, p, fs::copy_options::overwrite_existing, ec);
+            fs::remove(tmpPath, ec);
+        }
+        fs::last_write_time(p, fs::file_time_type::clock::now(), ec);
         return true;
     } catch (...) {
         return false;
@@ -232,6 +243,7 @@ int main(int argc, char* argv[]) {
     // Write empty sourcemap and clear stubs on startup to reset LSP state
     write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
     clear_stubs_dir(stubDir, emitStubs);
+    std::cout << "[dm-reader] Wrote reset sourcemap (Startup)\n" << std::flush;
 
     // 1. Find Roblox
     if (!pid) {
@@ -320,6 +332,20 @@ int main(int argc, char* argv[]) {
             // If DataModel address changed (e.g. joined a new place in the same client instance)
             if (dm->addr != lastDmAddr) {
                 std::cout << "[dm-reader] DataModel changed (0x" << std::hex << lastDmAddr << " -> 0x" << dm->addr << std::dec << ")\n" << std::flush;
+                auto players = dm->FindFirstChildOfClass("Players");
+                if (players) {
+                    std::uintptr_t lpAddr = proc->read_ptr(players->addr + offset("Player", "LocalPlayer"));
+                    if (lpAddr) {
+                        std::string pName = RBXInstance{lpAddr, proc.get()}.Name();
+                        std::int64_t uId = proc->read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+                        if (uId > 0) {
+                            std::cout << "[dm-reader] User ID: " << uId << "\n" << std::flush;
+                        }
+                        if (!pName.empty()) {
+                            std::cout << "[dm-reader] Player Name: " << pName << "\n" << std::flush;
+                        }
+                    }
+                }
                 lastDmAddr = dm->addr;
                 lastJson.clear();
                 clear_stubs_dir(stubDir, emitStubs);

@@ -103,7 +103,63 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
   });
 };
 
-const updatePidStatusBar = () => {
+const usernameCache = new Map<number, string>();
+
+const getRobloxUsername = async (userId: number): Promise<string | undefined> => {
+  if (userId <= 0) return undefined;
+  if (usernameCache.has(userId)) {
+    return usernameCache.get(userId);
+  }
+  try {
+    const res = await fetch(`https://users.roblox.com/v1/users/${userId}`);
+    if (res.ok) {
+      const data: any = await res.json();
+      if (data && (data.name || data.displayName)) {
+        const username = data.name || data.displayName;
+        usernameCache.set(userId, username);
+        return username;
+      }
+    }
+  } catch (e) {
+    // Ignore error
+  }
+  return undefined;
+};
+
+const avatarFileCache = new Map<number, string>();
+
+const getLocalAvatarFilePath = async (userId: number): Promise<string | undefined> => {
+  if (userId <= 0) return undefined;
+  if (avatarFileCache.has(userId)) {
+    return avatarFileCache.get(userId);
+  }
+  const headshotUrl = await getPlayerAvatarUrl(userId);
+  if (!headshotUrl) return undefined;
+
+  try {
+    const res = await fetch(headshotUrl);
+    if (!res.ok) return undefined;
+    const arrayBuffer = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    const tempAvatarPath = path.join(
+      process.env.TEMP || process.env.TMP || os.tmpdir(),
+      `roblox-avatar-${userId}.png`,
+    );
+    fs.writeFileSync(tempAvatarPath, buffer);
+    avatarFileCache.set(userId, tempAvatarPath);
+    return tempAvatarPath;
+  } catch (e) {
+    return undefined;
+  }
+};
+
+let activeUserId: number | undefined = undefined;
+let activeUsername: string | undefined = undefined;
+let isInitialSyncDone: boolean = false;
+let isSyncing: boolean = false;
+
+const updatePidStatusBar = async () => {
   if (!pidStatusBarItem) {
     pidStatusBarItem = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left,
@@ -112,13 +168,46 @@ const updatePidStatusBar = () => {
     pidStatusBarItem.command = "luau-lsp.selectRobloxPid";
   }
 
+  const displayName = activeUsername || (activePid !== undefined ? `Roblox (${activePid})` : "Roblox");
+
+  let avatarPath: string | undefined = undefined;
+  if (activeUserId && activeUserId > 0) {
+    avatarPath = avatarFileCache.get(activeUserId) || await getLocalAvatarFilePath(activeUserId);
+  }
+
+  const tooltipMarkdown = new vscode.MarkdownString();
+  tooltipMarkdown.isTrusted = true;
+  tooltipMarkdown.supportHtml = true;
+
   if (activePid === undefined) {
-    pidStatusBarItem.text = "$(link) Roblox LSP: Auto Detect";
+    pidStatusBarItem.text = "$(search~spin) Roblox Live LSP - Auto Detect";
     pidStatusBarItem.tooltip =
-      "Click to select a specific Roblox process PID for autocompletion.";
+      "Click to select a specific Roblox process for autocompletion.";
+    pidStatusBarItem.backgroundColor = undefined;
+  } else if (isSyncing || !isInitialSyncDone) {
+    pidStatusBarItem.text = `$(sync~spin) Roblox Live LSP - ${displayName}`;
+    if (avatarPath && fs.existsSync(avatarPath)) {
+      tooltipMarkdown.appendMarkdown(`![Avatar](${vscode.Uri.file(avatarPath).toString()})\n\n`);
+    }
+    tooltipMarkdown.appendMarkdown(`**Roblox Live LSP — Syncing DataModel**\n\n`);
+    tooltipMarkdown.appendMarkdown(`- **Player:** ${displayName}\n`);
+    tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n\n`);
+    tooltipMarkdown.appendMarkdown(`*Initializing DataModel...*`);
+    pidStatusBarItem.tooltip = tooltipMarkdown;
+    pidStatusBarItem.backgroundColor = new vscode.ThemeColor(
+      "statusBarItem.warningBackground",
+    );
   } else {
-    pidStatusBarItem.text = `$(link) Roblox LSP: PID ${activePid}`;
-    pidStatusBarItem.tooltip = `Currently attached to Roblox PID ${activePid}. Click to change.`;
+    pidStatusBarItem.text = `$(link) Roblox Live LSP - ${displayName}`;
+    if (avatarPath && fs.existsSync(avatarPath)) {
+      tooltipMarkdown.appendMarkdown(`![Avatar](${vscode.Uri.file(avatarPath).toString()})\n\n`);
+    }
+    tooltipMarkdown.appendMarkdown(`**Roblox Live LSP — Active & Synced**\n\n`);
+    tooltipMarkdown.appendMarkdown(`- **Player:** ${displayName}\n`);
+    tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n\n`);
+    tooltipMarkdown.appendMarkdown(`*Click to change attached client.*`);
+    pidStatusBarItem.tooltip = tooltipMarkdown;
+    pidStatusBarItem.backgroundColor = undefined;
   }
   pidStatusBarItem.show();
 };
@@ -420,61 +509,169 @@ const startSourcemapGeneration = async (
 
       childProcess = spawn(dmReaderPath, args, { cwd });
 
-      const notifyClientOfSourcemapChange = () => {
-        if (client) {
-          client.sendNotification("$/roblox/updateSourcemap", {
-            path: sourcemapFileUri.fsPath,
-          });
-          client.sendNotification("workspace/didChangeWatchedFiles", {
-            changes: [
-              {
-                uri: sourcemapFileUri.toString(),
-                type: 2, // Changed
-              },
-            ],
-          });
-        }
-      };
+      let lastNotifiedMtime = 0;
+      let hasShownSyncNotif = false;
+      let syncUiTimeout: NodeJS.Timeout | undefined;
+      let firstRealWriteTime: number | undefined;
 
-      // Watch temp sourcemap using native fs.watchFile (polls every 500ms for size/mtime changes outside workspace)
-      fs.watchFile(sourcemapFileUri.fsPath, { interval: 500 }, (curr, prev) => {
-        if (curr.mtimeMs !== prev.mtimeMs || curr.size !== prev.size) {
-          notifyClientOfSourcemapChange();
-        }
-      });
-      addSourcemapDisposable(workspaceFolder, {
-        dispose: () => {
-          fs.unwatchFile(sourcemapFileUri.fsPath);
-        },
-      });
-
-      // Also check existing file size after 1.5s in case dm-reader wrote quickly
-      setTimeout(() => {
+      const notifyClientOfSourcemapChange = (force: boolean = false, isReset: boolean = false) => {
         try {
           if (fs.existsSync(sourcemapFileUri.fsPath)) {
             const stat = fs.statSync(sourcemapFileUri.fsPath);
-            if (stat.size > 200) {
-              notifyClientOfSourcemapChange();
+            if (!force && stat.mtimeMs <= lastNotifiedMtime) {
+              return;
+            }
+            lastNotifiedMtime = stat.mtimeMs;
+
+            if (client) {
+              client.info(`[roblox.ts] Sending $/roblox/updateSourcemap for mtimeMs: ${stat.mtimeMs}, force: ${force}`);
+              try {
+                client.sendNotification("$/roblox/updateSourcemap", {
+                  path: sourcemapFileUri.fsPath,
+                });
+                client.sendNotification("workspace/didChangeWatchedFiles", {
+                  changes: [
+                    {
+                      uri: sourcemapFileUri.toString(),
+                      type: 2, // Changed
+                    },
+                  ],
+                });
+              } catch (err) {
+                client.error(`[roblox.ts] Error sending notification: ${err}`);
+              }
+            }
+
+            if (isReset) {
+              if (isInitialSyncDone) {
+                isInitialSyncDone = false;
+                isSyncing = true;
+                hasShownSyncNotif = false;
+                updatePidStatusBar();
+              }
+              if (syncUiTimeout) {
+                clearTimeout(syncUiTimeout);
+                syncUiTimeout = undefined;
+              }
+              firstRealWriteTime = undefined;
+            } else {
+              if (!isInitialSyncDone) {
+                if (firstRealWriteTime === undefined) {
+                  firstRealWriteTime = Date.now();
+                }
+
+                if (syncUiTimeout) {
+                  clearTimeout(syncUiTimeout);
+                }
+
+                if (Date.now() - firstRealWriteTime > 10000) {
+                  // Force sync if it's been > 10 seconds since the first real write
+                  isInitialSyncDone = true;
+                  isSyncing = false;
+                  updatePidStatusBar();
+                  if (!hasShownSyncNotif) {
+                    hasShownSyncNotif = true;
+                    const playerStr = activeUsername || (activePid !== undefined ? `PID ${activePid}` : "Roblox");
+                    vscode.window.showInformationMessage(
+                      `Roblox Live LSP: DataModel initial sync completed (${playerStr})`,
+                    );
+                  }
+                } else {
+                  // Otherwise, wait 2 seconds for stability
+                  syncUiTimeout = setTimeout(() => {
+                    if (!isInitialSyncDone) {
+                      isInitialSyncDone = true;
+                      isSyncing = false;
+                      updatePidStatusBar();
+                      if (!hasShownSyncNotif) {
+                        hasShownSyncNotif = true;
+                        const playerStr = activeUsername || (activePid !== undefined ? `PID ${activePid}` : "Roblox");
+                        vscode.window.showInformationMessage(
+                          `Roblox Live LSP: DataModel initial sync completed (${playerStr})`,
+                        );
+                      }
+                    }
+                  }, 2000);
+                }
+              }
             }
           }
         } catch (_) {}
-      }, 1500);
+      };
 
-      childProcess.stdout.on("data", (data) => {
+      if (sourcemapType !== "dm-reader") {
+        // Poll every 1000ms to check if sourcemap file has been updated for other generators
+        const pollInterval = setInterval(() => {
+          try {
+            if (fs.existsSync(sourcemapFileUri.fsPath)) {
+              const stat = fs.statSync(sourcemapFileUri.fsPath);
+              if (stat.mtimeMs > lastNotifiedMtime) {
+                notifyClientOfSourcemapChange(true);
+              }
+            }
+          } catch (_) {}
+        }, 1000);
+
+        addSourcemapDisposable(workspaceFolder, {
+          dispose: () => {
+            clearInterval(pollInterval);
+          },
+        });
+      }
+
+      childProcess.stdout.on("data", async (data) => {
         const text = data.toString();
         const match =
           text.match(/Found Roblox PID:\s*(\d+)/) ||
           text.match(/Reconnected to PID:\s*(\d+)/);
         if (match) {
           activePid = parseInt(match[1], 10);
+          isInitialSyncDone = false;
+          isSyncing = true;
+          hasShownSyncNotif = false;
           updatePidStatusBar();
+          // Reset UI sync state immediately
+          if (syncUiTimeout) {
+            clearTimeout(syncUiTimeout);
+            syncUiTimeout = undefined;
+          }
+          firstRealWriteTime = undefined;
         } else if (text.includes("Disconnected from Roblox")) {
           activePid = undefined;
+          activeUserId = undefined;
+          activeUsername = undefined;
+          isInitialSyncDone = false;
+          isSyncing = false;
+          hasShownSyncNotif = false;
           updatePidStatusBar();
         }
 
-        if (text.includes("Wrote ")) {
-          notifyClientOfSourcemapChange();
+        const playerMatch = text.match(/Player Name:\s*(.+)/);
+        if (playerMatch) {
+          const name = playerMatch[1].trim();
+          if (name && name !== activeUsername) {
+            activeUsername = name;
+            updatePidStatusBar();
+          }
+        }
+
+        const userMatch = text.match(/User ID:\s*(\d+)/);
+        if (userMatch) {
+          const uid = parseInt(userMatch[1], 10);
+          if (uid > 0 && uid !== activeUserId) {
+            activeUserId = uid;
+            const uname = await getRobloxUsername(uid);
+            if (uname) {
+              activeUsername = uname;
+              updatePidStatusBar();
+            }
+          }
+        }
+
+        if (text.includes("Wrote reset sourcemap")) {
+          notifyClientOfSourcemapChange(true, true);
+        } else if (text.includes("Wrote ")) {
+          notifyClientOfSourcemapChange(true, false);
         }
       });
     } else if (customGeneratorCommand && customGeneratorCommand.trim() !== "") {
@@ -858,6 +1055,8 @@ export const onActivate = async (
     }
   };
 
+
+
   context.subscriptions.push(
     vscode.commands.registerCommand(
       "luau-lsp.regenerateSourcemap",
@@ -906,7 +1105,7 @@ export const onActivate = async (
     }),
   );
 
-  startSourcemapGenerationForAllFolders();
+  // Moved startSourcemapGenerationForAllFolders to postLanguageServerStart
 };
 
 export const preLanguageServerStart = async (
@@ -950,6 +1149,11 @@ export const postLanguageServerStart = async (
 ) => {
   if (getStudioPluginValue("enabled", false)) {
     startPluginServer(platformContext.client);
+  }
+  if (vscode.workspace.workspaceFolders) {
+    for (const folder of vscode.workspace.workspaceFolders) {
+      startSourcemapGeneration(platformContext.client, folder);
+    }
   }
 };
 

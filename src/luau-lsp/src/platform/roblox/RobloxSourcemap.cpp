@@ -70,14 +70,16 @@ struct MagicChildLookup final : Luau::MagicFunction
     const SourceNode* node;
     bool supportsRecursiveParameter;
     bool supportsTimeoutParameter;
+    uint64_t generation;
 
     MagicChildLookup(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const SourceNode* node, bool supportsRecursiveParameter = false,
         bool supportsTimeoutParameter = false)
         : globals(globals)
         , arena(arena)
-        , node(std::move(node))
+        , node(node)
         , supportsRecursiveParameter(supportsRecursiveParameter)
         , supportsTimeoutParameter(supportsTimeoutParameter)
+        , generation(RobloxPlatform::g_sourcemapGeneration)
     {
     }
 
@@ -100,6 +102,9 @@ static const SourceNode* resolveChildByNameExpr(
     const SourceNode* parentNode,
     bool recursive = false)
 {
+    if (!parentNode)
+        return nullptr;
+
     // Only handle <expr>.Name
     auto indexName = argExpr->as<Luau::AstExprIndexName>();
     if (!indexName || std::string(indexName->index.value) != "Name")
@@ -114,8 +119,10 @@ static const SourceNode* resolveChildByNameExpr(
 
     // Walk children (or descendants) and find the one whose cached TypeId matches
     std::function<const SourceNode*(const SourceNode*)> search = [&](const SourceNode* n) -> const SourceNode* {
+        if (!n) return nullptr;
         for (const auto& child : n->children)
         {
+            if (!child) continue;
             auto it = child->tys.find(&globals);
             if (it != child->tys.end() && Luau::follow(it->second) == baseTy)
                 return child;
@@ -137,6 +144,9 @@ static const SourceNode* resolveChildByNameExpr(
 std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicChildLookup::handleOldSolver(
     Luau::TypeChecker& typeChecker, const Luau::ScopePtr& scope, const Luau::AstExprCall& expr, Luau::WithPredicate<Luau::TypePackId>)
 {
+    if (generation != RobloxPlatform::g_sourcemapGeneration || !node)
+        return std::nullopt;
+
     if (expr.args.size < 1)
         return std::nullopt;
 
@@ -165,6 +175,9 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicChildLookup::handleOld
 
 bool MagicChildLookup::infer(const Luau::MagicFunctionCallContext& context)
 {
+    if (generation != RobloxPlatform::g_sourcemapGeneration || !node)
+        return false;
+
     if (context.callSite->args.size < 1)
         return false;
 
@@ -474,9 +487,9 @@ static void clearSourcemapGeneratedTypes(Luau::GlobalTypes& globals)
     {
         if (auto* ctv = Luau::getMutable<Luau::ExternType>(tfun.type))
         {
+            ctv->indexer = std::nullopt;
             for (auto it = ctv->props.begin(); it != ctv->props.end();)
             {
-                // TODO: will this clear out the generated FindFirstChild/WaitForChild function, is that a problem?
                 if (hasTag(it->second, kSourcemapGeneratedTag))
                     it = ctv->props.erase(it);
                 else
@@ -489,24 +502,29 @@ static void clearSourcemapGeneratedTypes(Luau::GlobalTypes& globals)
 void RobloxPlatform::clearSourcemapTypes()
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::clearSourcemapTypes", "LSP");
-    for (const auto& [name, sourceNode] : workspaceFolder->frontend.sourceNodes)
-    {
-        workspaceFolder->frontend.markDirty(name);
+    g_sourcemapGeneration++;
 
-        // Marking the module dirty is not enough: the retained type graph of an already-checked
-        // module may reference the sourcemap-generated types (in instanceTypes) that we are about
-        // to free, and fragment autocomplete deliberately reads the stale type graph of a dirty
-        // module. Flag the module as having invalid dependencies so its stale type graph is not
-        // used until it has been rechecked (Frontend::recordItemResult resets the flag)
-        sourceNode->setInvalidModuleDependency(true, /* forAutocomplete= */ false);
-        sourceNode->setInvalidModuleDependency(true, /* forAutocomplete= */ true);
-    }
-    instanceTypes.clear();             // NOTE: used across BOTH instances of handleSourcemapUpdate, don't clear in between!
+    if (rootSourceNode)
+        rootSourceNode->clearCachedTypes();
+
     clearSourcemapGeneratedTypes(workspaceFolder->frontend.globals);
     if (!FFlag::LuauSolverV2)
         clearSourcemapGeneratedTypes(workspaceFolder->frontend.globalsForAutocomplete);
-    if (rootSourceNode)
-        rootSourceNode->clearCachedTypes();
+
+    for (const auto& [name, sourceNode] : workspaceFolder->frontend.sourceNodes)
+    {
+        workspaceFolder->frontend.markDirty(name);
+        sourceNode->setInvalidModuleDependency(true, /* forAutocomplete= */ false);
+        sourceNode->setInvalidModuleDependency(true, /* forAutocomplete= */ true);
+    }
+    
+    try
+    {
+        workspaceFolder->frontend.clear();
+    }
+    catch (...) {}
+
+    instanceTypes.clear();
 }
 
 bool RobloxPlatform::updateSourceMapFromContents(const std::string& sourceMapContents)
@@ -546,11 +564,8 @@ void RobloxPlatform::updateSourcemapTypes()
         handleSourcemapUpdate(workspaceFolder->frontend, workspaceFolder->frontend.globalsForAutocomplete, expressiveTypes);
     }
 
-    if (expressiveTypes)
-    {
-        workspaceFolder->client->sendTrace("Refreshing diagnostics from sourcemap update as strictDatamodelTypes is enabled");
-        workspaceFolder->recomputeDiagnostics(config);
-    }
+    // Always recompute diagnostics and refresh open file AST types on sourcemap update
+    workspaceFolder->recomputeDiagnostics(config);
 }
 
 static void mergeSourcemapNodes(json& dest, const json& src)
@@ -768,6 +783,7 @@ void RobloxPlatform::rebuildPathMaps()
 void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::updateSourceNodeMap", "LSP");
+    g_sourcemapGeneration++;
     rootSourceNode = nullptr;
     sourceNodeAllocator.clear();
     realPathsToSourceNodes.clear();
@@ -781,6 +797,9 @@ void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
     catch (const std::exception& e)
     {
         // TODO: log message? NOTE: this function can be called from CLI
+        if (workspaceFolder && workspaceFolder->client) {
+            workspaceFolder->client->sendLogMessage(lsp::MessageType::Error, "Sourcemap parsing failed, sourcemap is not loaded: " + std::string(e.what()));
+        }
         std::cerr << "Sourcemap parsing failed, sourcemap is not loaded: " << e.what() << '\n';
         rootSourceNode = nullptr;
         sourceNodeAllocator.clear();

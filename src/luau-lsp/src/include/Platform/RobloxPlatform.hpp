@@ -106,6 +106,8 @@ private:
     void rebuildPathMaps();
 
 public:
+    inline static uint64_t g_sourcemapGeneration = 1;
+
     // The root source node from a parsed Rojo source map
     SourceNode* rootSourceNode = nullptr;
     Luau::TypedAllocator<SourceNode> sourceNodeAllocator;
