@@ -161,9 +161,11 @@ struct ClientCompletionImportsConfiguration
     bool useConst = false;
     /// Whether service auto-imports should be wrapped with `cloneref`
     bool useCloneref = true;
+    /// Services that should use Instance.new() instead of game:GetService()
+    std::vector<std::string> instanceNewServices{"VirtualInputManager"};
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientCompletionImportsConfiguration, enabled, suggestServices, includedServices, excludedServices,
-    suggestRequires, requireStyle, stringRequires, separateGroupsWithLine, ignoreGlobs, useConst, useCloneref);
+    suggestRequires, requireStyle, stringRequires, separateGroupsWithLine, ignoreGlobs, useConst, useCloneref, instanceNewServices);
 
 struct ClientCompletionAnonymousAutofillConfiguration
 {

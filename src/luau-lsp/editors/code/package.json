@@ -661,6 +661,17 @@
           "default": true,
           "scope": "resource"
         },
+        "luau-lsp.completion.imports.instanceNewServices": {
+          "markdownDescription": "Services that should be auto-imported using `Instance.new()` instead of `game:GetService()`. Useful for services like `VirtualInputManager` that are typically instantiated rather than fetched.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "VirtualInputManager"
+          ],
+          "scope": "resource"
+        },
         "luau-lsp.completion.imports.ignoreGlobs": {
           "markdownDescription": "Files that match these globs will not be shown during auto-import",
           "type": "array",

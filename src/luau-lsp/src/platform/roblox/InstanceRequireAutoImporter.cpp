@@ -6,10 +6,14 @@
 namespace Luau::LanguageServer::AutoImports
 {
 
-lsp::TextEdit createServiceTextEdit(const std::string& name, size_t lineNumber, bool appendNewline, bool useConst, bool useCloneref)
+lsp::TextEdit createServiceTextEdit(const std::string& name, size_t lineNumber, bool appendNewline, bool useConst, bool useCloneref, bool useInstanceNew)
 {
     auto range = lsp::Range{{lineNumber, 0}, {lineNumber, 0}};
-    auto expression = "game:GetService(\"" + name + "\")";
+    std::string expression;
+    if (useInstanceNew)
+        expression = "Instance.new(\"" + name + "\")";
+    else
+        expression = "game:GetService(\"" + name + "\")";
     if (useCloneref)
         expression = "cloneref(" + expression + ")";
 
@@ -94,7 +98,7 @@ std::vector<InstanceRequireResult> computeAllInstanceRequires(const InstanceRequ
                 // so we use `.value_or(serviceLineNumber)` to ensure it equals 0 and a newline is added
                 if (ctx.config->separateGroupsWithLine && ctx.importsVisitor->firstRequireLine.value_or(serviceLineNumber) - serviceLineNumber == 0)
                     appendNewline = true;
-                serviceEdit = {service, createServiceTextEdit(service, serviceLineNumber, appendNewline, ctx.config->useConst, ctx.config->useCloneref)};
+                serviceEdit = {service, createServiceTextEdit(service, serviceLineNumber, appendNewline, ctx.config->useConst, ctx.config->useCloneref, contains(ctx.config->instanceNewServices, service))};
             }
         }
 
