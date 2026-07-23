@@ -923,7 +923,7 @@ export const preLanguageServerStart = async (
     typesConfig.get<boolean>("roblox")
   ) {
     const securityLevel =
-      typesConfig.get<string>("robloxSecurityLevel") ?? "PluginSecurity";
+      typesConfig.get<string>("robloxSecurityLevel") ?? "RobloxScriptSecurity";
 
     return {
       definitions: {
