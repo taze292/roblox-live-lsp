@@ -1,5 +1,6 @@
 #include "LuauFileUtils.hpp"
 #include "Platform/RobloxPlatform.hpp"
+#include "EmbeddedDmReader.hpp"
 
 #include "LSP/Utils.hpp"
 #include "LSP/LanguageServer.hpp"
@@ -174,6 +175,19 @@ void RobloxPlatform::onStudioPluginFullChange(const json& dataModel)
     updateSourcemapTypes();
 }
 
+void RobloxPlatform::onStudioPluginFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc)
+{
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received full change from internal dm reader");
+
+    pluginNodeAllocator = std::move(alloc);
+    setPluginInfo(root);
+
+    hydrateSourcemapWithPluginInfo();
+
+    rebuildPathMaps();
+    updateSourcemapTypes();
+}
+
 void RobloxPlatform::onStudioPluginClear()
 {
     workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received clear from studio plugin");
@@ -219,6 +233,35 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
     else if (method == "$/plugin/clear")
     {
         onStudioPluginClear();
+        return true;
+    }
+    else if (method == "$/roblox/applyPendingPluginData")
+    {
+        std::optional<PendingPluginData> data;
+        {
+            std::lock_guard<std::mutex> lock(pendingPluginMutex);
+            data = std::move(pendingPluginData);
+            pendingPluginData = std::nullopt;
+        }
+        if (data)
+        {
+            onStudioPluginFullChange(data->root, std::move(data->allocator));
+        }
+        return true;
+    }
+    else if (method == "$/roblox/attachProcess")
+    {
+        if (params && params->contains("pid"))
+        {
+            RobloxProcessInfo info;
+            info.pid = (*params)["pid"].get<int>();
+            if (params->contains("versionHash"))
+                info.versionHash = (*params)["versionHash"].get<std::string>();
+            if (params->contains("stubsDir"))
+                info.stubsDir = (*params)["stubsDir"].get<std::string>();
+
+            EmbeddedDmReader::startPolling(workspaceFolder, info);
+        }
         return true;
     }
 

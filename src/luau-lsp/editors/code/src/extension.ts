@@ -526,39 +526,6 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
     errorHandler: new ClientErrorHandler(context, 4),
     middleware: {
       provideOnTypeFormattingEdits: onTypeFormattingMiddleware,
-      workspace: {
-        configuration: async (params, token, next) => {
-          const result = await next(params, token);
-          if (Array.isArray(result)) {
-            for (let i = 0; i < params.items.length; i++) {
-              const item = params.items[i];
-              if (item.section === "luau-lsp" || item.section === "luau-lsp.sourcemap") {
-                let config = result[i];
-                if (config) {
-                  config = JSON.parse(JSON.stringify(config));
-                  const sourcemapConfig = item.section === "luau-lsp" ? config.sourcemap : config;
-                  if (sourcemapConfig && typeof sourcemapConfig.sourcemapFile === "string") {
-                    const tempSourcemapPath = path.join(
-                      process.env.TEMP || process.env.TMP || os.tmpdir(),
-                      `roblox-lsp-${process.pid}`,
-                      "sourcemap.json"
-                    );
-                    const normalizedPath = tempSourcemapPath.replace(/\\/g, "/");
-                    
-                    const files = sourcemapConfig.sourcemapFile.split(/[;,]/).map((s: string) => s.trim()).filter((s: string) => s !== "");
-                    if (!files.includes(normalizedPath)) {
-                      files.unshift(normalizedPath);
-                    }
-                    sourcemapConfig.sourcemapFile = files.join(",");
-                  }
-                  result[i] = config;
-                }
-              }
-            }
-          }
-          return result;
-        }
-      }
     },
   };
 

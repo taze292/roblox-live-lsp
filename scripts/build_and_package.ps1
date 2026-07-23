@@ -35,6 +35,6 @@ finally {
 }
 
 Write-Host "Copying VSIX package to workspace root..." -ForegroundColor Green
-Move-Item -Path "src/luau-lsp/editors/code/luau-lsp-*.vsix" -Destination "." -Force
+Move-Item -Path "src/luau-lsp/editors/code/roblox-live-lsp-*.vsix" -Destination "." -Force
 
 Write-Host "Build and package complete!" -ForegroundColor Green

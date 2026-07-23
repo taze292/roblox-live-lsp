@@ -813,6 +813,25 @@ void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
     rebuildPathMaps();
 }
 
+void RobloxPlatform::updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocator<SourceNode>&& newAlloc)
+{
+    LUAU_TIMETRACE_SCOPE("RobloxPlatform::updateSourceNodeMapFromTree", "LSP");
+    g_sourcemapGeneration++;
+    rootSourceNode = newRoot;
+    sourceNodeAllocator = std::move(newAlloc);
+    realPathsToSourceNodes.clear();
+    virtualPathsToSourceNodes.clear();
+
+    if (!rootSourceNode)
+        return;
+
+    // Mutate with plugin info
+    hydrateSourcemapWithPluginInfo();
+
+    // Write paths
+    rebuildPathMaps();
+}
+
 // TODO: expressiveTypes is used because of a Luau issue where we can't cast a most specific Instance type (which we create here)
 // to another type. For the time being, we therefore make all our DataModel instance types marked as "any".
 // Remove this once Luau has improved
@@ -856,30 +875,18 @@ void RobloxPlatform::handleSourcemapUpdate(Luau::Frontend& frontend, const Luau:
                 // Player.PlayerGui should contain StarterGui instances
                 if (auto playerGuiType = globals.globalScope->lookupType("PlayerGui"))
                 {
-                    if (auto starterGui = rootSourceNode->findChild("StarterGui"))
-                        addChildrenToCTV(globals, instanceTypes, playerGuiType->type, *starterGui);
                     ctv->props["PlayerGui"] = Luau::makeProperty(playerGuiType->type);
                 }
 
                 // Player.StarterGear should contain StarterPack instances
                 if (auto starterGearType = globals.globalScope->lookupType("StarterGear"))
                 {
-                    if (auto starterPack = rootSourceNode->findChild("StarterPack"))
-                        addChildrenToCTV(globals, instanceTypes, starterGearType->type, *starterPack);
-
                     ctv->props["StarterGear"] = Luau::makeProperty(starterGearType->type);
                 }
 
                 // Player.PlayerScripts should contain StarterPlayerScripts instances
                 if (auto playerScriptsType = globals.globalScope->lookupType("PlayerScripts"))
                 {
-                    if (auto starterPlayer = rootSourceNode->findChild("StarterPlayer"))
-                    {
-                        if (auto starterPlayerScripts = starterPlayer.value()->findChild("StarterPlayerScripts"))
-                        {
-                            addChildrenToCTV(globals, instanceTypes, playerScriptsType->type, *starterPlayerScripts);
-                        }
-                    }
                     ctv->props["PlayerScripts"] = Luau::makeProperty(playerScriptsType->type);
                 }
             }

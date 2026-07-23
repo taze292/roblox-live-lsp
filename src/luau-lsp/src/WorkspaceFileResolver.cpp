@@ -40,6 +40,11 @@ Uri WorkspaceFileResolver::getUri(const Luau::ModuleName& moduleName) const
             return *uri;
     }
 
+    if (Luau::startsWith(moduleName, "untitled:") || Luau::startsWith(moduleName, "internal:") || Luau::startsWith(moduleName, "inmemory:"))
+    {
+        return Uri::parse(moduleName);
+    }
+
     // TODO: right now we map to file paths for module names, unless it's a non-file uri. Should we store uris directly instead?
     // Then this would be Uri::parse
     return Uri::file(moduleName);

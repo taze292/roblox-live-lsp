@@ -124,6 +124,7 @@ public:
     }
     bool updateSourceMap();
     bool updateSourceMapFromContents(const std::string& sourceMapContents);
+    void updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocator<SourceNode>&& newAlloc);
     void writePathsToMap(SourceNode* node, const std::string& base, ScriptContext parentNameContext = ScriptContext::Shared);
     void updateSourcemapTypes();
 
@@ -136,6 +137,13 @@ public:
     void mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata) override;
 
     void onDidChangeWatchedFiles(const lsp::FileEvent& change) override;
+
+    std::mutex pendingPluginMutex;
+    struct PendingPluginData {
+        PluginNode* root;
+        Luau::TypedAllocator<PluginNode> allocator;
+    };
+    std::optional<PendingPluginData> pendingPluginData;
 
     void setupWithConfiguration(const ClientConfiguration& config) override;
 
@@ -188,6 +196,7 @@ public:
     lsp::ColorPresentationResult colorPresentation(const lsp::ColorPresentationParams& params) override;
 
     void onStudioPluginFullChange(const json& dataModel);
+    void onStudioPluginFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc);
     void onStudioPluginClear();
     bool handleNotification(const std::string& method, std::optional<json> params) override;
 

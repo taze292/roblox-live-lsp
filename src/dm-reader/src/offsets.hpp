@@ -9,7 +9,11 @@
 #include <string>
 #include <unordered_map>
 
-#include <json.hpp>   // nlohmann/json single-header
+#if __has_include(<nlohmann/json.hpp>)
+#include <nlohmann/json.hpp>
+#else
+#include "json.hpp"
+#endif
 
 // Flat offset store: category -> { field -> value }
 using OffsetMap = std::unordered_map<std::string, std::unordered_map<std::string, std::uintptr_t>>;
