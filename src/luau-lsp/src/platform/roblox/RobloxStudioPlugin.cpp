@@ -139,9 +139,9 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
 
     bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, sourceNodeAllocator);
 
-    if (didUpdateSourcemap)
+    if (didUpdateSourcemap && !pluginInfoFromDmReader)
     {
-        // Update the sourcemap file if needed
+        // Update the sourcemap file if needed (only for Studio Plugin, not dm-reader)
         auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
         if (config.sourcemap.enabled && config.sourcemap.autogenerate)
         {
@@ -170,6 +170,7 @@ void RobloxPlatform::onStudioPluginFullChange(const json& dataModel)
 
     pluginNodeAllocator.clear();
     setPluginInfo(PluginNode::fromJson(dataModel, pluginNodeAllocator));
+    pluginInfoFromDmReader = false;
 
     hydrateSourcemapWithPluginInfo();
 
@@ -188,6 +189,7 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     pluginNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     pluginNodeAllocator = std::move(alloc);
     setPluginInfo(root);
+    pluginInfoFromDmReader = true;
 
     // Clear old plugin-managed nodes before re-hydrating
     if (rootSourceNode)

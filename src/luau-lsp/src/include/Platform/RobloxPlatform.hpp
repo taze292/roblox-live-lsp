@@ -89,6 +89,7 @@ class RobloxPlatform : public LSPPlatform
 private:
     // Plugin-provided DataModel information
     PluginNode* pluginInfo = nullptr;
+    bool pluginInfoFromDmReader = false;
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};
 
