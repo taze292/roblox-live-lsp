@@ -203,7 +203,7 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
         mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
 
     rebuildPathMaps();
-    updateSourcemapTypes();
+    updateSourcemapTypes(/* skipDiagnostics */ true);
 }
 // --- dm-reader integration (end) ---
 

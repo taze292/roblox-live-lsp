@@ -52,7 +52,15 @@ static std::string generate_uuid() {
     return res;
 }
 
-static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocator<PluginNode>& alloc, const std::string& stubDir, const std::string& nameOverride, const std::string& sessionUuid) {
+// Boost-style hash combine for order-dependent hashing
+static inline void hash_combine(size_t& seed, size_t value) {
+    seed ^= value + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+}
+
+// Cache: instance addr → (bytecodeHash, stubPath) — avoids re-decompressing unchanged scripts
+static std::unordered_map<uintptr_t, std::pair<size_t, std::string>> g_stubCache;
+
+static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocator<PluginNode>& alloc, const std::string& stubDir, const std::string& nameOverride, const std::string& sessionUuid, size_t& outHash) {
     std::string name = nameOverride.empty() ? inst.Name() : nameOverride;
     std::string className = inst.ClassName();
     
@@ -68,11 +76,26 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
         try {
             auto raw_bytes = inst.RawBytecode();
             if (!raw_bytes.empty()) {
-                std::string stub_path = stub::process_module_script(raw_bytes, name, inst.addr, stubDir);
-                if (!stub_path.empty()) {
-                    std::filesystem::path p(stub_path);
-                    std::string esc_path = std::filesystem::absolute(p).generic_string();
-                    filePaths.push_back(esc_path);
+                // Hash bytecode to check stub cache
+                size_t bcHash = 0;
+                for (size_t i = 0; i < raw_bytes.size(); i += 64) {
+                    hash_combine(bcHash, std::hash<uint8_t>{}(raw_bytes[i]));
+                }
+                hash_combine(bcHash, raw_bytes.size());
+                
+                auto cacheIt = g_stubCache.find(inst.addr);
+                if (cacheIt != g_stubCache.end() && cacheIt->second.first == bcHash) {
+                    // Cache hit — reuse existing stub path
+                    filePaths.push_back(cacheIt->second.second);
+                } else {
+                    // Cache miss — generate stub and cache it
+                    std::string stub_path = stub::process_module_script(raw_bytes, name, inst.addr, stubDir);
+                    if (!stub_path.empty()) {
+                        std::filesystem::path p(stub_path);
+                        std::string esc_path = std::filesystem::absolute(p).generic_string();
+                        g_stubCache[inst.addr] = {bcHash, esc_path};
+                        filePaths.push_back(esc_path);
+                    }
                 }
             }
         } catch (...) {
@@ -110,34 +133,44 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
     
     if (className == "Players") {
         for (auto& child : inst.GetChildren()) {
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid);
-            if (childNode) children.push_back(childNode);
+            size_t childHash = 0;
+            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
         std::uintptr_t lpAddr = 0;
         try { lpAddr = inst.proc->read_ptr(inst.addr + offset("Player", "LocalPlayer")); } catch (...) {}
         if (lpAddr) {
             RBXInstance lpInst{lpAddr, inst.proc};
-            auto lpNode = build_plugin_node(lpInst, alloc, stubDir, "LocalPlayer", sessionUuid);
-            if (lpNode) children.push_back(lpNode);
+            size_t lpHash = 0;
+            auto lpNode = build_plugin_node(lpInst, alloc, stubDir, "LocalPlayer", sessionUuid, lpHash);
+            if (lpNode) { children.push_back(lpNode); hash_combine(outHash, lpHash); }
         }
     } else if (className == "Player") {
         for (auto& child : inst.GetChildren()) {
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid);
-            if (childNode) children.push_back(childNode);
+            size_t childHash = 0;
+            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
         std::uintptr_t charAddr = 0;
         try { charAddr = inst.proc->read_ptr(inst.addr + offset("Player", "ModelInstance")); } catch (...) {}
         if (charAddr) {
             RBXInstance charInst{charAddr, inst.proc};
-            auto charNode = build_plugin_node(charInst, alloc, stubDir, "Character", sessionUuid);
-            if (charNode) children.push_back(charNode);
+            size_t charHash = 0;
+            auto charNode = build_plugin_node(charInst, alloc, stubDir, "Character", sessionUuid, charHash);
+            if (charNode) { children.push_back(charNode); hash_combine(outHash, charHash); }
         }
     } else {
         for (const auto& child : inst.GetChildren()) {
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid);
-            if (childNode) children.push_back(childNode);
+            size_t childHash = 0;
+            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
     }
+    
+    // Include this node's identity in the hash
+    hash_combine(outHash, std::hash<std::string>{}(name));
+    hash_combine(outHash, std::hash<std::string>{}(className));
+    hash_combine(outHash, children.size());
     
     return alloc.allocate(PluginNode{name, className, filePaths, children});
 }
@@ -184,6 +217,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
         size_t lastHash = 0;
         std::string currentVersionHash = processInfo.versionHash;
         bool offsetsLoaded = false;
+        int unchangedCount = 0;
         
         while (!g_stopPolling) {
             if (currentPid == 0) {
@@ -244,20 +278,13 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 }
                 
                 Luau::TypedAllocator<PluginNode> newAlloc;
-                PluginNode* tree = build_plugin_node(*dm, newAlloc, stubDir, "game", sessionUuid);
-                
                 size_t currentHash = 0;
-                // Basic hash of number of nodes (just for PoC to prevent infinite re-parsing)
-                std::function<void(const PluginNode*)> hashNode = [&](const PluginNode* n) {
-                    if (!n) return;
-                    currentHash ^= std::hash<std::string>{}(n->name);
-                    for (const auto& c : n->children) hashNode(c);
-                };
-                hashNode(tree);
+                PluginNode* tree = build_plugin_node(*dm, newAlloc, stubDir, "game", sessionUuid, currentHash);
                 
                 if (currentHash != lastHash || dm->addr != lastDmAddr) {
                     lastHash = currentHash;
                     lastDmAddr = dm->addr;
+                    unchangedCount = 0;
                     std::cerr << "[EmbeddedDmReader] Tree changed, queuing applyPendingPluginData!\n"
                               << "currentHash=" << currentHash << " lastHash=" << lastHash << "\n"
                               << "dm->addr=" << dm->addr << " lastDmAddr=" << lastDmAddr << "\n" << std::flush;
@@ -292,6 +319,8 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         };
                         workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
                     }
+                } else {
+                    unchangedCount = std::min(unchangedCount + 1, 10);
                 }
                 
             } catch (const std::exception& e) {
@@ -302,6 +331,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         currentPid = 0;
                         lastDmAddr = 0;
                         lastHash = 0;
+                        g_stubCache.clear();
                         
                         if (workspace && workspace->client) {
                             nlohmann::json info = {
@@ -315,6 +345,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     currentPid = 0;
                     lastDmAddr = 0;
                     lastHash = 0;
+                    g_stubCache.clear();
                     if (workspace && workspace->client) {
                         nlohmann::json info = {
                             {"pid", 0},
@@ -324,7 +355,9 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     }
                 }
             }
-            for (int i = 0; i < 5 && !g_stopPolling; ++i) {
+            // Adaptive poll: 500ms base, ramps to 2s when tree is stable
+            int sleepMs = 500 + unchangedCount * 150;
+            for (int i = 0; i < sleepMs / 100 && !g_stopPolling; ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
         }

@@ -546,7 +546,7 @@ bool RobloxPlatform::updateSourceMapFromContents(const std::string& sourceMapCon
     return true;
 }
 
-void RobloxPlatform::updateSourcemapTypes()
+void RobloxPlatform::updateSourcemapTypes(bool skipDiagnostics)
 {
     clearSourcemapTypes();
 
@@ -564,8 +564,10 @@ void RobloxPlatform::updateSourcemapTypes()
         handleSourcemapUpdate(workspaceFolder->frontend, workspaceFolder->frontend.globalsForAutocomplete, expressiveTypes);
     }
 
-    // Always recompute diagnostics and refresh open file AST types on sourcemap update
-    workspaceFolder->recomputeDiagnostics(config);
+    // dm-reader updates skip diagnostic recompute since it happens frequently;
+    // diagnostics will refresh naturally on user edits
+    if (!skipDiagnostics)
+        workspaceFolder->recomputeDiagnostics(config);
 }
 
 static void mergeSourcemapNodes(json& dest, const json& src)

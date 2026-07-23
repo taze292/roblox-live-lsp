@@ -59,7 +59,38 @@ export interface DownloadFileDefinition {
 }
 
 /**
+ * Fetch a single file with retry and timeout.
+ */
+const fetchWithRetry = async (
+  url: string,
+  retries: number = 2,
+  timeoutMs: number = 15000,
+): Promise<ArrayBuffer> => {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(timer);
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      }
+      return await response.arrayBuffer();
+    } catch (err) {
+      if (attempt === retries) {
+        throw err;
+      }
+      // Wait before retrying (500ms, then 1500ms)
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+  throw new Error("Unreachable");
+};
+
+/**
  * Downloads a set of files from external sources to the provided locations.
+ * Each file is downloaded independently — a single failure won't block others.
  */
 export const downloadExternalFiles = async (
   files: DownloadFileDefinition[],
@@ -71,18 +102,9 @@ export const downloadExternalFiles = async (
       cancellable: false,
     },
     async () => {
-      return Promise.all(
+      const results = await Promise.allSettled(
         files.map((info) =>
-          fetch(info.url)
-            .then((r) => {
-              if (!r.ok) {
-                return Promise.reject(
-                  `fetching documentation error: ${r.status} ${r.statusText}`,
-                );
-              }
-
-              return r.arrayBuffer();
-            })
+          fetchWithRetry(info.url)
             .then((data) =>
               vscode.workspace.fs.writeFile(
                 info.outputUri,
@@ -90,11 +112,24 @@ export const downloadExternalFiles = async (
               ),
             ),
         ),
-      ).catch((err) =>
-        vscode.window.showErrorMessage(
-          `Failed to retrieve API information: ${err}, cause: ${err.cause}`,
-        ),
       );
+
+      const failures = results
+        .map((r, i) => (r.status === "rejected" ? { file: files[i], reason: r.reason } : null))
+        .filter((f) => f !== null);
+
+      if (failures.length > 0) {
+        const failedUrls = failures.map((f) => {
+          try {
+            return new URL(f.file.url).pathname;
+          } catch {
+            return f.file.url;
+          }
+        }).join(", ");
+        vscode.window.showErrorMessage(
+          `Failed to download ${failures.length} file(s): ${failedUrls}. ${failures[0].reason}`,
+        );
+      }
     },
   );
 };

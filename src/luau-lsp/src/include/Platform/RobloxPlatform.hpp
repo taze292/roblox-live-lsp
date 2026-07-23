@@ -127,7 +127,7 @@ public:
     bool updateSourceMapFromContents(const std::string& sourceMapContents);
     void updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocator<SourceNode>&& newAlloc);
     void writePathsToMap(SourceNode* node, const std::string& base, ScriptContext parentNameContext = ScriptContext::Shared);
-    void updateSourcemapTypes();
+    void updateSourcemapTypes(bool skipDiagnostics = false);
 
     std::optional<Uri> getRealPathFromSourceNode(const SourceNode* sourceNode) const;
 
