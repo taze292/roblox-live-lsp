@@ -480,6 +480,9 @@ void LanguageServer::onNotification(const std::string& method, std::optional<jso
                 handled = true;
         }
 
+        if (!handled && nullWorkspace->platform && nullWorkspace->platform->handleNotification(method, params))
+            handled = true;
+
         if (!handled)
             client->sendLogMessage(lsp::MessageType::Warning, "unknown notification method: " + method);
     }

@@ -134,6 +134,8 @@ public:
 
     virtual bool handleNotification(const std::string& method, std::optional<json> params)
     {
+        if (method == "$/roblox/attachProcess")
+            return true; // Gracefully ignore on non-Roblox platforms
         return false;
     }
 
