@@ -1,6 +1,11 @@
 #include "LuauFileUtils.hpp"
 #include "Platform/RobloxPlatform.hpp"
+
+// --- dm-reader integration (begin) ---
+#ifdef _WIN32
 #include "EmbeddedDmReader.hpp"
+#endif
+// --- dm-reader integration (end) ---
 
 #include "LSP/Utils.hpp"
 #include "LSP/LanguageServer.hpp"
@@ -132,13 +137,28 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
         return false;
     }
 
-    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
+    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, sourceNodeAllocator);
 
     if (didUpdateSourcemap)
     {
-        // We no longer write the merged memory tree back to sourcemap.json on disk,
-        // because it contains internal:// URIs and dynamic game instances that shouldn't
-        // pollute the user's workspace or fight with Rojo's watch mode.
+        // Update the sourcemap file if needed
+        auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
+        if (config.sourcemap.enabled && config.sourcemap.autogenerate)
+        {
+            auto sourcemapPath = workspaceFolder->rootUri.resolvePath(config.sourcemap.sourcemapFile);
+
+            workspaceFolder->client->sendLogMessage(
+                lsp::MessageType::Info, "Updating " + config.sourcemap.sourcemapFile + " with information from plugin");
+
+            try
+            {
+                Luau::FileUtils::writeFileIfModified(sourcemapPath.fsPath(), rootSourceNode->toJson().dump(2));
+            }
+            catch (const std::exception& e)
+            {
+                std::cerr << "Failed to write sourcemap file: " << e.what() << '\n';
+            }
+        }
     }
 
     return didUpdateSourcemap;
@@ -151,17 +171,17 @@ void RobloxPlatform::onStudioPluginFullChange(const json& dataModel)
     pluginNodeAllocator.clear();
     setPluginInfo(PluginNode::fromJson(dataModel, pluginNodeAllocator));
 
-    if (rootSourceNode)
-        clearPluginManagedNodesFromSourcemap(rootSourceNode);
-    pluginSourceNodeAllocator.clear();
-
     hydrateSourcemapWithPluginInfo();
+
+    // Rebuild the path maps from scratch: hydration may have pruned nodes, and writePathsToMap
+    // only overwrites entries for nodes still in the tree. A stale entry pointing at a pruned
+    // node would let later type checks reach its (freed) cached sourcemap types
     rebuildPathMaps();
-    
     updateSourcemapTypes();
 }
 
-void RobloxPlatform::onStudioPluginFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc)
+// --- dm-reader integration (begin) ---
+void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc)
 {
     workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received full change from internal dm reader");
 
@@ -169,28 +189,38 @@ void RobloxPlatform::onStudioPluginFullChange(PluginNode* root, Luau::TypedAlloc
     pluginNodeAllocator = std::move(alloc);
     setPluginInfo(root);
 
+    // Clear old plugin-managed nodes before re-hydrating
     if (rootSourceNode)
         clearPluginManagedNodesFromSourcemap(rootSourceNode);
     pluginSourceNodeAllocator.clear();
 
-    hydrateSourcemapWithPluginInfo();
-    rebuildPathMaps();
+    // Create DataModel root if no sourcemap exists
+    if (!rootSourceNode)
+        rootSourceNode = sourceNodeAllocator.allocate(SourceNode("game", "DataModel", {}, {}));
 
+    // Hydrate with dm-reader data (uses separate allocator to prevent leaks on frequent updates)
+    if (rootSourceNode->className == "DataModel" && pluginInfo)
+        mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
+
+    rebuildPathMaps();
     updateSourcemapTypes();
 }
+// --- dm-reader integration (end) ---
 
 void RobloxPlatform::onStudioPluginClear()
 {
     workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received clear from studio plugin");
 
-    if (rootSourceNode)
-        clearPluginManagedNodesFromSourcemap(rootSourceNode);
-    pluginSourceNodeAllocator.clear();
+    // TODO: properly handle multi-workspace setup
     pluginNodeAllocator.clear();
-    pluginInfo = nullptr;
+    setPluginInfo(nullptr);
 
-    rebuildPathMaps();
-    updateSourcemapTypes();
+    if (rootSourceNode)
+    {
+        clearPluginManagedNodesFromSourcemap(rootSourceNode);
+        rebuildPathMaps();
+        updateSourcemapTypes();
+    }
 }
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
@@ -224,6 +254,7 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         onStudioPluginClear();
         return true;
     }
+    // --- dm-reader integration (begin) ---
     else if (method == "$/roblox/applyPendingPluginData")
     {
         std::optional<PendingPluginData> data;
@@ -234,12 +265,13 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         }
         if (data)
         {
-            onStudioPluginFullChange(data->root, std::move(data->allocator));
+            onDmReaderFullChange(data->root, std::move(data->allocator));
         }
         return true;
     }
     else if (method == "$/roblox/attachProcess")
     {
+#ifdef _WIN32
         if (params && params->contains("pid"))
         {
             RobloxProcessInfo info;
@@ -251,8 +283,10 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
 
             EmbeddedDmReader::startPolling(workspaceFolder, info);
         }
+#endif
         return true;
     }
+    // --- dm-reader integration (end) ---
 
     return false;
 }

@@ -139,12 +139,14 @@ public:
 
     void onDidChangeWatchedFiles(const lsp::FileEvent& change) override;
 
+    // --- dm-reader integration (begin) ---
     std::mutex pendingPluginMutex;
     struct PendingPluginData {
         PluginNode* root;
         Luau::TypedAllocator<PluginNode> allocator;
     };
     std::optional<PendingPluginData> pendingPluginData;
+    // --- dm-reader integration (end) ---
 
     void setupWithConfiguration(const ClientConfiguration& config) override;
 
@@ -197,7 +199,9 @@ public:
     lsp::ColorPresentationResult colorPresentation(const lsp::ColorPresentationParams& params) override;
 
     void onStudioPluginFullChange(const json& dataModel);
-    void onStudioPluginFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc);
+    // --- dm-reader integration ---
+    void onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc);
+    // --- end dm-reader ---
     void onStudioPluginClear();
     bool handleNotification(const std::string& method, std::optional<json> params) override;
 

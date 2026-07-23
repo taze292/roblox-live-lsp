@@ -64,7 +64,8 @@ target_sources(Luau.LanguageServer PRIVATE
         src/platform/LSPPlatform.cpp
         src/platform/StringRequireAutoImporter.cpp
         src/platform/StringRequireSuggester.cpp
-        src/platform/roblox/EmbeddedDmReader.cpp
+        # dm-reader integration (lives outside luau-lsp tree for clean upstream merges)
+        ../dm-reader-lsp/EmbeddedDmReader.cpp
         src/platform/roblox/InstanceRequireAutoImporter.cpp
         src/platform/roblox/RobloxCodeAction.cpp
         src/platform/roblox/RobloxColorProvider.cpp
@@ -228,6 +229,11 @@ target_include_directories(Luau.LanguageServer PUBLIC src/include)
 target_include_directories(Luau.LanguageServer SYSTEM PUBLIC ${EXTERN_INCLUDES})
 target_link_libraries(Luau.LanguageServer PUBLIC Luau.Ast Luau.Compiler Luau.Config Luau.Analysis)
 if(WIN32)
+    # dm-reader integration: headers from dm-reader source + bridge code
+    target_include_directories(Luau.LanguageServer PRIVATE
+        ../dm-reader-lsp
+        ../dm-reader/src
+    )
     target_link_libraries(Luau.LanguageServer PUBLIC libzstd_static wininet psapi)
 endif()
 target_link_libraries(Luau.LanguageServer PRIVATE Luau.VM Luau.CodeGen)

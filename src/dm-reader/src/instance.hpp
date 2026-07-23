@@ -55,6 +55,16 @@ struct RBXInstance {
         return false;
     }
 
+    std::string GetFullName() const {
+        std::string result = Name();
+        std::optional<RBXInstance> current = Parent();
+        while (current && current->valid() && current->ClassName() != "DataModel") {
+            result = current->Name() + "/" + result;
+            current = current->Parent();
+        }
+        return result;
+    }
+
     // GetChildren — mirrors the Python vector<RBXInstance> traversal
     // Layout: Instance["ChildrenStart"] -> pointer to first 0x10-stride slot
     //         ChildrenEnd offset gives pointer past last slot
