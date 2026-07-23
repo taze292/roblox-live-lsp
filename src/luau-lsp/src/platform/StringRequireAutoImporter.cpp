@@ -117,7 +117,7 @@ std::vector<StringRequireResult> computeAllStringRequires(const StringRequireAut
         if (moduleName == ctx.from || ctx.importsVisitor->containsRequire(name))
             return;
 
-        if (ctx.moduleFilter && !(*ctx.moduleFilter)(name))
+        if (ctx.moduleFilter && *ctx.moduleFilter && !(*ctx.moduleFilter)(name))
             return;
 
         auto uri = ctx.workspaceFolder->fileResolver.getUri(moduleName);
@@ -126,7 +126,7 @@ std::vector<StringRequireResult> computeAllStringRequires(const StringRequireAut
 
         std::string require;
         const char* sortText;
-        if (ctx.requirePathComputer)
+        if (ctx.requirePathComputer && *ctx.requirePathComputer)
         {
             auto computed = (*ctx.requirePathComputer)(ctx.from, moduleName);
             if (!computed)
@@ -151,7 +151,8 @@ std::vector<StringRequireResult> computeAllStringRequires(const StringRequireAut
         });
     };
 
-    ctx.modules(processModule);
+    if (ctx.modules)
+        ctx.modules(processModule);
 
     return result;
 }

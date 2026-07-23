@@ -47,7 +47,7 @@ std::vector<InstanceRequireResult> computeAllInstanceRequires(const InstanceRequ
     {
         auto name = AutoImports::makeValidVariableName(node->name);
 
-        if (ctx.moduleFilter && !(*ctx.moduleFilter)(name))
+        if (ctx.moduleFilter && *ctx.moduleFilter && !(*ctx.moduleFilter)(name))
             continue;
 
         if (path == ctx.from || node->className != "ModuleScript" || ctx.importsVisitor->containsRequire(name))
