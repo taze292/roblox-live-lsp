@@ -48,6 +48,7 @@ export interface ExecutorClient {
   userId?: number;
   ip: string;
   connectedAt: Date;
+  lastSeen: Date;
 }
 
 let executorServer: Server | undefined;
@@ -55,6 +56,9 @@ const connectedClients = new Map<string, ExecutorClient>();
 let activeClientId: string | undefined;
 const originValidator = crypto.randomUUID();
 let executorStubsDir: string | undefined;
+let heartbeatInterval: NodeJS.Timeout | undefined;
+
+const CLIENT_TIMEOUT_MS = 60_000; // 1 minute without updates = stale
 
 // Callbacks for UI updates
 let _callbacks: ExecutorCallbacks | undefined;
@@ -233,13 +237,15 @@ export const startExecutorServer = async (
       switch (parsed.type) {
         case "initialize": {
           const playerInfo = extractPlayerInfo(parsed.datamodelInfo);
+          const now = new Date();
           const executorClient: ExecutorClient = {
             id: clientId,
             dataModel: parsed.datamodelInfo,
             username: playerInfo.username,
             userId: playerInfo.userId,
             ip: req.ip || req.socket.remoteAddress || "unknown",
-            connectedAt: new Date(),
+            connectedAt: now,
+            lastSeen: now,
           };
           connectedClients.set(clientId, executorClient);
 
@@ -260,6 +266,7 @@ export const startExecutorServer = async (
         case "update": {
           const existingClient = connectedClients.get(clientId);
           if (existingClient && Array.isArray(parsed.diff)) {
+            existingClient.lastSeen = new Date();
             applyDiffs(existingClient.dataModel, parsed.diff);
             if (activeClientId === clientId) {
               sendActiveTreeToLsp(client);
@@ -278,6 +285,26 @@ export const startExecutorServer = async (
       console.error("Failed to handle executor request", error);
       res.status(500).send("Internal error");
     }
+  });
+
+  // --- Disconnect endpoint ---
+  // Called by the executor script when the player leaves the game
+  app.post("/disconnect", (req, res) => {
+    const clientId = getClientId(req);
+    const wasConnected = connectedClients.has(clientId);
+    if (wasConnected) {
+      connectedClients.delete(clientId);
+      if (activeClientId === clientId) {
+        const remaining = Array.from(connectedClients.keys());
+        activeClientId = remaining.length > 0 ? remaining[0] : undefined;
+        if (activeClientId && client) {
+          sendActiveTreeToLsp(client);
+        }
+      }
+      callbacks?.onDisconnected?.(clientId);
+      client?.info(`[Executor] Client ${clientId} disconnected (player left game)`);
+    }
+    res.status(200).send("OK");
   });
 
   // --- Relay endpoints ---
@@ -335,6 +362,25 @@ export const startExecutorServer = async (
     client.info(`Executor server started on port ${actualPort}`);
     // Open firewall for LAN/Tailscale access
     ensureFirewallAllowed(actualPort, client);
+
+    // Start heartbeat — remove stale clients every 30 seconds
+    heartbeatInterval = setInterval(() => {
+      const now = Date.now();
+      for (const [clientId, ec] of connectedClients) {
+        if (now - ec.lastSeen.getTime() > CLIENT_TIMEOUT_MS) {
+          connectedClients.delete(clientId);
+          client.info(`[Executor] Client ${clientId} (${ec.username || ec.ip}) timed out after ${Math.round(CLIENT_TIMEOUT_MS / 1000)}s`);
+          if (activeClientId === clientId) {
+            const remaining = Array.from(connectedClients.keys());
+            activeClientId = remaining.length > 0 ? remaining[0] : undefined;
+            if (activeClientId) {
+              sendActiveTreeToLsp(client);
+            }
+          }
+          callbacks?.onDisconnected?.(clientId);
+        }
+      }
+    }, 30_000);
   } catch (err) {
     vscode.window.showErrorMessage(
       `Failed to start executor server: ${err}`,
@@ -343,6 +389,10 @@ export const startExecutorServer = async (
 };
 
 export const stopExecutorServer = (): void => {
+  if (heartbeatInterval) {
+    clearInterval(heartbeatInterval);
+    heartbeatInterval = undefined;
+  }
   if (executorServer) {
     const addr = executorServer.address();
     const port = addr && typeof addr === "object" ? addr.port : undefined;

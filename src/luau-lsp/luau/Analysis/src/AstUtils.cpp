@@ -12,6 +12,26 @@ std::optional<TypeGuard> matchTypeGuard(AstExprBinary::Op op, AstExpr* left, Ast
     if (op != AstExprBinary::CompareEq && op != AstExprBinary::CompareNe)
         return std::nullopt;
 
+    // Match: x.ClassName == "SomeClass" (or "SomeClass" == x.ClassName)
+    // Treat as equivalent to typeof(x) == "SomeClass"
+    {
+        AstExpr* propSide = left;
+        AstExpr* strSide = right;
+        if (right->is<AstExprIndexName>() && left->is<AstExprConstantString>())
+            std::swap(propSide, strSide);
+
+        auto* indexExpr = propSide->as<AstExprIndexName>();
+        auto* strExpr = strSide->as<AstExprConstantString>();
+        if (indexExpr && strExpr && indexExpr->index == "ClassName")
+        {
+            return TypeGuard{
+                /*isTypeof*/ true,
+                /*target*/ indexExpr->expr,
+                /*type*/ std::string(strExpr->value.data, strExpr->value.size),
+            };
+        }
+    }
+
     if (right->is<AstExprCall>())
         std::swap(left, right);
 

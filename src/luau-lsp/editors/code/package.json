@@ -419,6 +419,20 @@
             "RobloxScriptSecurity"
           ]
         },
+        "luau-lsp.types.typedefProvider": {
+          "markdownDescription": "Source of Roblox type definitions. `roblox-live-lsp` includes executor globals (cloneref, Drawing, etc.). `luau-lsp` uses upstream vanilla definitions.",
+          "type": "string",
+          "default": "roblox-live-lsp",
+          "scope": "window",
+          "enum": [
+            "roblox-live-lsp",
+            "luau-lsp"
+          ],
+          "enumDescriptions": [
+            "Custom definitions with executor type support (default)",
+            "Upstream luau-lsp vanilla Roblox definitions"
+          ]
+        },
         "luau-lsp.inlayHints.parameterNames": {
           "markdownDescription": "Show inlay hints for function parameter names",
           "type": "string",

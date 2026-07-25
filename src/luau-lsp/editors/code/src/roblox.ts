@@ -281,11 +281,26 @@ const setupStudioPlugin = async (client: LanguageClient | undefined) => {
   vscode.env.openExternal(vscode.Uri.parse(STUDIO_PLUGIN_URL));
 };
 
-const TYPE_DEFINITIONS_BASE_URL =
-  "https://roblox-live-lsp.pages.dev";
+const TYPEDEF_PROVIDERS: Record<string, { baseUrl: string; pathPattern: (securityLevel: string) => string }> = {
+  "roblox-live-lsp": {
+    baseUrl: "https://roblox-live-lsp.pages.dev",
+    pathPattern: (securityLevel) => `/globalTypes.${securityLevel}.d.luau`,
+  },
+  "luau-lsp": {
+    baseUrl: "https://luau-lsp.pages.dev",
+    pathPattern: (securityLevel) => `/type-definitions/globalTypes.${securityLevel}.d.luau`,
+  },
+};
+
+const getTypedefProvider = () => {
+  const provider = vscode.workspace.getConfiguration("luau-lsp.types")
+    .get<string>("typedefProvider") ?? "roblox-live-lsp";
+  return TYPEDEF_PROVIDERS[provider] ?? TYPEDEF_PROVIDERS["roblox-live-lsp"];
+};
 
 const globalTypesEndpointForSecurityLevel = (securityLevel: string) => {
-  return `${TYPE_DEFINITIONS_BASE_URL}/globalTypes.${securityLevel}.d.luau`;
+  const provider = getTypedefProvider();
+  return `${provider.baseUrl}${provider.pathPattern(securityLevel)}`;
 };
 
 const globalTypesUri = (
@@ -1084,7 +1099,7 @@ export const onActivate = async (
       if (execPort) {
         items.push({
           label: "$(terminal) Executor Connection Info",
-          description: `Port ${execPort} — Copy connector script`,
+          description: `Copy connector script`,
         });
 
         items.push({

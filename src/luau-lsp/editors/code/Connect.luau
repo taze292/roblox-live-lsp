@@ -3,11 +3,20 @@ local Host = ...
 local BaseURL = `http://{Host}`
 
 --// Services \\--
-local cloneref = cloneref or function(value)
-    return value
-end
+local cloneref = cloneref or ((function(value: any) return value end :: any) :: typeof(cloneref))
 
 local HttpService = cloneref(game:GetService("HttpService"))
+local NetworkClient = cloneref(game:GetService("NetworkClient"))
+
+--// ClientReplicator \\--
+local ClientReplicator = NetworkClient:FindFirstChildOfClass("ClientReplicator")
+if not ClientReplicator then
+    repeat task.wait()
+        ClientReplicator = NetworkClient:FindFirstChildOfClass("ClientReplicator")
+    until ClientReplicator
+end
+
+ClientReplicator = cloneref(ClientReplicator)
 
 --// Utils \\--
 function EncodeDataForTransit(data: string)
@@ -79,6 +88,18 @@ function SendToServer(data)
         Body = body,
     })
 end
+
+--// Cleanup on leave \\--
+ClientReplicator.Destroying:Connect(function()
+    request({
+        Url = `{BaseURL}/disconnect`,
+        Method = "POST",
+        Headers = {
+            ["Content-Type"] = "application/json",
+        },
+        Body = "{}",
+    })
+end)
 
 --// Initial sync \\--
 local DataModelInfo = GetInstanceInformation(game)

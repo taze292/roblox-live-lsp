@@ -667,6 +667,30 @@ static std::optional<Predicate> tryGetTypeGuardPredicate(const AstExprBinary& ex
     AstExpr* left = expr.left;
     AstExpr* right = expr.right;
 
+    // Match: x.ClassName == "SomeClass" (or "SomeClass" == x.ClassName)
+    // Treat as equivalent to typeof(x) == "SomeClass"
+    {
+        AstExpr* propSide = left;
+        AstExpr* strSide = right;
+        if (right->is<AstExprIndexName>() && left->is<AstExprConstantString>())
+            std::swap(propSide, strSide);
+
+        auto* indexExpr = propSide->as<AstExprIndexName>();
+        auto* strExpr = strSide->as<AstExprConstantString>();
+        if (indexExpr && strExpr && indexExpr->index == "ClassName")
+        {
+            Name ssval(strExpr->value.data, strExpr->value.size);
+            std::optional<LValue> lvalue = tryGetLValue(*indexExpr->expr);
+            if (lvalue)
+            {
+                Predicate predicate{TypeGuardPredicate{std::move(*lvalue), expr.location, std::move(ssval), /*isTypeof*/ true}};
+                if (expr.op == AstExprBinary::Op::CompareNe)
+                    return NotPredicate{{std::move(predicate)}};
+                return predicate;
+            }
+        }
+    }
+
     if (left->as<AstExprConstantString>())
         std::swap(left, right);
 
