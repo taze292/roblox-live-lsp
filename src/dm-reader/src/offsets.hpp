@@ -124,7 +124,8 @@ inline void save_cached_version(const std::string& exeHash, const std::string& v
 }
 
 // Call to populate offset table. Tries version-specific URL first if versionHash provided, otherwise falls back to LIVE.
-inline void fetch_offsets(const std::string& versionHash = "") {
+// Returns true if version-specific offsets were loaded, false if fell back to LIVE.
+inline bool fetch_offsets(const std::string& versionHash = "") {
     std::string body;
     bool loadedVersionSpecific = false;
 
@@ -148,6 +149,13 @@ inline void fetch_offsets(const std::string& versionHash = "") {
     }
 
     if (!loadedVersionSpecific) {
+        if (!versionHash.empty()) {
+            std::cerr << "[dm-reader] WARNING: Roblox version '" << versionHash 
+                      << "' has no offsets available. You may be on a non-LIVE channel build.\n"
+                      << "[dm-reader] Only the LIVE channel is supported. "
+                      << "Please switch to the default Roblox channel.\n" << std::flush;
+        }
+
         if (!g_quiet) std::cerr << "[dm-reader] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
         try {
             body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
@@ -184,4 +192,6 @@ inline void fetch_offsets(const std::string& versionHash = "") {
 
     if (g_offsets.empty())
         throw std::runtime_error("Offset fetch returned empty — check imtheo.lol response format");
+    
+    return loadedVersionSpecific;
 }

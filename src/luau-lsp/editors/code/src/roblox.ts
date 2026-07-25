@@ -1147,6 +1147,10 @@ export const postLanguageServerStart = async (
         isSyncing = false;
         hasShownSyncNotif = false;
         updatePidStatusBar();
+      } else if (params.status === "warning") {
+        vscode.window.showWarningMessage(
+          `Roblox Live LSP: ${params.message || "Unknown warning from dm-reader"}`,
+        );
       } else if (params.status === "done") {
         if (params.pid && params.pid !== activePid) {
           activePid = params.pid;

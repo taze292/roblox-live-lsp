@@ -256,9 +256,18 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     }
                     
                     std::cerr << "[EmbeddedDmReader] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
-                    fetch_offsets(hashToUse);
+                    bool versionSpecific = fetch_offsets(hashToUse);
                     auto t1 = std::chrono::steady_clock::now();
                     std::cerr << "[EmbeddedDmReader] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
+                    
+                    if (!versionSpecific && !hashToUse.empty() && workspace && workspace->client) {
+                        nlohmann::json warn = {
+                            {"status", "warning"},
+                            {"message", "Roblox version '" + hashToUse + "' has no offsets available. You may be on a non-LIVE channel build. Only the LIVE channel is supported."}
+                        };
+                        workspace->client->sendNotification("$/roblox/dmReaderInfo", warn);
+                    }
+                    
                     if (!procVersion.empty()) {
                         save_cached_version(proc.get_exe_hash(), procVersion);
                     }
