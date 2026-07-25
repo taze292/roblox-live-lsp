@@ -109,7 +109,7 @@ inline std::vector<Export> extract_exports(const bc::LuauBytecode& bc_data, cons
             uint16_t child_local_idx = static_cast<uint16_t>(D);
             if (child_local_idx < main.child_ids.size()) {
                 uint32_t global_proto_id = main.child_ids[child_local_idx];
-                if (A < 256) reg_proto[A] = global_proto_id;
+                reg_proto[A] = global_proto_id;
             }
             // Skip NEWCLOSURE + however many CAPTURE instructions follow
             i++;
@@ -125,7 +125,7 @@ inline std::vector<Export> extract_exports(const bc::LuauBytecode& bc_data, cons
             if (kid < main.constants.size() &&
                 main.constants[kid].kind == bc::Constant::Kind::Closure) {
                 uint32_t proto_id = main.constants[kid].closure_idx;
-                if (A < 256) reg_proto[A] = proto_id;
+                reg_proto[A] = proto_id;
             }
             // Skip DUPCLOSURE + however many CAPTURE instructions follow
             i++;
@@ -142,7 +142,7 @@ inline std::vector<Export> extract_exports(const bc::LuauBytecode& bc_data, cons
                 main.constants[key_kid].kind == bc::Constant::Kind::String) {
 
                 std::string export_name = bc_data.str(main.constants[key_kid].string_idx);
-                if (!export_name.empty() && A < 256 && reg_proto[A].has_value()) {
+                if (!export_name.empty() && reg_proto[A].has_value()) {
                     uint32_t proto_id = *reg_proto[A];
                     if (proto_id < bc_data.protos.size()) {
                         const bc::Proto& fp = bc_data.protos[proto_id];
@@ -164,7 +164,7 @@ inline std::vector<Export> extract_exports(const bc::LuauBytecode& bc_data, cons
 
         // Clear register A if overwritten by any other instruction
         if (op != bc::LOP_NEWCLOSURE && op != bc::LOP_DUPCLOSURE && overwrites_reg_a(op)) {
-            if (A < 256) reg_proto[A] = std::nullopt;
+            reg_proto[A] = std::nullopt;
         }
 
         i += bc::has_aux(op) ? 2 : 1;

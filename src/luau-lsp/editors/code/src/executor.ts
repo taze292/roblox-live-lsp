@@ -5,6 +5,7 @@ import type { Server } from "http";
 import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
+import { exec } from "child_process";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { decompressLz4Block } from "./lz4";
 
@@ -332,6 +333,8 @@ export const startExecutorServer = async (
   try {
     const actualPort = await tryListen(port, 10);
     client.info(`Executor server started on port ${actualPort}`);
+    // Open firewall for LAN/Tailscale access
+    ensureFirewallAllowed(actualPort, client);
   } catch (err) {
     vscode.window.showErrorMessage(
       `Failed to start executor server: ${err}`,
@@ -341,8 +344,12 @@ export const startExecutorServer = async (
 
 export const stopExecutorServer = (): void => {
   if (executorServer) {
+    const addr = executorServer.address();
+    const port = addr && typeof addr === "object" ? addr.port : undefined;
     executorServer.close();
     executorServer = undefined;
+    // Clean up firewall rule
+    if (port) removeFirewallRule(port);
   }
   connectedClients.clear();
   activeClientId = undefined;
@@ -430,4 +437,45 @@ export const getAvailableHosts = (port: number): AvailableHost[] => {
 
 export const generateConnectorScript = (host: string): string => {
   return `loadstring(game:HttpGet("http://${host}/script"))("${host}")`;
+};
+
+// --- Firewall helpers ---
+
+const FIREWALL_RULE_NAME = "Roblox Live LSP Relay";
+
+const ensureFirewallAllowed = (port: number, client: LanguageClient): void => {
+  if (process.platform === "win32") {
+    // Add Windows Firewall inbound rule (TCP)
+    const cmd = `netsh advfirewall firewall add rule name="${FIREWALL_RULE_NAME}" dir=in action=allow protocol=TCP localport=${port} profile=private,domain`;
+    exec(cmd, (err, _stdout, stderr) => {
+      if (err) {
+        // Non-fatal — might need admin, log it
+        client.info(`[Firewall] Could not add rule (may need admin): ${stderr || err.message}`);
+      } else {
+        client.info(`[Firewall] Opened port ${port} for LAN/Tailscale (Windows Firewall)`);
+      }
+    });
+  } else if (process.platform === "darwin") {
+    // macOS: add the running binary to the application firewall allowlist
+    // This only matters if the user has the macOS firewall enabled
+    const nodePath = process.execPath;
+    const cmd = `/usr/libexec/ApplicationFirewall/socketfilterfw --add "${nodePath}" 2>/dev/null; /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "${nodePath}" 2>/dev/null`;
+    exec(cmd, (err) => {
+      if (err) {
+        client.info(`[Firewall] macOS firewall note: could not add exception (may need sudo). Port ${port} should work if firewall is off.`);
+      } else {
+        client.info(`[Firewall] macOS firewall: allowed app for port ${port}`);
+      }
+    });
+  }
+  // Linux: no common firewall to manage automatically
+};
+
+const removeFirewallRule = (port: number): void => {
+  if (process.platform === "win32") {
+    exec(`netsh advfirewall firewall delete rule name="${FIREWALL_RULE_NAME}" protocol=TCP localport=${port}`, () => {
+      // Best effort cleanup, ignore errors
+    });
+  }
+  // macOS/Linux: don't remove — the app-level exception is fine to keep
 };

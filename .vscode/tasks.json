@@ -20,7 +20,25 @@
         "reveal": "always",
         "panel": "new"
       },
-      "problemMatcher": []
+      "problemMatcher": [],
+      "windows": {
+        "command": "powershell",
+        "args": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "scripts/build_and_package.ps1"
+        ]
+      },
+      "osx": {
+        "command": "bash",
+        "args": ["scripts/build_and_package.sh"]
+      },
+      "linux": {
+        "command": "bash",
+        "args": ["scripts/build_and_package.sh"]
+      }
     }
   ]
 }

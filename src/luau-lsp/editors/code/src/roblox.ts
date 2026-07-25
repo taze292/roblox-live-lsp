@@ -18,6 +18,7 @@ let pluginServer: Server | undefined = undefined;
 let remotePollerInterval: NodeJS.Timeout | undefined;
 let remoteStubsDir: string | undefined;
 let remoteLastTreeHash: string | undefined;
+let activeRemoteUrl: string | undefined;
 let extensionContext: vscode.ExtensionContext | undefined = undefined;
 interface RobloxProcess {
   pid: number;
@@ -188,9 +189,15 @@ const updatePidStatusBar = async () => {
   tooltipMarkdown.supportHtml = true;
 
   if (activePid === undefined) {
-    pidStatusBarItem.text = "$(search~spin) Roblox Live LSP - Auto Detect";
-    pidStatusBarItem.tooltip =
-      "Click to select a specific Roblox process for autocompletion.";
+    if (process.platform === "win32") {
+      pidStatusBarItem.text = "$(search~spin) Roblox Live LSP - Auto Detect";
+      pidStatusBarItem.tooltip =
+        "Click to select a specific Roblox process for autocompletion.";
+    } else {
+      pidStatusBarItem.text = "$(plug) Roblox Live LSP - Waiting for connection";
+      pidStatusBarItem.tooltip =
+        "Click to connect via Executor or Remote LSP.";
+    }
     pidStatusBarItem.backgroundColor = undefined;
   } else if (isSyncing || !isInitialSyncDone) {
     pidStatusBarItem.text = `$(sync~spin) Roblox Live LSP - ${displayName}`;
@@ -966,10 +973,32 @@ export const onActivate = async (
       log(`[Picker] Opening picker. isWin32=${isWin32}, executorClients=${executorClients.length}, activeExecClient=${activeExecClient?.id ?? "none"}, execPort=${execPort ?? "none"}, activePid=${activePid ?? "none"}, autoDetect=${autoDetectMode}`);
 
       // --- Connected Clients section ---
-      const hasClients = executorClients.length > 0 || isWin32;
+      const hasClients = executorClients.length > 0 || isWin32 || !!activeRemoteUrl;
 
       if (hasClients) {
         items.push({ label: "Connected Clients", kind: vscode.QuickPickItemKind.Separator });
+      }
+
+      // Remote LSP connection
+      if (activeRemoteUrl) {
+        const remoteName = activeUsername || activeRemoteUrl;
+        const isActive = isInitialSyncDone;
+
+        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("cloud");
+        if (activeUserId && activeUserId > 0) {
+          const avatarUrl = await getPlayerAvatarUrl(activeUserId);
+          if (avatarUrl) {
+            iconPath = vscode.Uri.parse(avatarUrl);
+          }
+        }
+
+        items.push({
+          label: `${remoteName}${isActive ? " $(check)" : ""}`,
+          description: `Remote — ${activeRemoteUrl}`,
+          detail: isActive ? "Connected and synced" : "Connecting...",
+          iconPath,
+          alwaysShow: true,
+        });
       }
 
       // Executor clients
@@ -1026,21 +1055,23 @@ export const onActivate = async (
       // --- Actions section ---
       items.push({ label: "Actions", kind: vscode.QuickPickItemKind.Separator });
 
-      // Auto Detect toggle
-      items.push({
-        label: autoDetectMode
-          ? "$(search) Auto Detect (ON)"
-          : "$(search) Auto Detect (OFF)",
-        description: autoDetectMode
-          ? "Click to switch to manual PID selection"
-          : "Click to enable automatic detection",
-      });
-
-      if (!autoDetectMode) {
+      // Auto Detect toggle (Windows only — dm-reader required)
+      if (isWin32) {
         items.push({
-          label: "$(edit) Enter PID Manually...",
-          description: "Manually input a process ID",
+          label: autoDetectMode
+            ? "$(search) Auto Detect (ON)"
+            : "$(search) Auto Detect (OFF)",
+          description: autoDetectMode
+            ? "Click to switch to manual PID selection"
+            : "Click to enable automatic detection",
         });
+
+        if (!autoDetectMode) {
+          items.push({
+            label: "$(edit) Enter PID Manually...",
+            description: "Manually input a process ID",
+          });
+        }
       }
 
       // Executor connection info (always available since server always starts)
@@ -1057,10 +1088,17 @@ export const onActivate = async (
       }
 
       // Remote LSP
-      items.push({
-        label: "$(cloud) Connect to Remote LSP...",
-        description: "Enter a remote LSP relay URL to poll",
-      });
+      if (activeRemoteUrl) {
+        items.push({
+          label: "$(debug-disconnect) Disconnect Remote LSP",
+          description: activeRemoteUrl,
+        });
+      } else {
+        items.push({
+          label: "$(cloud) Connect to Remote LSP...",
+          description: "Enter a remote LSP relay URL to poll",
+        });
+      }
 
       const selected = await vscode.window.showQuickPick(items, {
         placeHolder: "Select a client or action",
@@ -1154,6 +1192,19 @@ export const onActivate = async (
         return;
       }
 
+      // --- Handle Disconnect Remote LSP ---
+      if (label.includes("Disconnect Remote LSP")) {
+        stopRemotePoller();
+        activeRemoteUrl = undefined;
+        activePid = undefined;
+        activeUsername = undefined;
+        activeUserId = undefined;
+        isInitialSyncDone = false;
+        updatePidStatusBar();
+        vscode.window.showInformationMessage("Disconnected from remote LSP.");
+        return;
+      }
+
       // --- Handle Connect to Remote LSP ---
       if (label.includes("Connect to Remote LSP")) {
         const currentRemoteUrl = vscode.workspace
@@ -1166,19 +1217,29 @@ export const onActivate = async (
           placeHolder: "http://192.168.1.100:1373",
         });
 
-        if (url !== undefined) {
+        if (url !== undefined && url.trim() !== "") {
+          // Save to settings
           await vscode.workspace
             .getConfiguration("luau-lsp.dataModel")
             .update("remoteUrl", url.trim(), vscode.ConfigurationTarget.Workspace);
-          
-          if (url.trim() !== "") {
-            await vscode.workspace
-              .getConfiguration("luau-lsp.dataModel")
-              .update("provider", "remote", vscode.ConfigurationTarget.Workspace);
-            vscode.window.showInformationMessage(
-              `DataModel provider set to remote: ${url.trim()}. Restart the language server to apply.`,
-            );
+
+          // Stop any existing remote poller
+          stopRemotePoller();
+
+          // Create stubs dir and start polling immediately (no restart needed)
+          const tempDir = path.join(os.tmpdir(), `roblox-lsp-remote-${process.pid}`, "stubs");
+          await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
+          remoteStubsDir = tempDir;
+          activeRemoteUrl = url.trim();
+
+          if (platformContext.client) {
+            startRemotePoller(platformContext.client, url.trim(), tempDir);
           }
+
+          updatePidStatusBar();
+          vscode.window.showInformationMessage(
+            `Connecting to remote LSP: ${url.trim()}`,
+          );
         }
         return;
       }
