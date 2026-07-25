@@ -32,7 +32,6 @@ function GetInstanceInformation(inst: Instance)
         debugId = inst:GetDebugId()
     }
     
-    -- Include bytecode for ModuleScripts (for require() resolution)
     if inst.ClassName == "ModuleScript" then
         local ok, bc = pcall(getscriptbytecode, inst)
         if ok and bc and #bc > 0 then
@@ -130,15 +129,13 @@ local function watchContainer(container: Instance)
     end)
     
     for _, child in container:GetChildren() do
-        watchContainer(child)
+        watchContainer(cloneref(child))
     end
 end
 
 -- Watch top-level services
 for _, service in game:GetChildren() do
-    pcall(function()
-        watchContainer(service)
-    end)
+    pcall(watchContainer, cloneref(service))
 end
 
 -- Flush diffs periodically

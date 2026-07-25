@@ -177,6 +177,7 @@ const updatePidStatusBar = async () => {
     pidStatusBarItem.command = "luau-lsp.selectRobloxPid";
   }
 
+  const hasActiveClient = activePid !== undefined || activeUsername !== undefined || (activeRemoteUrl !== undefined && isInitialSyncDone);
   const displayName = activeUsername || (activePid !== undefined ? `Roblox (${activePid})` : "Roblox");
 
   let avatarPath: string | undefined = undefined;
@@ -188,7 +189,7 @@ const updatePidStatusBar = async () => {
   tooltipMarkdown.isTrusted = true;
   tooltipMarkdown.supportHtml = true;
 
-  if (activePid === undefined) {
+  if (!hasActiveClient) {
     if (process.platform === "win32") {
       pidStatusBarItem.text = "$(search~spin) Roblox Live LSP - Auto Detect";
       pidStatusBarItem.tooltip =
@@ -206,8 +207,8 @@ const updatePidStatusBar = async () => {
     }
     tooltipMarkdown.appendMarkdown(`**Roblox Live LSP — Syncing DataModel**\n\n`);
     tooltipMarkdown.appendMarkdown(`- **Player:** ${displayName}\n`);
-    tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n\n`);
-    tooltipMarkdown.appendMarkdown(`*Initializing DataModel...*`);
+    if (activePid !== undefined) tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n`);
+    tooltipMarkdown.appendMarkdown(`\n*Initializing DataModel...*`);
     pidStatusBarItem.tooltip = tooltipMarkdown;
     pidStatusBarItem.backgroundColor = new vscode.ThemeColor(
       "statusBarItem.warningBackground",
@@ -219,8 +220,9 @@ const updatePidStatusBar = async () => {
     }
     tooltipMarkdown.appendMarkdown(`**Roblox Live LSP — Active & Synced**\n\n`);
     tooltipMarkdown.appendMarkdown(`- **Player:** ${displayName}\n`);
-    tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n\n`);
-    tooltipMarkdown.appendMarkdown(`*Click to change attached client.*`);
+    if (activePid !== undefined && activePid !== 0) tooltipMarkdown.appendMarkdown(`- **PID:** ${activePid}\n`);
+    if (activeRemoteUrl) tooltipMarkdown.appendMarkdown(`- **Remote:** ${activeRemoteUrl}\n`);
+    tooltipMarkdown.appendMarkdown(`\n*Click to change attached client.*`);
     pidStatusBarItem.tooltip = tooltipMarkdown;
     pidStatusBarItem.backgroundColor = undefined;
   }
@@ -648,20 +650,23 @@ const startRemotePoller = (
 
   const poll = async () => {
     try {
-      // Fetch tree data from relay endpoint
       const dataRes = await fetch(`${baseUrl}/relay/data`, { signal: AbortSignal.timeout(5000) });
       if (!dataRes.ok) return;
 
       const treeJson = await dataRes.text();
 
-      // Only send if changed
-      if (treeJson !== lastTreeJson) {
+      // Only send if changed and valid (204 No Content returns empty string)
+      if (treeJson !== lastTreeJson && dataRes.status !== 204 && treeJson.trim() !== "") {
         lastTreeJson = treeJson;
-        const tree = JSON.parse(treeJson);
-        client.sendNotification("$/executor/full", {
-          tree,
-          stubsDir,
-        });
+        try {
+          const tree = JSON.parse(treeJson);
+          client.sendNotification("$/executor/full", {
+            tree,
+            stubsDir,
+          });
+        } catch (e) {
+          console.error("Failed to parse tree JSON", e);
+        }
       }
 
       // Fetch info for status bar
@@ -986,16 +991,17 @@ export const onActivate = async (
 
         let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("cloud");
         if (activeUserId && activeUserId > 0) {
-          const avatarUrl = await getPlayerAvatarUrl(activeUserId);
-          if (avatarUrl) {
-            iconPath = vscode.Uri.parse(avatarUrl);
+          const avatarPath = avatarFileCache.get(activeUserId) || await getLocalAvatarFilePath(activeUserId);
+          if (avatarPath && fs.existsSync(avatarPath)) {
+            iconPath = vscode.Uri.file(avatarPath);
           }
         }
 
+        // If activeRemoteUrl is set, we are polling. If not active, it might mean the host has no client.
         items.push({
           label: `${remoteName}${isActive ? " $(check)" : ""}`,
           description: `Remote — ${activeRemoteUrl}`,
-          detail: isActive ? "Connected and synced" : "Connecting...",
+          detail: isActive ? "Connected and synced" : "Connected to relay (Waiting for host to join a game...)",
           iconPath,
           alwaysShow: true,
         });
@@ -1008,9 +1014,9 @@ export const onActivate = async (
 
         let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("plug");
         if (ec.userId && ec.userId > 0) {
-          const avatarUrl = await getPlayerAvatarUrl(ec.userId);
-          if (avatarUrl) {
-            iconPath = vscode.Uri.parse(avatarUrl);
+          const avatarPath = avatarFileCache.get(ec.userId) || await getLocalAvatarFilePath(ec.userId);
+          if (avatarPath && fs.existsSync(avatarPath)) {
+            iconPath = vscode.Uri.file(avatarPath);
           }
         }
 
@@ -1034,9 +1040,9 @@ export const onActivate = async (
 
           let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("vm-running");
           if (p.userId && p.userId > 0) {
-            const avatarUrl = await getPlayerAvatarUrl(p.userId);
-            if (avatarUrl) {
-              iconPath = vscode.Uri.parse(avatarUrl);
+            const avatarPath = avatarFileCache.get(p.userId) || await getLocalAvatarFilePath(p.userId);
+            if (avatarPath && fs.existsSync(avatarPath)) {
+              iconPath = vscode.Uri.file(avatarPath);
             }
           }
 
