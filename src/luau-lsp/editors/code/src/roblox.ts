@@ -967,8 +967,8 @@ export const onActivate = async (
         }
 
         items.push({
-          label: `${isActive ? "$(check) " : ""}${ec.username || ec.ip}`,
-          description: `Executor${isActive ? " — Active" : ""}`,
+          label: `${ec.username || ec.ip}${isActive ? " $(check)" : ""}`,
+          description: "Executor",
           detail: `Connected ${ec.connectedAt.toLocaleTimeString()} from ${ec.ip}`,
           iconPath,
           alwaysShow: true,
@@ -993,8 +993,8 @@ export const onActivate = async (
           }
 
           items.push({
-            label: `${isActive ? "$(check) " : ""}${p.name} (PID: ${p.pid})`,
-            description: isActive ? "dm-reader — Active" : p.title,
+            label: `${p.name} (PID: ${p.pid})${isActive ? " $(check)" : ""}`,
+            description: isActive ? "External" : p.title,
             detail: p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
             iconPath,
             alwaysShow: true,
