@@ -38,11 +38,25 @@ interface UpdateDiff {
 
 type Diff = AddDiff | RemoveDiff | UpdateDiff;
 
-// State
+// --- Multi-client state ---
+
+export interface ExecutorClient {
+  id: string;
+  dataModel: ExecutorNode;
+  username?: string;
+  userId?: number;
+  ip: string;
+  connectedAt: Date;
+}
+
 let executorServer: Server | undefined;
-let currentDataModel: ExecutorNode | null = null;
+const connectedClients = new Map<string, ExecutorClient>();
+let activeClientId: string | undefined;
 const originValidator = crypto.randomUUID();
 let executorStubsDir: string | undefined;
+
+// Callbacks for UI updates
+let _callbacks: ExecutorCallbacks | undefined;
 
 // Tree helpers
 function findNode(node: ExecutorNode, debugId: string): ExecutorNode | undefined {
@@ -76,21 +90,19 @@ function toPluginTree(node: ExecutorNode): any {
   return result;
 }
 
-// Apply diffs to the current DataModel state
-function applyDiffs(diffs: Diff[]): void {
-  if (!currentDataModel) return;
-
+// Apply diffs to a client's DataModel
+function applyDiffs(dataModel: ExecutorNode, diffs: Diff[]): void {
   for (const diff of diffs) {
     switch (diff.type) {
       case "add": {
-        const parent = findNode(currentDataModel, diff.parentDebugId);
+        const parent = findNode(dataModel, diff.parentDebugId);
         if (parent) parent.children.push(diff.info);
         break;
       }
       case "remove": {
         const parent = diff.parentDebugId
-          ? findNode(currentDataModel, diff.parentDebugId)
-          : findParentNode(currentDataModel, diff.debugId);
+          ? findNode(dataModel, diff.parentDebugId)
+          : findParentNode(dataModel, diff.debugId);
         if (parent) {
           parent.children = parent.children.filter((c) => c.debugId !== diff.debugId);
         }
@@ -98,13 +110,13 @@ function applyDiffs(diffs: Diff[]): void {
       }
       case "update": {
         // Remove from old parent
-        const oldParent = findParentNode(currentDataModel, diff.debugId);
+        const oldParent = findParentNode(dataModel, diff.debugId);
         if (oldParent) {
           oldParent.children = oldParent.children.filter((c) => c.debugId !== diff.debugId);
         }
         // Add to new parent if not removed from DataModel
         if (diff.parentDebugId) {
-          const newParent = findNode(currentDataModel, diff.parentDebugId);
+          const newParent = findNode(dataModel, diff.parentDebugId);
           if (newParent) newParent.children.push(diff.info);
         }
         break;
@@ -129,19 +141,43 @@ function decodePayload(req: express.Request): string {
   return body.toString("utf8");
 }
 
-// Send the current DataModel to the LSP
-function sendTreeToLsp(client: LanguageClient): void {
-  if (!currentDataModel) return;
-  const pluginTree = toPluginTree(currentDataModel);
+// Extract player info from the DataModel tree
+function extractPlayerInfo(dataModel: ExecutorNode): { username?: string; userId?: number } {
+  // Look for Players service -> LocalPlayer
+  const players = dataModel.children.find((c) => c.className === "Players");
+  if (!players) return {};
+
+  // LocalPlayer is usually a child with className "Player"
+  const localPlayer = players.children.find((c) => c.className === "Player");
+  if (!localPlayer) return {};
+
+  return {
+    username: localPlayer.name,
+    // userId would need to be sent in the payload — for now we use the name
+  };
+}
+
+// Send the active client's DataModel to the LSP
+function sendActiveTreeToLsp(client: LanguageClient): void {
+  const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+  if (!activeClient) return;
+  const pluginTree = toPluginTree(activeClient.dataModel);
   client.sendNotification("$/executor/full", {
     tree: pluginTree,
     stubsDir: executorStubsDir ?? "",
   });
 }
 
+// Generate a client ID from the request IP
+function getClientId(req: express.Request): string {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  return ip;
+}
+
 export interface ExecutorCallbacks {
-  onConnected?: () => void;
-  onDisconnected?: () => void;
+  onConnected?: (client: ExecutorClient) => void;
+  onDisconnected?: (clientId: string) => void;
+  onActiveChanged?: (client: ExecutorClient | undefined) => void;
 }
 
 export const startExecutorServer = async (
@@ -150,6 +186,8 @@ export const startExecutorServer = async (
   callbacks?: ExecutorCallbacks,
 ): Promise<void> => {
   if (executorServer || !client) return;
+
+  _callbacks = callbacks;
 
   const config = vscode.workspace.getConfiguration("luau-lsp.dataModel");
   const port = config.get<number>("executorPort", 1373);
@@ -189,20 +227,45 @@ export const startExecutorServer = async (
     try {
       const payload = decodePayload(req);
       const parsed = JSON.parse(payload);
+      const clientId = getClientId(req);
 
       switch (parsed.type) {
-        case "initialize":
-          currentDataModel = parsed.datamodelInfo;
-          sendTreeToLsp(client);
-          callbacks?.onConnected?.();
-          break;
+        case "initialize": {
+          const playerInfo = extractPlayerInfo(parsed.datamodelInfo);
+          const executorClient: ExecutorClient = {
+            id: clientId,
+            dataModel: parsed.datamodelInfo,
+            username: playerInfo.username,
+            userId: playerInfo.userId,
+            ip: req.ip || req.socket.remoteAddress || "unknown",
+            connectedAt: new Date(),
+          };
+          connectedClients.set(clientId, executorClient);
 
-        case "update":
-          if (Array.isArray(parsed.diff)) {
-            applyDiffs(parsed.diff);
-            sendTreeToLsp(client);
+          // Auto-set as active if no active client
+          if (!activeClientId || !connectedClients.has(activeClientId)) {
+            activeClientId = clientId;
+            sendActiveTreeToLsp(client);
+            callbacks?.onActiveChanged?.(executorClient);
+          } else if (activeClientId === clientId) {
+            // Re-init of the active client
+            sendActiveTreeToLsp(client);
+          }
+
+          callbacks?.onConnected?.(executorClient);
+          break;
+        }
+
+        case "update": {
+          const existingClient = connectedClients.get(clientId);
+          if (existingClient && Array.isArray(parsed.diff)) {
+            applyDiffs(existingClient.dataModel, parsed.diff);
+            if (activeClientId === clientId) {
+              sendActiveTreeToLsp(client);
+            }
           }
           break;
+        }
 
         default:
           res.status(400).send("Unknown request type");
@@ -216,10 +279,42 @@ export const startExecutorServer = async (
     }
   });
 
+  // --- Relay endpoints ---
+  // Allows other VS Code instances to poll this extension for DataModel data
+
+  app.get("/relay/data", (_req, res) => {
+    const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+    if (!activeClient) {
+      res.status(204).send("No active client");
+      return;
+    }
+    const pluginTree = toPluginTree(activeClient.dataModel);
+    res.json(pluginTree);
+  });
+
+  app.get("/relay/info", (_req, res) => {
+    const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+    res.json({
+      connected: !!activeClient,
+      username: activeClient?.username || null,
+      userId: activeClient?.userId || null,
+      pid: 0, // executor doesn't have a PID
+      clientCount: connectedClients.size,
+      clients: Array.from(connectedClients.values()).map((c) => ({
+        id: c.id,
+        username: c.username,
+        userId: c.userId,
+        ip: c.ip,
+        connectedAt: c.connectedAt.toISOString(),
+        isActive: c.id === activeClientId,
+      })),
+    });
+  });
+
   // Start server with retry on port conflict
   const tryListen = (targetPort: number, retriesLeft: number): Promise<number> => {
     return new Promise((resolve, reject) => {
-      const server = app.listen(targetPort)
+      const server = app.listen(targetPort, "0.0.0.0")
         .on("listening", () => {
           executorServer = server;
           resolve(targetPort);
@@ -249,12 +344,41 @@ export const stopExecutorServer = (): void => {
     executorServer.close();
     executorServer = undefined;
   }
-  currentDataModel = null;
+  connectedClients.clear();
+  activeClientId = undefined;
   executorStubsDir = undefined;
 };
 
 export const isExecutorConnected = (): boolean => {
-  return currentDataModel !== null;
+  return connectedClients.size > 0;
+};
+
+export const getConnectedExecutorClients = (): ExecutorClient[] => {
+  return Array.from(connectedClients.values());
+};
+
+export const getActiveExecutorClient = (): ExecutorClient | undefined => {
+  return activeClientId ? connectedClients.get(activeClientId) : undefined;
+};
+
+export const setActiveExecutorClient = (clientId: string, lspClient?: LanguageClient): void => {
+  if (!connectedClients.has(clientId)) return;
+  activeClientId = clientId;
+  if (lspClient) {
+    sendActiveTreeToLsp(lspClient);
+  }
+  const client = connectedClients.get(clientId);
+  _callbacks?.onActiveChanged?.(client);
+};
+
+export const removeExecutorClient = (clientId: string): void => {
+  connectedClients.delete(clientId);
+  if (activeClientId === clientId) {
+    // Switch to another client if available
+    const remaining = Array.from(connectedClients.keys());
+    activeClientId = remaining.length > 0 ? remaining[0] : undefined;
+    _callbacks?.onDisconnected?.(clientId);
+  }
 };
 
 export const getExecutorPort = (): number | undefined => {
@@ -265,3 +389,45 @@ export const getExecutorPort = (): number | undefined => {
 };
 
 export const getOriginValidator = (): string => originValidator;
+
+// --- Network helpers ---
+
+export interface AvailableHost {
+  label: string;
+  description: string;
+  host: string;
+}
+
+export const getAvailableHosts = (port: number): AvailableHost[] => {
+  const hosts: AvailableHost[] = [
+    { label: "$(globe) Localhost", description: `127.0.0.1:${port}`, host: `127.0.0.1:${port}` },
+  ];
+
+  const interfaces = os.networkInterfaces();
+  for (const [name, addrs] of Object.entries(interfaces)) {
+    if (!addrs) continue;
+    for (const addr of addrs) {
+      if (addr.family === "IPv4" && !addr.internal) {
+        if (addr.address.startsWith("100.")) {
+          hosts.push({
+            label: `$(cloud) Tailscale`,
+            description: `${addr.address}:${port}`,
+            host: `${addr.address}:${port}`,
+          });
+        } else {
+          hosts.push({
+            label: `$(broadcast) LAN (${name})`,
+            description: `${addr.address}:${port}`,
+            host: `${addr.address}:${port}`,
+          });
+        }
+      }
+    }
+  }
+
+  return hosts;
+};
+
+export const generateConnectorScript = (host: string): string => {
+  return `loadstring(game:HttpGet("http://${host}/script"))("${host}")`;
+};

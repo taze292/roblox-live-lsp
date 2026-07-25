@@ -11,7 +11,8 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { AddArgCallback, PlatformContext } from "./extension";
 
 import * as utils from "./utils";
-import { startExecutorServer, stopExecutorServer, getExecutorPort, getOriginValidator, isExecutorConnected } from "./executor";
+import { startExecutorServer, stopExecutorServer, getExecutorPort, getOriginValidator, isExecutorConnected, getConnectedExecutorClients, getActiveExecutorClient, setActiveExecutorClient, getAvailableHosts, generateConnectorScript } from "./executor";
+import type { ExecutorClient } from "./executor";
 
 let pluginServer: Server | undefined = undefined;
 let remotePollerInterval: NodeJS.Timeout | undefined;
@@ -30,6 +31,7 @@ interface RobloxProcess {
 let activePid: number | undefined = undefined;
 let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
+let autoDetectMode: boolean = true; // Toggle between auto-detect and manual PID selection
 
 
 
@@ -745,13 +747,39 @@ const startDataModelProvider = async (
     });
   } else if (provider === "executor") {
     await startExecutorServer(client, context, {
-      onConnected: () => {
+      onConnected: (execClient) => {
         isInitialSyncDone = true;
         isSyncing = false;
+        if (execClient.username) {
+          activeUsername = execClient.username;
+          activeUserId = execClient.userId;
+        }
         updatePidStatusBar();
         vscode.window.showInformationMessage(
-          "Roblox Live LSP: Executor connected, DataModel synced.",
+          `Roblox Live LSP: Executor connected${execClient.username ? ` (${execClient.username})` : ""}, DataModel synced.`,
         );
+      },
+      onActiveChanged: (execClient) => {
+        if (execClient) {
+          activeUsername = execClient.username;
+          activeUserId = execClient.userId;
+          isInitialSyncDone = true;
+          isSyncing = false;
+        } else {
+          activeUsername = undefined;
+          activeUserId = undefined;
+          isInitialSyncDone = false;
+        }
+        updatePidStatusBar();
+      },
+      onDisconnected: (_clientId) => {
+        const remaining = getConnectedExecutorClients();
+        if (remaining.length === 0) {
+          activeUsername = undefined;
+          activeUserId = undefined;
+          isInitialSyncDone = false;
+          updatePidStatusBar();
+        }
       },
     });
   } else if (provider === "remote") {
@@ -891,57 +919,104 @@ export const onActivate = async (
   extensionContext = context;
   context.subscriptions.push(
     vscode.commands.registerCommand("luau-lsp.selectRobloxPid", async () => {
-      if (process.platform !== "win32") {
-        vscode.window.showErrorMessage(
-          "Roblox client PID selection is only supported on Windows.",
-        );
-        return;
-      }
-      const processes = await getRobloxProcesses();
       const items: vscode.QuickPickItem[] = [];
+      const activeExecClient = getActiveExecutorClient();
+      const executorClients = getConnectedExecutorClients();
+      const isWin32 = process.platform === "win32";
 
+      // --- Connected Clients section ---
+      const hasClients = executorClients.length > 0 || isWin32;
+
+      if (hasClients) {
+        items.push({ label: "Connected Clients", kind: vscode.QuickPickItemKind.Separator });
+      }
+
+      // Executor clients
+      for (const ec of executorClients) {
+        const isActive = activeExecClient?.id === ec.id;
+        items.push({
+          label: `${isActive ? "$(check) " : ""}$(plug) ${ec.username || ec.ip}`,
+          description: `Executor${isActive ? " (Active)" : ""}`,
+          detail: `Connected ${ec.connectedAt.toLocaleTimeString()} from ${ec.ip}`,
+          // Store the client ID for selection handling
+          alwaysShow: true,
+        } as vscode.QuickPickItem & { _execClientId?: string });
+        // We'll use label matching for selection
+      }
+
+      // dm-reader local processes (Windows only)
+      let processes: RobloxProcess[] = [];
+      if (isWin32) {
+        processes = await getRobloxProcesses();
+        for (const p of processes) {
+          const isActive = activePid === p.pid && !activeExecClient;
+          items.push({
+            label: `${isActive ? "$(check) " : ""}$(vm-running) ${p.name} (PID: ${p.pid})`,
+            description: p.title,
+            detail: p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
+            alwaysShow: true,
+          });
+        }
+      }
+
+      // --- Actions section ---
+      items.push({ label: "Actions", kind: vscode.QuickPickItemKind.Separator });
+
+      // Auto Detect toggle
       items.push({
-        label: "Auto Detect",
-        description: "Automatically find and attach to RobloxPlayerBeta.exe",
-        picked: activePid === undefined,
+        label: autoDetectMode
+          ? "$(search) Auto Detect (ON)"
+          : "$(search) Auto Detect (OFF)",
+        description: autoDetectMode
+          ? "Click to switch to manual PID selection"
+          : "Click to enable automatic detection",
       });
 
-      for (const p of processes) {
-        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon(
-          "person",
-        );
-        if (p.userId && p.userId > 0) {
-          const avatarUrl = await getPlayerAvatarUrl(p.userId);
-          if (avatarUrl) {
-            iconPath = vscode.Uri.parse(avatarUrl);
-          }
-        }
-
+      if (!autoDetectMode) {
         items.push({
-          label: `${p.name} (PID: ${p.pid})`,
-          description: p.title,
-          detail:
-            p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
-          picked: activePid === p.pid,
-          iconPath: iconPath,
+          label: "$(edit) Enter PID Manually...",
+          description: "Manually input a process ID",
         });
       }
 
+      // Executor connection info
+      const execPort = getExecutorPort();
+      if (execPort) {
+        items.push({
+          label: "$(terminal) Executor Connection Info",
+          description: `Port ${execPort} — Copy connector script`,
+        });
+      }
+
+      // Remote dm-reader
       items.push({
-        label: "Enter PID Manually...",
-        description: "Manually input a process ID",
+        label: "$(cloud) Connect to Remote dm-reader...",
+        description: "Enter a remote dm-reader URL to poll",
       });
 
       const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: "Select a Roblox process to connect to",
+        placeHolder: "Select a client or action",
       });
 
       if (!selected) return;
 
-      if (selected.label === "Auto Detect") {
-        activePid = undefined;
-        activeCustomVersionHash = undefined;
-      } else if (selected.label === "Enter PID Manually...") {
+      const label = selected.label;
+
+      // --- Handle Auto Detect toggle ---
+      if (label.includes("Auto Detect")) {
+        autoDetectMode = !autoDetectMode;
+        if (autoDetectMode) {
+          activePid = undefined;
+          activeCustomVersionHash = undefined;
+        }
+        updatePidStatusBar();
+        // Restart sourcemap generation
+        restartSourcemapGeneration(platformContext);
+        return;
+      }
+
+      // --- Handle Enter PID Manually ---
+      if (label.includes("Enter PID Manually")) {
         const input = await vscode.window.showInputBox({
           prompt: "Enter Roblox Process ID (PID)",
           validateInput: (val) => {
@@ -953,39 +1028,112 @@ export const onActivate = async (
         });
         if (input) {
           activePid = parseInt(input, 10);
-        } else {
-          return;
+          autoDetectMode = false;
+          updatePidStatusBar();
+          restartSourcemapGeneration(platformContext);
         }
-      } else {
-        const match = selected.label.match(/\(PID:\s*(\d+)\)/);
-        if (match) {
-          activePid = parseInt(match[1], 10);
-          const foundProc = processes.find((p) => p.pid === activePid);
-          if (foundProc && foundProc.dataModelFound === false) {
-            const inputVersion = await vscode.window.showInputBox({
-              prompt: `Offsets/DataModel failed for Roblox PID ${activePid}. Enter Roblox Version Hash:`,
-              value: foundProc.versionHash || activeCustomVersionHash || "",
-              placeHolder: "version-ddf02245bdbb428c",
-            });
-            if (inputVersion !== undefined) {
-              activeCustomVersionHash =
-                inputVersion.trim() !== "" ? inputVersion.trim() : undefined;
-            }
+        return;
+      }
+
+      // --- Handle Executor Connection Info ---
+      if (label.includes("Executor Connection Info") && execPort) {
+        const hosts = getAvailableHosts(execPort);
+        const hostItems = hosts.map((h) => ({
+          label: h.label,
+          description: h.description,
+          detail: `Copy: ${generateConnectorScript(h.host)}`,
+        }));
+
+        const selectedHost = await vscode.window.showQuickPick(hostItems, {
+          placeHolder: "Select a network to copy the connector script for",
+        });
+
+        if (selectedHost) {
+          const host = hosts.find((h) => h.description === selectedHost.description);
+          if (host) {
+            const script = generateConnectorScript(host.host);
+            await vscode.env.clipboard.writeText(script);
+            vscode.window.showInformationMessage(
+              `Connector script copied to clipboard (${host.host})`,
+            );
           }
+        }
+        return;
+      }
+
+      // --- Handle Connect to Remote dm-reader ---
+      if (label.includes("Connect to Remote dm-reader")) {
+        const currentRemoteUrl = vscode.workspace
+          .getConfiguration("luau-lsp.dataModel")
+          .get<string>("remoteUrl", "");
+        
+        const url = await vscode.window.showInputBox({
+          prompt: "Enter the remote dm-reader URL (e.g. http://192.168.1.100:1373)",
+          value: currentRemoteUrl,
+          placeHolder: "http://192.168.1.100:1373",
+        });
+
+        if (url !== undefined) {
+          await vscode.workspace
+            .getConfiguration("luau-lsp.dataModel")
+            .update("remoteUrl", url.trim(), vscode.ConfigurationTarget.Workspace);
+          
+          if (url.trim() !== "") {
+            await vscode.workspace
+              .getConfiguration("luau-lsp.dataModel")
+              .update("provider", "remote", vscode.ConfigurationTarget.Workspace);
+            vscode.window.showInformationMessage(
+              `DataModel provider set to remote: ${url.trim()}. Restart the language server to apply.`,
+            );
+          }
+        }
+        return;
+      }
+
+      // --- Handle executor client selection ---
+      for (const ec of executorClients) {
+        const clientName = ec.username || ec.ip;
+        if (label.includes(clientName) && label.includes("$(plug)")) {
+          setActiveExecutorClient(ec.id, platformContext.client ?? undefined);
+          updatePidStatusBar();
+          return;
         }
       }
 
-      updatePidStatusBar();
-
-      if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
-        for (const folder of vscode.workspace.workspaceFolders) {
-          startSourcemapGeneration(platformContext.client, folder);
+      // --- Handle dm-reader PID selection ---
+      const pidMatch = label.match(/\(PID:\s*(\d+)\)/);
+      if (pidMatch) {
+        activePid = parseInt(pidMatch[1], 10);
+        autoDetectMode = false;
+        const foundProc = processes.find((p) => p.pid === activePid);
+        if (foundProc && foundProc.dataModelFound === false) {
+          const inputVersion = await vscode.window.showInputBox({
+            prompt: `Offsets/DataModel failed for Roblox PID ${activePid}. Enter Roblox Version Hash:`,
+            value: foundProc.versionHash || activeCustomVersionHash || "",
+            placeHolder: "version-ddf02245bdbb428c",
+          });
+          if (inputVersion !== undefined) {
+            activeCustomVersionHash =
+              inputVersion.trim() !== "" ? inputVersion.trim() : undefined;
+          }
         }
-      } else {
-        startSourcemapGeneration(platformContext.client, undefined as any);
+        updatePidStatusBar();
+        restartSourcemapGeneration(platformContext);
+        return;
       }
     }),
   );
+
+  // Helper to restart sourcemap generation for all folders
+  const restartSourcemapGeneration = (ctx: PlatformContext) => {
+    if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
+      for (const folder of vscode.workspace.workspaceFolders) {
+        startSourcemapGeneration(ctx.client, folder);
+      }
+    } else {
+      startSourcemapGeneration(ctx.client, undefined as any);
+    }
+  };
 
   checkShowPidStatusBar();
 
