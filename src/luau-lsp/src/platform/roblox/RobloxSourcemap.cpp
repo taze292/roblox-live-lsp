@@ -170,6 +170,11 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicChildLookup::handleOld
     if (auto childNode = resolveChildByNameExpr(globals, typeChecker.currentModule->astTypes, expr.args.data[0], node, recursive))
         return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({getSourcemapType(globals, arena, childNode)})};
 
+    // Fallback 2: if we don't know the exact child (e.g. dynamic string), but the node has children,
+    // assume it returns one of those children (using the first one as a heuristic)
+    if (!node->children.empty())
+        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({getSourcemapType(globals, arena, node->children[0])})};
+
     return std::nullopt;
 }
 
@@ -210,6 +215,17 @@ bool MagicChildLookup::infer(const Luau::MagicFunctionCallContext& context)
         if (auto childNode = resolveChildByNameExpr(globals, context.solver->module->astTypes, context.callSite->args.data[0], node, recursive))
         {
             asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({getSourcemapType(globals, arena, childNode)}));
+            return true;
+        }
+
+        // Fallback 2: if we don't know the exact child (e.g. dynamic string), but the node has children,
+        // assume it returns one of those children (using the first one as a heuristic)
+        if (!node->children.empty())
+        {
+            auto childTy = getSourcemapType(globals, arena, node->children[0]);
+            // FindFirstChild can return nil, so wrap in optional unless timeout is enabled
+            auto resultTy = timeoutEnabled ? childTy : Luau::makeOption(globals.builtinTypes, arena, childTy);
+            asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({resultTy}));
             return true;
         }
     }
