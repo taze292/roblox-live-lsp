@@ -648,8 +648,8 @@ const startRemotePoller = (
 
   const poll = async () => {
     try {
-      // Fetch tree data
-      const dataRes = await fetch(`${baseUrl}/data`, { signal: AbortSignal.timeout(5000) });
+      // Fetch tree data from relay endpoint
+      const dataRes = await fetch(`${baseUrl}/relay/data`, { signal: AbortSignal.timeout(5000) });
       if (!dataRes.ok) return;
 
       const treeJson = await dataRes.text();
@@ -666,7 +666,7 @@ const startRemotePoller = (
 
       // Fetch info for status bar
       try {
-        const infoRes = await fetch(`${baseUrl}/info`, { signal: AbortSignal.timeout(3000) });
+        const infoRes = await fetch(`${baseUrl}/relay/info`, { signal: AbortSignal.timeout(3000) });
         if (infoRes.ok) {
           const info = await infoRes.json() as any;
           if (info.connected) {
@@ -675,7 +675,7 @@ const startRemotePoller = (
               isInitialSyncDone = true;
               isSyncing = false;
               vscode.window.showInformationMessage(
-                `Roblox Live LSP: Connected to remote dm-reader (${info.username || "PID " + info.pid})`,
+                `Roblox Live LSP: Connected to remote LSP (${info.username || "PID " + info.pid})`,
               );
             }
             if (info.username && info.username !== activeUsername) {
@@ -705,7 +705,7 @@ const startRemotePoller = (
         isConnected = false;
         isInitialSyncDone = false;
         updatePidStatusBar();
-        client.info(`Remote dm-reader disconnected: ${err}`);
+        client.info(`Remote LSP disconnected: ${err}`);
       }
     }
   };
@@ -1083,7 +1083,7 @@ export const onActivate = async (
 
         items.push({
           label: "$(broadcast) Relay Info",
-          description: `Other LSPs can poll http://YOUR_IP:${execPort}/relay/data`,
+          description: `Share your URL so other LSPs can connect`,
         });
       }
 
@@ -1175,8 +1175,8 @@ export const onActivate = async (
         const hosts = getAvailableHosts(execPort);
         const relayItems = hosts.map((h) => ({
           label: h.label,
-          description: `http://${h.host}/relay/data`,
-          detail: `Other LSPs can set their remote URL to this`,
+          description: `http://${h.host}`,
+          detail: `Paste this into "Connect to Remote LSP" on another machine`,
         }));
 
         const selectedRelay = await vscode.window.showQuickPick(relayItems, {
@@ -1184,7 +1184,6 @@ export const onActivate = async (
         });
 
         if (selectedRelay) {
-          const host = hosts.find((h) => h.description === `http://${h.host}/relay/data` ? false : h.label === selectedRelay.label);
           const url = selectedRelay.description;
           await vscode.env.clipboard.writeText(url);
           vscode.window.showInformationMessage(`Relay URL copied: ${url}`);
