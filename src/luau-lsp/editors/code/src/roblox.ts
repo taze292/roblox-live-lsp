@@ -57,10 +57,13 @@ const getPlayerAvatarUrl = async (
   return undefined;
 };
 
+let _pickerLog: ((msg: string) => void) | undefined;
+
 const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
+  const log = _pickerLog ?? console.log;
   return new Promise((resolve) => {
     if (process.platform !== "win32") {
-      console.log("[Picker] Not Windows, skipping --clients");
+      log("[Picker] Not Windows, skipping --clients");
       resolve([]);
       return;
     }
@@ -69,23 +72,23 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
     const serverBinPath = extensionContext
       ? vscode.Uri.joinPath(extensionContext.extensionUri, "bin", "server.exe").fsPath
       : "server.exe";
-    console.log(`[Picker] Running: "${serverBinPath}" --clients`);
+    log(`[Picker] Running: "${serverBinPath}" --clients`);
     exec(`"${serverBinPath}" --clients`, (err, stdout, stderr) => {
       if (err) {
-        console.log(`[Picker] --clients error: ${err.message}`);
+        log(`[Picker] --clients error: ${err.message}`);
         resolve([]);
         return;
       }
       if (!stdout) {
-        console.log(`[Picker] --clients returned empty stdout. stderr: ${stderr}`);
+        log(`[Picker] --clients returned empty stdout. stderr: ${stderr}`);
         resolve([]);
         return;
       }
-      console.log(`[Picker] --clients stdout: ${stdout.trim().substring(0, 500)}`);
+      log(`[Picker] --clients stdout: ${stdout.trim().substring(0, 500)}`);
       try {
         const parsed = JSON.parse(stdout.trim());
         const list = Array.isArray(parsed) ? parsed : [];
-        console.log(`[Picker] Parsed ${list.length} processes from --clients`);
+        log(`[Picker] Parsed ${list.length} processes from --clients`);
         const processes: RobloxProcess[] = list.map((item: any) => ({
           pid: item.pid,
           name: item.name && item.name !== "" ? item.name : "Roblox Client",
@@ -101,7 +104,7 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
         }));
         resolve(processes);
       } catch (e) {
-        console.log(`[Picker] JSON parse error: ${e}`);
+        log(`[Picker] JSON parse error: ${e}`);
         resolve([]);
       }
     });
@@ -930,13 +933,18 @@ export const onActivate = async (
   extensionContext = context;
   context.subscriptions.push(
     vscode.commands.registerCommand("luau-lsp.selectRobloxPid", async () => {
+      const log = platformContext.client
+        ? platformContext.client.info.bind(platformContext.client)
+        : console.log;
+      _pickerLog = log;
+
       const items: vscode.QuickPickItem[] = [];
       const activeExecClient = getActiveExecutorClient();
       const executorClients = getConnectedExecutorClients();
       const isWin32 = process.platform === "win32";
       const execPort = getExecutorPort();
 
-      console.log(`[Picker] Opening picker. isWin32=${isWin32}, executorClients=${executorClients.length}, activeExecClient=${activeExecClient?.id ?? "none"}, execPort=${execPort ?? "none"}, activePid=${activePid ?? "none"}, autoDetect=${autoDetectMode}`);
+      log(`[Picker] Opening picker. isWin32=${isWin32}, executorClients=${executorClients.length}, activeExecClient=${activeExecClient?.id ?? "none"}, execPort=${execPort ?? "none"}, activePid=${activePid ?? "none"}, autoDetect=${autoDetectMode}`);
 
       // --- Connected Clients section ---
       const hasClients = executorClients.length > 0 || isWin32;
@@ -948,7 +956,7 @@ export const onActivate = async (
       // Executor clients
       for (const ec of executorClients) {
         const isActive = activeExecClient?.id === ec.id;
-        console.log(`[Picker] Executor client: id=${ec.id}, username=${ec.username}, ip=${ec.ip}, isActive=${isActive}`);
+        log(`[Picker] Executor client: id=${ec.id}, username=${ec.username}, ip=${ec.ip}, isActive=${isActive}`);
         items.push({
           label: `${isActive ? "$(check) " : ""}$(plug) ${ec.username || ec.ip}`,
           description: `Executor${isActive ? " (Active)" : ""}`,
@@ -961,10 +969,10 @@ export const onActivate = async (
       let processes: RobloxProcess[] = [];
       if (isWin32) {
         processes = await getRobloxProcesses();
-        console.log(`[Picker] dm-reader processes found: ${processes.length}`);
+        log(`[Picker] dm-reader processes found: ${processes.length}`);
         for (const p of processes) {
           const isActive = activePid === p.pid && !activeExecClient;
-          console.log(`[Picker] Process: pid=${p.pid}, name=${p.name}, userId=${p.userId}, isActive=${isActive}`);
+          log(`[Picker] Process: pid=${p.pid}, name=${p.name}, userId=${p.userId}, isActive=${isActive}`);
           items.push({
             label: `${isActive ? "$(check) " : ""}$(vm-running) ${p.name} (PID: ${p.pid})`,
             description: p.title,
@@ -974,7 +982,7 @@ export const onActivate = async (
         }
       }
 
-      console.log(`[Picker] Total items before actions: ${items.length}`);
+      log(`[Picker] Total items before actions: ${items.length}`);
 
       // --- Actions section ---
       items.push({ label: "Actions", kind: vscode.QuickPickItemKind.Separator });
