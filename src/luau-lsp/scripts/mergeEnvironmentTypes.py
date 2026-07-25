@@ -26,13 +26,11 @@ def strip_existing_merge(original: str) -> str:
 
 def merge_types(target: Path, merged_types: str, source: Path) -> None:
     original = strip_existing_merge(target.read_text(encoding="utf-8"))
-    source_label = source.as_posix()
 
     merged = (
         original.rstrip()
         + "\n\n"
         + BEGIN_MARKER
-        + f"\n-- Source: {source_label}\n"
         + merged_types.strip()
         + "\n"
         + END_MARKER
