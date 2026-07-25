@@ -63,45 +63,45 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
   const log = _pickerLog ?? console.log;
   return new Promise((resolve) => {
     if (process.platform !== "win32") {
-      log("[Picker] Not Windows, skipping --clients");
+      log("[Picker] Not Windows, skipping process scan");
       resolve([]);
       return;
     }
 
-    // dm-reader is embedded in the server binary
-    const serverBinPath = extensionContext
-      ? vscode.Uri.joinPath(extensionContext.extensionUri, "bin", "server.exe").fsPath
-      : "server.exe";
-    log(`[Picker] Running: "${serverBinPath}" --clients`);
-    exec(`"${serverBinPath}" --clients`, (err, stdout, stderr) => {
+    // Use PowerShell to enumerate Roblox processes
+    const psCmd = `powershell -NoProfile -Command "Get-Process RobloxPlayerBeta -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,MainWindowTitle | ConvertTo-Json"`;
+    log(`[Picker] Scanning for Roblox processes via PowerShell`);
+    exec(psCmd, (err, stdout, stderr) => {
       if (err) {
-        log(`[Picker] --clients error: ${err.message}`);
+        log(`[Picker] PowerShell error: ${err.message}`);
         resolve([]);
         return;
       }
-      if (!stdout) {
-        log(`[Picker] --clients returned empty stdout. stderr: ${stderr}`);
+      if (!stdout || stdout.trim() === "") {
+        log(`[Picker] No Roblox processes found`);
         resolve([]);
         return;
       }
-      log(`[Picker] --clients stdout: ${stdout.trim().substring(0, 500)}`);
+      log(`[Picker] PowerShell stdout: ${stdout.trim().substring(0, 500)}`);
       try {
         const parsed = JSON.parse(stdout.trim());
-        const list = Array.isArray(parsed) ? parsed : [];
-        log(`[Picker] Parsed ${list.length} processes from --clients`);
-        const processes: RobloxProcess[] = list.map((item: any) => ({
-          pid: item.pid,
-          name: item.name && item.name !== "" ? item.name : "Roblox Client",
-          title:
-            item.dataModelFound === false
-              ? "⚠️ Offsets/DataModel Failed (Click to set Version Hash)"
-              : item.placeId > 0
-                ? `Playing Place ID: ${item.placeId}`
-                : "Home Screen",
-          userId: item.userId || 0,
-          versionHash: item.versionHash || "",
-          dataModelFound: item.dataModelFound ?? true,
-        }));
+        // PowerShell returns a single object if only one process, array if multiple
+        const list = Array.isArray(parsed) ? parsed : [parsed];
+        log(`[Picker] Found ${list.length} Roblox processes`);
+        const processes: RobloxProcess[] = list.map((item: any) => {
+          const pid = item.Id;
+          const isAttached = pid === activePid;
+          return {
+            pid,
+            name: isAttached && activeUsername ? activeUsername : "Roblox Client",
+            title: isAttached
+              ? "$(link) Currently attached via dm-reader"
+              : "Click to attach dm-reader",
+            userId: isAttached && activeUserId ? activeUserId : 0,
+            versionHash: "",
+            dataModelFound: true,
+          };
+        });
         resolve(processes);
       } catch (e) {
         log(`[Picker] JSON parse error: ${e}`);
