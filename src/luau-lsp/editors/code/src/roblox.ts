@@ -957,10 +957,20 @@ export const onActivate = async (
       for (const ec of executorClients) {
         const isActive = activeExecClient?.id === ec.id;
         log(`[Picker] Executor client: id=${ec.id}, username=${ec.username}, ip=${ec.ip}, isActive=${isActive}`);
+
+        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("plug");
+        if (ec.userId && ec.userId > 0) {
+          const avatarUrl = await getPlayerAvatarUrl(ec.userId);
+          if (avatarUrl) {
+            iconPath = vscode.Uri.parse(avatarUrl);
+          }
+        }
+
         items.push({
-          label: `${isActive ? "$(check) " : ""}$(plug) ${ec.username || ec.ip}`,
-          description: `Executor${isActive ? " (Active)" : ""}`,
+          label: `${isActive ? "$(check) " : ""}${ec.username || ec.ip}`,
+          description: `Executor${isActive ? " — Active" : ""}`,
           detail: `Connected ${ec.connectedAt.toLocaleTimeString()} from ${ec.ip}`,
+          iconPath,
           alwaysShow: true,
         });
       }
@@ -973,10 +983,20 @@ export const onActivate = async (
         for (const p of processes) {
           const isActive = activePid === p.pid && !activeExecClient;
           log(`[Picker] Process: pid=${p.pid}, name=${p.name}, userId=${p.userId}, isActive=${isActive}`);
+
+          let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon("vm-running");
+          if (p.userId && p.userId > 0) {
+            const avatarUrl = await getPlayerAvatarUrl(p.userId);
+            if (avatarUrl) {
+              iconPath = vscode.Uri.parse(avatarUrl);
+            }
+          }
+
           items.push({
-            label: `${isActive ? "$(check) " : ""}$(vm-running) ${p.name} (PID: ${p.pid})`,
-            description: p.title,
+            label: `${isActive ? "$(check) " : ""}${p.name} (PID: ${p.pid})`,
+            description: isActive ? "dm-reader — Active" : p.title,
             detail: p.userId && p.userId > 0 ? `User ID: ${p.userId}` : `PID: ${p.pid}`,
+            iconPath,
             alwaysShow: true,
           });
         }
