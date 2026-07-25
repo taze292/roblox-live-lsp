@@ -34,7 +34,10 @@ inline std::uintptr_t offset(const std::string& category, const std::string& fie
 // ---------------------------------------------------------------------------
 // HTTP fetch (WinINet — no extra deps)
 // ---------------------------------------------------------------------------
-#include <winsock2.h>  // Must come before wininet.h to prevent winsock.h (v1) conflict
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN  // Prevent windows.h from pulling in winsock.h
+#endif
+#include <windows.h>
 #include <wininet.h>
 #include <iostream>
 #pragma comment(lib, "wininet.lib")
