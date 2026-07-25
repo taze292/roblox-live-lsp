@@ -7,6 +7,10 @@
 // sourcemap.json on first run then again whenever the tree changes.
 // The VS Code extension just spawns this process and watches the output file.
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
 #include "memory.hpp"
 #include "offsets.hpp"
 #include "instance.hpp"
