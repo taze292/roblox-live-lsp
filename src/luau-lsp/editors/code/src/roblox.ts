@@ -310,6 +310,14 @@ const getRojoProjectFile = async (
   );
 
   if (foundProjectFiles.length === 0) {
+    // Don't warn if a DataModel provider is configured (dm-reader/executor/remote handle DataModel without Rojo)
+    const dmProvider = vscode.workspace
+      .getConfiguration("luau-lsp.dataModel", workspaceFolder)
+      .get<string>("provider", "");
+    if (dmProvider && dmProvider !== "" && dmProvider !== "none") {
+      return undefined;
+    }
+
     // If the plugin is not enabled, provide a one-click setup button
     let options: string[] = [];
     if (!getStudioPluginValue("enabled", false)) {
