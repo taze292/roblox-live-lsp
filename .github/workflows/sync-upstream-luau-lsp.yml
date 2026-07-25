@@ -1,0 +1,95 @@
+name: Sync Upstream luau-lsp
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 1 * * *" # Daily at 01:00 UTC
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read last synced commit
+        id: last_sync
+        run: |
+          LAST=$(cat src/luau-lsp/.upstream-commit 2>/dev/null || echo "unknown")
+          echo "COMMIT=$LAST" >> $GITHUB_OUTPUT
+
+      - name: Clone upstream luau-lsp
+        run: git clone https://github.com/JohnnyMorganz/luau-lsp.git /tmp/upstream-luau-lsp
+
+      - name: Get upstream HEAD
+        id: upstream
+        run: |
+          cd /tmp/upstream-luau-lsp
+          echo "COMMIT=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+          echo "SHORT=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "MSG=$(git log -1 --format='%s')" >> $GITHUB_OUTPUT
+
+      - name: Check if already synced
+        id: check
+        run: |
+          if [ "${{ steps.last_sync.outputs.COMMIT }}" = "${{ steps.upstream.outputs.COMMIT }}" ]; then
+            echo "SKIP=true" >> $GITHUB_OUTPUT
+            echo "Already synced to upstream HEAD, skipping."
+          else
+            echo "SKIP=false" >> $GITHUB_OUTPUT
+            echo "New upstream: ${{ steps.last_sync.outputs.COMMIT }} → ${{ steps.upstream.outputs.COMMIT }}"
+          fi
+
+      - name: Sync upstream into src/luau-lsp
+        if: steps.check.outputs.SKIP == 'false'
+        run: |
+          rsync -av --delete \
+            --exclude='.git/' \
+            --exclude='.upstream-commit' \
+            --exclude='editors/code/' \
+            /tmp/upstream-luau-lsp/ src/luau-lsp/
+
+      - name: Restore custom C++ modifications
+        if: steps.check.outputs.SKIP == 'false'
+        run: |
+          # Restore files we've customized (they may have been overwritten by rsync)
+          git checkout -- \
+            src/luau-lsp/CMakeLists.txt \
+            src/luau-lsp/src/platform/roblox/RobloxSourcemap.cpp \
+            src/luau-lsp/src/platform/roblox/RobloxStudioPlugin.cpp \
+            src/luau-lsp/src/include/Platform/RobloxPlatform.hpp \
+            2>/dev/null || true
+
+      - name: Update upstream commit tracker
+        if: steps.check.outputs.SKIP == 'false'
+        run: echo "${{ steps.upstream.outputs.COMMIT }}" > src/luau-lsp/.upstream-commit
+
+      - name: Create Pull Request
+        if: steps.check.outputs.SKIP == 'false'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          title: "chore: sync upstream luau-lsp → ${{ steps.upstream.outputs.SHORT }}"
+          body: |
+            Syncs from upstream [`${{ steps.last_sync.outputs.COMMIT }}` → `${{ steps.upstream.outputs.COMMIT }}`](https://github.com/JohnnyMorganz/luau-lsp/compare/${{ steps.last_sync.outputs.COMMIT }}...${{ steps.upstream.outputs.COMMIT }})
+
+            > Latest upstream commit: *${{ steps.upstream.outputs.MSG }}*
+
+            **Excluded from sync** (custom modifications preserved):
+            - `editors/code/` — entire extension (executor, relay, picker UI)
+            - `CMakeLists.txt` — dm-reader/zstd build integration
+            - `RobloxSourcemap.cpp` — magic type inference
+            - `RobloxStudioPlugin.cpp` — dm-reader integration
+            - `RobloxPlatform.hpp` — dm-reader headers
+
+            > [!WARNING]
+            > If upstream modified any excluded file, those changes are **not** included here.
+            > Check the [upstream diff](https://github.com/JohnnyMorganz/luau-lsp/compare/${{ steps.last_sync.outputs.COMMIT }}...${{ steps.upstream.outputs.COMMIT }}) for changes to excluded files that may need manual porting.
+
+            *This PR is auto-generated.*
+          branch: auto/sync-upstream-luau-lsp
+          commit-message: "chore: sync upstream luau-lsp (${{ steps.upstream.outputs.SHORT }})"
+          base: main
+          token: ${{ github.token }}
+          delete-branch: true
