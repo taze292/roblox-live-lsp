@@ -100,6 +100,14 @@
     ],
     "commands": [
       {
+        "command": "luau-lsp.copyExecutorScript",
+        "title": "Roblox Live LSP: Copy Executor Script"
+      },
+      {
+        "command": "luau-lsp.copyExecutorScriptLAN",
+        "title": "Roblox Live LSP: Copy Executor Script (LAN)"
+      },
+      {
         "command": "luau-lsp.updateApi",
         "title": "Luau: Redownload API Types"
       },
@@ -841,22 +849,34 @@
           "scope": "resource",
           "markdownDescription": "Allow plugins to read files within the workspace. Only files within the workspace can be accessed for security."
         },
-        "luau-lsp.sourcemap.type": {
-          "markdownDescription": "The method to generate the sourcemap.",
+        "luau-lsp.dataModel.provider": {
+          "markdownDescription": "How to get live in-game DataModel information. `auto` uses dm-reader on Windows and executor elsewhere. `dm-reader` reads Roblox process memory (Windows only). `executor` runs a local HTTP server that receives DataModel snapshots from an in-game script. `remote` connects to a dm-reader running on another machine. `none` disables live DataModel.",
           "type": "string",
           "enum": [
-            "rojo",
-            "dm-reader"
+            "auto",
+            "dm-reader",
+            "executor",
+            "remote",
+            "none"
           ],
           "enumDescriptions": [
-            "Use Rojo to generate the sourcemap (default)",
-            "Use the background Roblox memory DataModel reader (Windows only)"
+            "Automatic: dm-reader on Windows, executor elsewhere",
+            "Read Roblox process memory directly (Windows only)",
+            "Local HTTP server that receives DataModel from an executor script",
+            "Connect to a dm-reader HTTP server running on another machine",
+            "No live DataModel, Rojo-only"
           ],
-          "default": "dm-reader",
+          "default": "auto",
           "scope": "resource"
         },
-        "luau-lsp.sourcemap.dmReaderPath": {
-          "markdownDescription": "Path to the  executable. If not specified, uses the bundled binary in the extension.",
+        "luau-lsp.dataModel.executorPort": {
+          "markdownDescription": "Port for the executor HTTP server when using executor DataModel provider.",
+          "type": "number",
+          "default": 1373,
+          "scope": "resource"
+        },
+        "luau-lsp.dataModel.remoteUrl": {
+          "markdownDescription": "URL of the remote dm-reader server (e.g. `http://192.168.1.50:1373`). Used when `dataModel.provider` is set to `remote`.",
           "type": "string",
           "default": "",
           "scope": "resource"

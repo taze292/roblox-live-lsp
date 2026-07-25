@@ -11,6 +11,10 @@
 #include "LSP/LanguageServer.hpp"
 #include "LSP/Workspace.hpp"
 
+#include "stub_gen.hpp"
+#include <filesystem>
+#include <chrono>
+
 static bool mutateSourceNodeWithPluginInfo(SourceNode* sourceNode, const PluginNode* pluginInstance, Luau::TypedAllocator<SourceNode>& allocator)
 {
     bool didUpdateSourcemap = false;
@@ -119,6 +123,7 @@ void RobloxPlatform::clearPluginManagedNodesFromSourcemap(SourceNode* sourceNode
 
 bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
 {
+    auto t0 = std::chrono::steady_clock::now();
     if (!pluginInfo)
     {
         return false;
@@ -137,9 +142,14 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
         return false;
     }
 
+    auto t1 = std::chrono::steady_clock::now();
     bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, sourceNodeAllocator);
+    auto t2 = std::chrono::steady_clock::now();
 
-    if (didUpdateSourcemap && !pluginInfoFromDmReader)
+    auto mutateMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[Hydrate] mutateSourceNode took " + std::to_string(mutateMs) + "ms");
+
+    if (didUpdateSourcemap && !pluginInfoIsOverlay)
     {
         // Update the sourcemap file if needed (only for Studio Plugin, not dm-reader)
         auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
@@ -152,7 +162,11 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
 
             try
             {
+                auto tw0 = std::chrono::steady_clock::now();
                 Luau::FileUtils::writeFileIfModified(sourcemapPath.fsPath(), rootSourceNode->toJson().dump(2));
+                auto tw1 = std::chrono::steady_clock::now();
+                workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+                    "[Hydrate] sourcemap write took " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(tw1 - tw0).count()) + "ms");
             }
             catch (const std::exception& e)
             {
@@ -161,35 +175,54 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
         }
     }
 
+    auto t3 = std::chrono::steady_clock::now();
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+        "[Hydrate] total hydrate took " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t0).count()) + "ms");
+
     return didUpdateSourcemap;
 }
 
-void RobloxPlatform::onStudioPluginFullChange(const json& dataModel)
+void RobloxPlatform::onStudioPluginFullChange(const json& dataModel, bool isOverlay)
 {
-    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received full change from studio plugin");
+    auto t0 = std::chrono::steady_clock::now();
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[PluginSync] received full change (overlay=" + std::string(isOverlay ? "true" : "false") + ")");
 
     pluginNodeAllocator.clear();
+    auto t1 = std::chrono::steady_clock::now();
     setPluginInfo(PluginNode::fromJson(dataModel, pluginNodeAllocator));
-    pluginInfoFromDmReader = false;
+    auto t2 = std::chrono::steady_clock::now();
+    pluginInfoIsOverlay = isOverlay;
+
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+        "[PluginSync] JSON->PluginNode parse took " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()) + "ms");
 
     hydrateSourcemapWithPluginInfo();
+    auto t3 = std::chrono::steady_clock::now();
 
     // Rebuild the path maps from scratch: hydration may have pruned nodes, and writePathsToMap
     // only overwrites entries for nodes still in the tree. A stale entry pointing at a pruned
     // node would let later type checks reach its (freed) cached sourcemap types
     rebuildPathMaps();
+    auto t4 = std::chrono::steady_clock::now();
     updateSourcemapTypes();
+    auto t5 = std::chrono::steady_clock::now();
+
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+        "[PluginSync] rebuildPathMaps=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count())
+        + "ms, updateTypes=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t5 - t4).count())
+        + "ms, total=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t5 - t0).count()) + "ms");
 }
 
 // --- dm-reader integration (begin) ---
 void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc)
 {
-    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "received full change from internal dm reader");
+    auto t0 = std::chrono::steady_clock::now();
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[DmReader] received full change from internal dm reader");
 
     pluginNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     pluginNodeAllocator = std::move(alloc);
     setPluginInfo(root);
-    pluginInfoFromDmReader = true;
+    pluginInfoIsOverlay = true;
 
     // Clear old plugin-managed nodes before re-hydrating
     if (rootSourceNode)
@@ -200,12 +233,22 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     if (!rootSourceNode)
         rootSourceNode = sourceNodeAllocator.allocate(SourceNode("game", "DataModel", {}, {}));
 
+    auto t1 = std::chrono::steady_clock::now();
     // Hydrate with dm-reader data (uses separate allocator to prevent leaks on frequent updates)
     if (rootSourceNode->className == "DataModel" && pluginInfo)
         mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
+    auto t2 = std::chrono::steady_clock::now();
 
     rebuildPathMaps();
+    auto t3 = std::chrono::steady_clock::now();
     updateSourcemapTypes(/* skipDiagnostics */ true);
+    auto t4 = std::chrono::steady_clock::now();
+
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+        "[DmReader] hydrate=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count())
+        + "ms, rebuildPaths=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count())
+        + "ms, updateTypes=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count())
+        + "ms, total=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t0).count()) + "ms");
 }
 // --- dm-reader integration (end) ---
 
@@ -224,6 +267,82 @@ void RobloxPlatform::onStudioPluginClear()
         updateSourcemapTypes();
     }
 }
+
+// --- executor bytecode processing (begin) ---
+static std::vector<uint8_t> base64Decode(const std::string& encoded)
+{
+    static const unsigned char kDecodingTable[] = {
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,62,64,64,64,63,
+        52,53,54,55,56,57,58,59,60,61,64,64,64,64,64,64,
+        64, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10,11,12,13,14,
+        15,16,17,18,19,20,21,22,23,24,25,64,64,64,64,64,
+        64,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,
+        41,42,43,44,45,46,47,48,49,50,51,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,
+        64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64
+    };
+
+    size_t inLen = encoded.size();
+    if (inLen % 4 != 0) return {};
+
+    size_t outLen = inLen / 4 * 3;
+    if (inLen >= 1 && encoded[inLen - 1] == '=') outLen--;
+    if (inLen >= 2 && encoded[inLen - 2] == '=') outLen--;
+
+    std::vector<uint8_t> out(outLen);
+    size_t j = 0;
+    for (size_t i = 0; i < inLen; ) {
+        uint32_t a = encoded[i] == '=' ? 0 : kDecodingTable[(unsigned char)encoded[i]]; i++;
+        uint32_t b = encoded[i] == '=' ? 0 : kDecodingTable[(unsigned char)encoded[i]]; i++;
+        uint32_t c = encoded[i] == '=' ? 0 : kDecodingTable[(unsigned char)encoded[i]]; i++;
+        uint32_t d = encoded[i] == '=' ? 0 : kDecodingTable[(unsigned char)encoded[i]]; i++;
+        uint32_t triple = (a << 18) | (b << 12) | (c << 6) | d;
+        if (j < outLen) out[j++] = (triple >> 16) & 0xFF;
+        if (j < outLen) out[j++] = (triple >> 8) & 0xFF;
+        if (j < outLen) out[j++] = triple & 0xFF;
+    }
+    return out;
+}
+
+static void processExecutorBytecodes(json& node, const std::string& stubDir)
+{
+    // Process bytecode for ModuleScripts
+    if (node.contains("Bytecode") && node["Bytecode"].is_string())
+    {
+        std::string b64 = node["Bytecode"].get<std::string>();
+        auto bytes = base64Decode(b64);
+        if (!bytes.empty())
+        {
+            std::string name = node.value("Name", "Unknown");
+            // Use hash of name + first bytes as a stable address substitute
+            std::uintptr_t pseudoAddr = std::hash<std::string>{}(name + std::to_string(bytes.size()));
+            std::string stubPath = stub::process_module_script(bytes, name, pseudoAddr, stubDir);
+            if (!stubPath.empty())
+            {
+                if (!node.contains("FilePaths"))
+                    node["FilePaths"] = json::array();
+                node["FilePaths"].push_back(stubPath);
+            }
+        }
+        node.erase("Bytecode");
+    }
+
+    // Recurse into children
+    if (node.contains("Children") && node["Children"].is_array())
+    {
+        for (auto& child : node["Children"])
+            processExecutorBytecodes(child, stubDir);
+    }
+}
+// --- executor bytecode processing (end) ---
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
 {
@@ -249,6 +368,39 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
     else if (method == "$/plugin/full")
     {
         onStudioPluginFullChange(JSON_REQUIRED_PARAMS(params, "$/plugin/full"));
+        return true;
+    }
+    else if (method == "$/executor/full")
+    {
+        auto t0 = std::chrono::steady_clock::now();
+        auto& p = JSON_REQUIRED_PARAMS(params, "$/executor/full");
+        
+        // Extract stubsDir and tree
+        std::string stubsDir;
+        json tree;
+        if (p.contains("stubsDir") && p.contains("tree"))
+        {
+            stubsDir = p["stubsDir"].get<std::string>();
+            tree = p["tree"];
+        }
+        else
+        {
+            tree = p; // Fallback: entire params is the tree
+        }
+        
+        auto t1 = std::chrono::steady_clock::now();
+        // Process bytecodes (generate stubs from base64 bytecode)
+        if (!stubsDir.empty())
+            processExecutorBytecodes(tree, stubsDir);
+        auto t2 = std::chrono::steady_clock::now();
+        
+        workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+            "[ExecutorSync] bytecode processing took " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()) + "ms");
+        
+        onStudioPluginFullChange(tree, true);
+        auto t3 = std::chrono::steady_clock::now();
+        workspaceFolder->client->sendLogMessage(lsp::MessageType::Info,
+            "[ExecutorSync] total $/executor/full took " + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t0).count()) + "ms");
         return true;
     }
     else if (method == "$/plugin/clear")

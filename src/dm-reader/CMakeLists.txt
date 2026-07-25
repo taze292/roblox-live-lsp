@@ -36,6 +36,7 @@ target_link_libraries(dm-reader PRIVATE
     libzstd_static
     wininet
     psapi
+    ws2_32
 )
 
 target_compile_options(dm-reader PRIVATE

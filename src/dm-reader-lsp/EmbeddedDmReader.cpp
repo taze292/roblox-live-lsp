@@ -240,9 +240,11 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
             }
             
             try {
+                auto t_loopStart = std::chrono::steady_clock::now();
                 Process proc(currentPid);
                 
                 if (!offsetsLoaded) {
+                    auto t0 = std::chrono::steady_clock::now();
                     std::string procVersion = proc.get_version_hash();
                     if (procVersion.empty()) {
                         procVersion = get_cached_version(proc.get_exe_hash());
@@ -253,17 +255,22 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         hashToUse = procVersion;
                     }
                     
+                    std::cerr << "[EmbeddedDmReader] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
                     fetch_offsets(hashToUse);
+                    auto t1 = std::chrono::steady_clock::now();
+                    std::cerr << "[EmbeddedDmReader] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
                     if (!procVersion.empty()) {
                         save_cached_version(proc.get_exe_hash(), procVersion);
                     }
                     offsetsLoaded = true;
                 }
+                auto t_dmFind = std::chrono::steady_clock::now();
                 auto dm = find_datamodel(proc);
                 if (!dm) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
+                auto t_dmFound = std::chrono::steady_clock::now();
                 
                 // Skip LuaApp home screen
                 if (is_lua_app(*dm)) {
@@ -277,17 +284,19 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     stubDir = workspace->rootUri.resolvePath(stubDir).fsPath();
                 }
                 
+                auto t_treeBuild = std::chrono::steady_clock::now();
                 Luau::TypedAllocator<PluginNode> newAlloc;
                 size_t currentHash = 0;
                 PluginNode* tree = build_plugin_node(*dm, newAlloc, stubDir, "game", sessionUuid, currentHash);
+                auto t_treeBuilt = std::chrono::steady_clock::now();
                 
                 if (currentHash != lastHash || dm->addr != lastDmAddr) {
                     lastHash = currentHash;
                     lastDmAddr = dm->addr;
                     unchangedCount = 0;
-                    std::cerr << "[EmbeddedDmReader] Tree changed, queuing applyPendingPluginData!\n"
-                              << "currentHash=" << currentHash << " lastHash=" << lastHash << "\n"
-                              << "dm->addr=" << dm->addr << " lastDmAddr=" << lastDmAddr << "\n" << std::flush;
+                    auto findMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_dmFound - t_dmFind).count();
+                    auto buildMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_treeBuilt - t_treeBuild).count();
+                    std::cerr << "[EmbeddedDmReader] Tree changed! find_dm=" << findMs << "ms, build_tree=" << buildMs << "ms\n" << std::flush;
                     
                     std::string playerName = "";
                     std::int64_t userId = 0;
@@ -310,6 +319,10 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                             }
                             workspace->client->sendNotification("$/roblox/dmReaderTreeChanged", {});
                         }
+                        
+                        auto t_end = std::chrono::steady_clock::now();
+                        auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_end - t_loopStart).count();
+                        std::cerr << "[EmbeddedDmReader] Total poll cycle: " << totalMs << "ms (queued for hydration)\n" << std::flush;
                         
                         nlohmann::json info = {
                             {"pid", currentPid},

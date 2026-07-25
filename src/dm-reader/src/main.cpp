@@ -11,7 +11,11 @@
 #include "offsets.hpp"
 #include "instance.hpp"
 #include "sourcemap.hpp"
+#include "serve.hpp"
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "ws2_32.lib")
 #include <windows.h>
 #include <tlhelp32.h>
 
@@ -22,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <mutex>
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -196,6 +201,72 @@ static void clear_stubs_dir(const std::string& stub_dir, bool emit_stubs) {
     }
 }
 
+static std::string g_cachedTree = "{}";
+static std::string g_cachedInfo = "{}";
+static std::mutex g_serveMutex;
+
+static void serve_http(int port) {
+    WSADATA wsaData;
+    WSAStartup(MAKEWORD(2, 2), &wsaData);
+    
+    SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    
+    // Allow port reuse
+    int opt = 1;
+    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+    
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;  // Listen on all interfaces (important for remote access)
+    addr.sin_port = htons(port);
+    
+    if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR) {
+        std::cerr << "[dm-reader] Failed to bind port " << port << "\n";
+        return;
+    }
+    listen(listenSock, 5);
+    std::cout << "[dm-reader] HTTP server listening on port " << port << "\n" << std::flush;
+    
+    while (true) {
+        SOCKET clientSock = accept(listenSock, nullptr, nullptr);
+        if (clientSock == INVALID_SOCKET) continue;
+        
+        // Read request (simple: just read first line)
+        char buf[4096] = {};
+        recv(clientSock, buf, sizeof(buf) - 1, 0);
+        std::string request(buf);
+        
+        std::string body;
+        std::string contentType = "application/json";
+        int status = 200;
+        
+        if (request.find("GET /data") == 0 || request.find("GET /data ") != std::string::npos) {
+            std::lock_guard<std::mutex> lock(g_serveMutex);
+            body = g_cachedTree;
+        } else if (request.find("GET /info") == 0 || request.find("GET /info ") != std::string::npos) {
+            std::lock_guard<std::mutex> lock(g_serveMutex);
+            body = g_cachedInfo;
+        } else {
+            status = 404;
+            body = "{\"error\":\"not found\"}";
+        }
+        
+        // Send HTTP response
+        std::string response = "HTTP/1.1 " + std::to_string(status) + " OK\r\n"
+            "Content-Type: " + contentType + "\r\n"
+            "Access-Control-Allow-Origin: *\r\n"
+            "Content-Length: " + std::to_string(body.size()) + "\r\n"
+            "Connection: close\r\n"
+            "\r\n" + body;
+        
+        send(clientSock, response.c_str(), (int)response.size(), 0);
+        closesocket(clientSock);
+    }
+    
+    closesocket(listenSock);
+    WSACleanup();
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -221,6 +292,8 @@ int main(int argc, char* argv[]) {
     int         pid      = 0;
     bool        emitStubs = true;
     std::string customVersionHash = "";
+    bool        serveMode = false;
+    int         servePort = 1373;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -233,6 +306,8 @@ int main(int argc, char* argv[]) {
         else if (arg == "--poll-ms"  && i+1 < argc) { pollMs   = std::stoi(argv[++i]); }
         else if (arg == "--pid"      && i+1 < argc) { pid      = std::stoi(argv[++i]); }
         else if (arg == "--version"  && i+1 < argc) { customVersionHash = argv[++i]; }
+        else if (arg == "--serve")   { serveMode = true; }
+        else if (arg == "--serve-port" && i+1 < argc) { servePort = std::stoi(argv[++i]); }
     }
 
     // Initial offset fetch so find_datamodel has working offset table
@@ -300,6 +375,74 @@ int main(int argc, char* argv[]) {
     std::uintptr_t lastDmAddr = 0;
     std::string lastJson;
     log("Starting poll loop...");
+
+    if (serveMode) {
+        // Start HTTP server in background thread
+        std::thread httpThread(serve_http, servePort);
+        httpThread.detach();
+        
+        while (true) {
+            try {
+                auto dm = find_datamodel(*proc);
+                if (dm && !is_lua_app(*dm)) {
+                    auto tree = serve::build_serve_tree(*dm);
+                    std::string treeStr = tree.dump();
+                    
+                    // Build info
+                    nlohmann::json info;
+                    info["pid"] = pid;
+                    info["connected"] = true;
+                    
+                    auto players = dm->FindFirstChildOfClass("Players");
+                    if (players) {
+                        std::uintptr_t lpAddr = proc->read_ptr(players->addr + offset("Player", "LocalPlayer"));
+                        if (lpAddr) {
+                            info["username"] = RBXInstance{lpAddr, proc.get()}.Name();
+                            info["userId"] = proc->read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+                        }
+                    }
+                    
+                    {
+                        std::lock_guard<std::mutex> lock(g_serveMutex);
+                        g_cachedTree = treeStr;
+                        g_cachedInfo = info.dump();
+                    }
+                } else {
+                    std::lock_guard<std::mutex> lock(g_serveMutex);
+                    g_cachedTree = "{\"Name\":\"game\",\"ClassName\":\"DataModel\",\"Children\":[]}";
+                    g_cachedInfo = "{\"connected\":false}";
+                }
+            } catch (const std::exception& e) {
+                if (proc && proc->is_alive()) {
+                    std::cerr << "[dm-reader] Transient read error: " << e.what() << "\n";
+                    std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
+                    continue;
+                }
+                
+                std::lock_guard<std::mutex> lock(g_serveMutex);
+                g_cachedTree = "{\"Name\":\"game\",\"ClassName\":\"DataModel\",\"Children\":[]}";
+                g_cachedInfo = "{\"connected\":false}";
+                
+                pid = 0;
+                proc = nullptr;
+                while (!pid) {
+                    std::this_thread::sleep_for(std::chrono::seconds(2));
+                    pid = find_roblox_pid();
+                }
+                std::cout << "[dm-reader] Reconnected to PID: " << pid << "\n" << std::flush;
+                try {
+                    proc = std::make_unique<Process>(pid);
+                    std::string versionHash = proc->get_version_hash();
+                    if (!versionHash.empty()) {
+                        std::cout << "[dm-reader] Reconnected version hash: " << versionHash << "\n" << std::flush;
+                    }
+                    fetch_offsets(versionHash);
+                } catch (...) { pid = 0; }
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
+        }
+    }
 
     while (true) {
         try {

@@ -11,8 +11,12 @@ import { LanguageClient } from "vscode-languageclient/node";
 import { AddArgCallback, PlatformContext } from "./extension";
 
 import * as utils from "./utils";
+import { startExecutorServer, stopExecutorServer, getExecutorPort, getOriginValidator, isExecutorConnected } from "./executor";
 
 let pluginServer: Server | undefined = undefined;
+let remotePollerInterval: NodeJS.Timeout | undefined;
+let remoteStubsDir: string | undefined;
+let remoteLastTreeHash: string | undefined;
 let extensionContext: vscode.ExtensionContext | undefined = undefined;
 interface RobloxProcess {
   pid: number;
@@ -27,22 +31,7 @@ let activePid: number | undefined = undefined;
 let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
 
-const getDmReaderPath = (): string => {
-  const config = vscode.workspace.getConfiguration("luau-lsp.sourcemap");
-  let dmReaderPath = config.get<string>("dmReaderPath", "").trim();
-  if (dmReaderPath === "") {
-    if (extensionContext) {
-      dmReaderPath = vscode.Uri.joinPath(
-        extensionContext.extensionUri,
-        "bin",
-        "dm-reader.exe",
-      ).fsPath;
-    } else {
-      dmReaderPath = "dm-reader.exe";
-    }
-  }
-  return dmReaderPath;
-};
+
 
 const getPlayerAvatarUrl = async (
   userId: number,
@@ -73,8 +62,11 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
       return;
     }
 
-    const dmReaderPath = getDmReaderPath();
-    exec(`"${dmReaderPath}" --clients`, (err, stdout) => {
+    // dm-reader is embedded in the server binary
+    const serverBinPath = extensionContext
+      ? vscode.Uri.joinPath(extensionContext.extensionUri, "bin", "server.exe").fsPath
+      : "server.exe";
+    exec(`"${serverBinPath}" --clients`, (err, stdout) => {
       if (err || !stdout) {
         resolve([]);
         return;
@@ -213,12 +205,12 @@ const updatePidStatusBar = async () => {
 };
 
 const checkShowPidStatusBar = () => {
-  const config = vscode.workspace.getConfiguration("luau-lsp.sourcemap");
-  if (
-    config.get<boolean>("enabled") &&
-    config.get<string>("type") === "dm-reader" &&
-    process.platform === "win32"
-  ) {
+  const dmConfig = vscode.workspace.getConfiguration("luau-lsp.dataModel");
+  let provider = dmConfig.get<string>("provider", "auto");
+  if (provider === "auto") {
+    provider = process.platform === "win32" ? "dm-reader" : "executor";
+  }
+  if (provider !== "none") {
     updatePidStatusBar();
   } else {
     if (pidStatusBarItem) {
@@ -452,40 +444,8 @@ const startSourcemapGeneration = async (
       `Spawning sourcemap generator for ${folderName} (${folderUriStr})`,
     );
 
+    // Rojo / custom generator path — dm-reader logic has been moved to startDataModelProvider
     let childProcess;
-    const sourcemapType = config.get<string>(
-      "type",
-      process.platform === "win32" ? "dm-reader" : "rojo",
-    );
-
-    if (sourcemapType === "dm-reader") {
-      if (process.platform !== "win32") {
-        vscode.window.showErrorMessage(
-          "dm-reader is only supported on Windows.",
-        );
-        return;
-      }
-
-      const tempDir = path.join(
-        process.env.TEMP || process.env.TMP || os.tmpdir(),
-        `roblox-lsp-${process.pid}`,
-      );
-      const tempDirUri = vscode.Uri.file(tempDir);
-      await vscode.workspace.fs.createDirectory(tempDirUri);
-
-      const stubsUri = vscode.Uri.joinPath(tempDirUri, "stubs");
-      await vscode.workspace.fs.createDirectory(stubsUri);
-
-      if (client) {
-        client.sendNotification("$/roblox/attachProcess", {
-          pid: activePid ?? 0,
-          versionHash: activeCustomVersionHash ?? "",
-          stubsDir: stubsUri.fsPath,
-        });
-      }
-      return;
-    }
-
     if (customGeneratorCommand && customGeneratorCommand.trim() !== "") {
       // TODO: should we support shell execution here?
       // It allows us to delegate to the shell for argument parsing
@@ -519,7 +479,6 @@ const startSourcemapGeneration = async (
 
       childProcess = spawn(rojoPath, args, { cwd });
     }
-
     let stderr = "";
     childProcess.stderr.on("data", (data) => {
       stderr += data;
@@ -644,6 +603,167 @@ const startSourcemapGeneration = async (
       );
     }
   }
+};
+
+const startRemotePoller = (
+  client: LanguageClient,
+  remoteUrl: string,
+  stubsDir: string,
+) => {
+  // Normalize URL (strip trailing slash)
+  const baseUrl = remoteUrl.replace(/\/+$/, "");
+  let isConnected = false;
+  let lastTreeJson: string | undefined;
+
+  const poll = async () => {
+    try {
+      // Fetch tree data
+      const dataRes = await fetch(`${baseUrl}/data`, { signal: AbortSignal.timeout(5000) });
+      if (!dataRes.ok) return;
+
+      const treeJson = await dataRes.text();
+
+      // Only send if changed
+      if (treeJson !== lastTreeJson) {
+        lastTreeJson = treeJson;
+        const tree = JSON.parse(treeJson);
+        client.sendNotification("$/executor/full", {
+          tree,
+          stubsDir,
+        });
+      }
+
+      // Fetch info for status bar
+      try {
+        const infoRes = await fetch(`${baseUrl}/info`, { signal: AbortSignal.timeout(3000) });
+        if (infoRes.ok) {
+          const info = await infoRes.json() as any;
+          if (info.connected) {
+            if (!isConnected) {
+              isConnected = true;
+              isInitialSyncDone = true;
+              isSyncing = false;
+              vscode.window.showInformationMessage(
+                `Roblox Live LSP: Connected to remote dm-reader (${info.username || "PID " + info.pid})`,
+              );
+            }
+            if (info.username && info.username !== activeUsername) {
+              activeUsername = info.username;
+              updatePidStatusBar();
+            }
+            if (info.pid && info.pid !== activePid) {
+              activePid = info.pid;
+              updatePidStatusBar();
+            }
+          } else {
+            if (isConnected) {
+              isConnected = false;
+              isInitialSyncDone = false;
+              activePid = undefined;
+              activeUsername = undefined;
+              updatePidStatusBar();
+            }
+          }
+        }
+      } catch {
+        // Info endpoint is optional, don't fail on it
+      }
+    } catch (err) {
+      // Connection failed — mark as disconnected
+      if (isConnected) {
+        isConnected = false;
+        isInitialSyncDone = false;
+        updatePidStatusBar();
+        client.info(`Remote dm-reader disconnected: ${err}`);
+      }
+    }
+  };
+
+  // Initial poll
+  poll();
+  // Poll every 2 seconds
+  remotePollerInterval = setInterval(poll, 2000);
+};
+
+const stopRemotePoller = () => {
+  if (remotePollerInterval) {
+    clearInterval(remotePollerInterval);
+    remotePollerInterval = undefined;
+  }
+  remoteStubsDir = undefined;
+  remoteLastTreeHash = undefined;
+};
+
+// --- DataModel Provider ---
+// Starts the appropriate DataModel provider (dm-reader or executor) based on settings.
+// This runs in parallel with Rojo — Rojo provides file structure, this provides live game data.
+const startDataModelProvider = async (
+  client: LanguageClient | undefined,
+  context: vscode.ExtensionContext,
+) => {
+  if (!client) return;
+
+  const dmConfig = vscode.workspace.getConfiguration("luau-lsp.dataModel");
+  let provider = dmConfig.get<string>("provider", "auto");
+
+  if (provider === "auto") {
+    provider = process.platform === "win32" ? "dm-reader" : "executor";
+  }
+
+  if (provider === "none") return;
+
+  if (provider === "dm-reader") {
+    if (process.platform !== "win32") {
+      vscode.window.showErrorMessage(
+        "dm-reader is only supported on Windows. Set dataModel.provider to 'executor' or 'auto'.",
+      );
+      return;
+    }
+
+    const tempDir = path.join(
+      process.env.TEMP || process.env.TMP || os.tmpdir(),
+      `roblox-lsp-${process.pid}`,
+    );
+    const tempDirUri = vscode.Uri.file(tempDir);
+    await vscode.workspace.fs.createDirectory(tempDirUri);
+
+    const stubsUri = vscode.Uri.joinPath(tempDirUri, "stubs");
+    await vscode.workspace.fs.createDirectory(stubsUri);
+
+    client.sendNotification("$/roblox/attachProcess", {
+      pid: activePid ?? 0,
+      versionHash: activeCustomVersionHash ?? "",
+      stubsDir: stubsUri.fsPath,
+    });
+  } else if (provider === "executor") {
+    await startExecutorServer(client, context, {
+      onConnected: () => {
+        isInitialSyncDone = true;
+        isSyncing = false;
+        updatePidStatusBar();
+        vscode.window.showInformationMessage(
+          "Roblox Live LSP: Executor connected, DataModel synced.",
+        );
+      },
+    });
+  } else if (provider === "remote") {
+    const remoteUrl = dmConfig.get<string>("remoteUrl", "").trim();
+    if (!remoteUrl) {
+      vscode.window.showErrorMessage(
+        "dataModel.provider is set to 'remote' but dataModel.remoteUrl is empty.",
+      );
+      return;
+    }
+
+    // Create stubs directory for bytecode processing (same as executor)
+    const tempDir = path.join(os.tmpdir(), `roblox-lsp-remote-${process.pid}`, "stubs");
+    await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
+    remoteStubsDir = tempDir;
+
+    startRemotePoller(client, remoteUrl, tempDir);
+  }
+
+  checkShowPidStatusBar();
 };
 
 const startPluginServer = async (client: LanguageClient | undefined) => {
@@ -971,17 +1091,49 @@ export const preLanguageServerStart = async (
 
 export const postLanguageServerStart = async (
   platformContext: PlatformContext,
-  _: vscode.ExtensionContext,
+  context: vscode.ExtensionContext,
 ) => {
   if (getStudioPluginValue("enabled", false)) {
     startPluginServer(platformContext.client);
   }
+
+  // Always start Rojo sourcemap generation
   if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
     for (const folder of vscode.workspace.workspaceFolders) {
       startSourcemapGeneration(platformContext.client, folder);
     }
   } else {
     startSourcemapGeneration(platformContext.client, undefined as any);
+  }
+
+  // Start DataModel provider (dm-reader or executor) in parallel
+  await startDataModelProvider(platformContext.client, context);
+
+  // Register copy executor script commands
+  if (platformContext.client) {
+    context.subscriptions.push(
+      vscode.commands.registerCommand("luau-lsp.copyExecutorScript", () => {
+        const port = getExecutorPort();
+        if (!port) {
+          vscode.window.showErrorMessage("Executor server is not running.");
+          return;
+        }
+        const script = `local Host = "localhost:${port}"\nloadstring(game:HttpGetAsync(\`http://{Host}/script\`))(Host);`;
+        vscode.env.clipboard.writeText(script);
+        vscode.window.showInformationMessage("Copied executor script to clipboard (localhost)");
+      }),
+      vscode.commands.registerCommand("luau-lsp.copyExecutorScriptLAN", async () => {
+        const port = getExecutorPort();
+        if (!port) {
+          vscode.window.showErrorMessage("Executor server is not running.");
+          return;
+        }
+        const localIP = await getLocalIP();
+        const script = `local Host = "${localIP}:${port}"\nloadstring(game:HttpGetAsync(\`http://{Host}/script\`))(Host);`;
+        vscode.env.clipboard.writeText(script);
+        vscode.window.showInformationMessage(`Copied executor script to clipboard (LAN: ${localIP})`);
+      }),
+    );
   }
 
   let hasShownSyncNotif = false;
@@ -1048,6 +1200,8 @@ export const onDeactivate = () => {
     pidStatusBarItem.dispose();
     pidStatusBarItem = undefined;
   }
+  stopExecutorServer();
+  stopRemotePoller();
   return [
     ...Array.from(sourcemapDisposables.keys()).map((workspace) =>
       cleanupSourcemapDisposables(workspace),
@@ -1055,3 +1209,32 @@ export const onDeactivate = () => {
     stopPluginServer(true),
   ];
 };
+
+// --- Utilities ---
+async function getLocalIP(): Promise<string> {
+  const { promisify } = await import("util");
+  const { exec } = await import("child_process");
+  const execAsync = promisify(exec);
+
+  const platform = os.platform();
+  let command: string;
+  if (platform === "win32") {
+    command = 'ipconfig | findstr /i "IPv4 Address"';
+  } else if (platform === "darwin") {
+    command = "ipconfig getifaddr en0";
+  } else {
+    command = "hostname -I | awk '{print $1}'";
+  }
+
+  try {
+    const { stdout } = await execAsync(command);
+    let ip = stdout.trim();
+    if (platform === "win32" && ip) {
+      const match = ip.match(/\d+\.\d+\.\d+\.\d+/);
+      ip = match ? match[0] : "localhost";
+    }
+    return ip || "localhost";
+  } catch {
+    return "localhost";
+  }
+}

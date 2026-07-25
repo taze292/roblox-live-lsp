@@ -89,7 +89,7 @@ class RobloxPlatform : public LSPPlatform
 private:
     // Plugin-provided DataModel information
     PluginNode* pluginInfo = nullptr;
-    bool pluginInfoFromDmReader = false;
+    bool pluginInfoIsOverlay = false;
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};
 
@@ -199,7 +199,7 @@ public:
 
     lsp::ColorPresentationResult colorPresentation(const lsp::ColorPresentationParams& params) override;
 
-    void onStudioPluginFullChange(const json& dataModel);
+    void onStudioPluginFullChange(const json& dataModel, bool isOverlay = false);
     // --- dm-reader integration ---
     void onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc);
     // --- end dm-reader ---

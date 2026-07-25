@@ -228,11 +228,14 @@ target_compile_definitions(Luau.LanguageServer PUBLIC
 target_include_directories(Luau.LanguageServer PUBLIC src/include)
 target_include_directories(Luau.LanguageServer SYSTEM PUBLIC ${EXTERN_INCLUDES})
 target_link_libraries(Luau.LanguageServer PUBLIC Luau.Ast Luau.Compiler Luau.Config Luau.Analysis)
+
+# dm-reader integration: headers from dm-reader source
+target_include_directories(Luau.LanguageServer PRIVATE ../dm-reader/src)
+
 if(WIN32)
-    # dm-reader integration: headers from dm-reader source + bridge code
+    # dm-reader integration: bridge code
     target_include_directories(Luau.LanguageServer PRIVATE
         ../dm-reader-lsp
-        ../dm-reader/src
     )
     target_link_libraries(Luau.LanguageServer PUBLIC libzstd_static wininet psapi)
 endif()
