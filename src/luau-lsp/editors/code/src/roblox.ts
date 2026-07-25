@@ -31,7 +31,7 @@ interface RobloxProcess {
 let activePid: number | undefined = undefined;
 let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
-let autoDetectMode: boolean = true; // Toggle between auto-detect and manual PID selection
+let autoDetectMode: boolean = vscode.workspace.getConfiguration("luau-lsp.dataModel").get<boolean>("autoDetect", true);
 
 
 
@@ -759,7 +759,24 @@ const startDataModelProvider = async (
       versionHash: activeCustomVersionHash ?? "",
       stubsDir: stubsUri.fsPath,
     });
-  } else if (provider === "executor") {
+  }
+
+  // Always start the executor/relay server regardless of provider
+  // This enables: executor bridge connections, relay endpoints, and connection info/script copy
+  if (provider !== "executor") {
+    // Start it quietly alongside dm-reader/remote (don't set callbacks that conflict)
+    await startExecutorServer(client, context, {
+      onConnected: (execClient) => {
+        updatePidStatusBar();
+        vscode.window.showInformationMessage(
+          `Roblox Live LSP: Executor client connected${execClient.username ? ` (${execClient.username})` : ""}.`,
+        );
+      },
+      onDisconnected: (_clientId) => {
+        updatePidStatusBar();
+      },
+    });
+  } else {
     await startExecutorServer(client, context, {
       onConnected: (execClient) => {
         isInitialSyncDone = true;
@@ -796,7 +813,9 @@ const startDataModelProvider = async (
         }
       },
     });
-  } else if (provider === "remote") {
+  }
+
+  if (provider === "remote") {
     const remoteUrl = dmConfig.get<string>("remoteUrl", "").trim();
     if (!remoteUrl) {
       vscode.window.showErrorMessage(
@@ -1024,18 +1043,23 @@ export const onActivate = async (
         });
       }
 
-      // Executor connection info
+      // Executor connection info (always available since server always starts)
       if (execPort) {
         items.push({
           label: "$(terminal) Executor Connection Info",
           description: `Port ${execPort} — Copy connector script`,
         });
+
+        items.push({
+          label: "$(broadcast) Relay Info",
+          description: `Other LSPs can poll http://YOUR_IP:${execPort}/relay/data`,
+        });
       }
 
-      // Remote dm-reader
+      // Remote LSP
       items.push({
-        label: "$(cloud) Connect to Remote dm-reader...",
-        description: "Enter a remote dm-reader URL to poll",
+        label: "$(cloud) Connect to Remote LSP...",
+        description: "Enter a remote LSP relay URL to poll",
       });
 
       const selected = await vscode.window.showQuickPick(items, {
@@ -1049,12 +1073,15 @@ export const onActivate = async (
       // --- Handle Auto Detect toggle ---
       if (label.includes("Auto Detect")) {
         autoDetectMode = !autoDetectMode;
+        // Persist to settings
+        vscode.workspace.getConfiguration("luau-lsp.dataModel").update(
+          "autoDetect", autoDetectMode, vscode.ConfigurationTarget.Global,
+        );
         if (autoDetectMode) {
           activePid = undefined;
           activeCustomVersionHash = undefined;
         }
         updatePidStatusBar();
-        // Restart sourcemap generation
         restartSourcemapGeneration(platformContext);
         return;
       }
@@ -1105,14 +1132,36 @@ export const onActivate = async (
         return;
       }
 
-      // --- Handle Connect to Remote dm-reader ---
-      if (label.includes("Connect to Remote dm-reader")) {
+      // --- Handle Relay Info ---
+      if (label.includes("Relay Info") && execPort) {
+        const hosts = getAvailableHosts(execPort);
+        const relayItems = hosts.map((h) => ({
+          label: h.label,
+          description: `http://${h.host}/relay/data`,
+          detail: `Other LSPs can set their remote URL to this`,
+        }));
+
+        const selectedRelay = await vscode.window.showQuickPick(relayItems, {
+          placeHolder: "Relay URLs — select to copy",
+        });
+
+        if (selectedRelay) {
+          const host = hosts.find((h) => h.description === `http://${h.host}/relay/data` ? false : h.label === selectedRelay.label);
+          const url = selectedRelay.description;
+          await vscode.env.clipboard.writeText(url);
+          vscode.window.showInformationMessage(`Relay URL copied: ${url}`);
+        }
+        return;
+      }
+
+      // --- Handle Connect to Remote LSP ---
+      if (label.includes("Connect to Remote LSP")) {
         const currentRemoteUrl = vscode.workspace
           .getConfiguration("luau-lsp.dataModel")
           .get<string>("remoteUrl", "");
         
         const url = await vscode.window.showInputBox({
-          prompt: "Enter the remote dm-reader URL (e.g. http://192.168.1.100:1373)",
+          prompt: "Enter the remote LSP relay URL (e.g. http://192.168.1.100:1373)",
           value: currentRemoteUrl,
           placeHolder: "http://192.168.1.100:1373",
         });
