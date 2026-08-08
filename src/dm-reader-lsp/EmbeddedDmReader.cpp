@@ -172,7 +172,7 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
     hash_combine(outHash, std::hash<std::string>{}(className));
     hash_combine(outHash, children.size());
     
-    return alloc.allocate(PluginNode{name, className, filePaths, children});
+    return alloc.allocate(PluginNode{name, className, "", filePaths, children, true});
 }
 
 
