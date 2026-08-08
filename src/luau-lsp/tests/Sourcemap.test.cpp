@@ -1404,6 +1404,31 @@ TEST_CASE_FIXTURE(Fixture, "executor_overlay_preserves_lazy_stub_paths_across_hi
     CHECK((*module)->filePaths.empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "dm_reader_relay_serializes_the_current_plugin_tree_on_demand")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"(
+        {
+            "Name": "game", "ClassName": "DataModel", "ChildrenComplete": true,
+            "Children": [
+                {
+                    "Name": "Workspace", "ClassName": "Workspace", "ChildrenComplete": true,
+                    "Children": [
+                        { "Name": "PlayerStats", "ClassName": "Folder", "ChildrenComplete": false }
+                    ]
+                }
+            ]
+        }
+    )"), true);
+
+    auto tree = platform->getDataModelTree();
+    REQUIRE(tree);
+    CHECK_EQ((*tree)["Name"], "game");
+    CHECK_EQ((*tree)["Children"][0]["Name"], "Workspace");
+    CHECK_EQ((*tree)["Children"][0]["Children"][0]["Name"], "PlayerStats");
+    CHECK_FALSE((*tree)["Children"][0]["Children"][0]["ChildrenComplete"].get<bool>());
+}
+
 TEST_CASE_FIXTURE(Fixture, "executor_incrementally_syncs_unbounded_hierarchy")
 {
     auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());

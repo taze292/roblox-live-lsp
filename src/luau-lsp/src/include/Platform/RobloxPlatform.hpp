@@ -83,6 +83,7 @@ struct PluginNode
     bool childrenComplete = true;
 
     static PluginNode* fromJson(const json& j, Luau::TypedAllocator<PluginNode>& allocator);
+    json toJson() const;
 };
 
 /// Parses class names from QueryDescendants CSS-like selector strings.
@@ -222,6 +223,7 @@ public:
     // --- end dm-reader ---
     void onStudioPluginClear();
     bool handleNotification(const std::string& method, std::optional<json> params) override;
+    std::optional<json> getDataModelTree() const override;
 
 
     using LSPPlatform::LSPPlatform;

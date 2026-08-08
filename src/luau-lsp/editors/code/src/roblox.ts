@@ -22,13 +22,13 @@ import {
   setActiveExecutorClient,
   getAvailableHosts,
   generateConnectorScript,
+  invalidateDmReaderRelayTree,
+  setDmReaderRelayInfo,
 } from "./executor";
 import type { ExecutorClient } from "./executor";
 
 let pluginServer: Server | undefined = undefined;
 let remotePollerInterval: NodeJS.Timeout | undefined;
-let remoteStubsDir: string | undefined;
-let remoteLastTreeHash: string | undefined;
 let activeRemoteUrl: string | undefined;
 let extensionContext: vscode.ExtensionContext | undefined = undefined;
 interface RobloxProcess {
@@ -702,31 +702,35 @@ const startRemotePoller = (
   const baseUrl = remoteUrl.replace(/\/+$/, "");
   let isConnected = false;
   let lastTreeJson: string | undefined;
+  let treeEtag: string | undefined;
 
   const poll = async () => {
     try {
       const dataRes = await fetch(`${baseUrl}/relay/data`, {
+        headers: treeEtag ? { "If-None-Match": treeEtag } : undefined,
         signal: AbortSignal.timeout(5000),
       });
-      if (!dataRes.ok) return;
+      if (dataRes.status !== 304) {
+        if (!dataRes.ok) return;
+        treeEtag = dataRes.headers.get("etag") ?? undefined;
+        const treeJson = await dataRes.text();
 
-      const treeJson = await dataRes.text();
-
-      // Only send if changed and valid (204 No Content returns empty string)
-      if (
-        treeJson !== lastTreeJson &&
-        dataRes.status !== 204 &&
-        treeJson.trim() !== ""
-      ) {
-        lastTreeJson = treeJson;
-        try {
-          const tree = JSON.parse(treeJson);
-          client.sendNotification("$/executor/full", {
-            tree,
-            stubsDir,
-          });
-        } catch (e) {
-          console.error("Failed to parse tree JSON", e);
+        // Only send if changed and valid (204 No Content returns empty string)
+        if (
+          treeJson !== lastTreeJson &&
+          dataRes.status !== 204 &&
+          treeJson.trim() !== ""
+        ) {
+          lastTreeJson = treeJson;
+          try {
+            const tree = JSON.parse(treeJson);
+            client.sendNotification("$/executor/full", {
+              tree,
+              stubsDir,
+            });
+          } catch (e) {
+            console.error("Failed to parse tree JSON", e);
+          }
         }
       }
 
@@ -789,8 +793,6 @@ const stopRemotePoller = () => {
     clearInterval(remotePollerInterval);
     remotePollerInterval = undefined;
   }
-  remoteStubsDir = undefined;
-  remoteLastTreeHash = undefined;
 };
 
 // --- DataModel Provider ---
@@ -906,8 +908,6 @@ const startDataModelProvider = async (
       "stubs",
     );
     await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
-    remoteStubsDir = tempDir;
-
     startRemotePoller(client, remoteUrl, tempDir);
   }
 
@@ -1346,7 +1346,6 @@ export const onActivate = async (
             "stubs",
           );
           await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
-          remoteStubsDir = tempDir;
           activeRemoteUrl = url.trim();
 
           if (platformContext.client) {
@@ -1587,6 +1586,7 @@ export const postLanguageServerStart = async (
       "$/roblox/dmReaderInfo",
       async (params: any) => {
         if (params.status === "disconnected") {
+          setDmReaderRelayInfo();
           activePid = undefined;
           activeUserId = undefined;
           activeUsername = undefined;
@@ -1599,6 +1599,11 @@ export const postLanguageServerStart = async (
             `Roblox Live LSP: ${params.message || "Unknown warning from dm-reader"}`,
           );
         } else if (params.status === "done") {
+          setDmReaderRelayInfo({
+            pid: params.pid || 0,
+            username: params.username || undefined,
+            userId: params.userId || undefined,
+          });
           if (params.pid && params.pid !== activePid) {
             activePid = params.pid;
             isInitialSyncDone = false;
@@ -1654,6 +1659,7 @@ export const postLanguageServerStart = async (
           "$/roblox/applyPendingPluginData",
           {},
         );
+        invalidateDmReaderRelayTree();
       },
     );
   }

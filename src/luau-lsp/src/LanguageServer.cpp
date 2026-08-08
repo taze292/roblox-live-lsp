@@ -401,6 +401,26 @@ void LanguageServer::onRequest(const id_type& id, const std::string& method, std
             throw JsonRpcException(lsp::ErrorCode::RequestFailed, "No managed text document for " + params.textDocument.uri.toString());
         response = textDocument->getText();
     }
+    else if (method == "$/roblox/dataModelTree")
+    {
+        response = nullptr;
+        for (const auto& workspace : workspaceFolders)
+        {
+            if (workspace->platform)
+            {
+                if (auto tree = workspace->platform->getDataModelTree())
+                {
+                    response = std::move(*tree);
+                    break;
+                }
+            }
+        }
+        if (response.is_null() && nullWorkspace->platform)
+        {
+            if (auto tree = nullWorkspace->platform->getDataModelTree())
+                response = std::move(*tree);
+        }
+    }
     else
     {
         throw JsonRpcException(lsp::ErrorCode::MethodNotFound, "method not found / supported: " + method);

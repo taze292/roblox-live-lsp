@@ -141,6 +141,11 @@ public:
         return false;
     }
 
+    virtual std::optional<json> getDataModelTree() const
+    {
+        return std::nullopt;
+    }
+
     static std::unique_ptr<LSPPlatform> getPlatform(
         const ClientConfiguration& config, WorkspaceFileResolver* fileResolver, WorkspaceFolder* workspaceFolder = nullptr);
 

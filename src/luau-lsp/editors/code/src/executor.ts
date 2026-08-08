@@ -83,6 +83,11 @@ let heartbeatInterval: NodeJS.Timeout | undefined;
 let executorExpandDisposable: vscode.Disposable | undefined;
 const commandQueues = new Map<string, ExpandCommand[]>();
 const commandWaiters = new Map<string, CommandWaiter>();
+let dmReaderRelayInfo:
+  | { pid: number; username?: string; userId?: number }
+  | undefined;
+let dmReaderRelayTree: unknown;
+let dmReaderRelayTreeDirty = true;
 
 const CLIENT_TIMEOUT_MS = 60_000; // 1 minute without updates = stale
 
@@ -277,6 +282,22 @@ export interface ExecutorCallbacks {
   onDisconnected?: (clientId: string) => void;
   onActiveChanged?: (client: ExecutorClient | undefined) => void;
 }
+
+export const setDmReaderRelayInfo = (info?: {
+  pid: number;
+  username?: string;
+  userId?: number;
+}): void => {
+  dmReaderRelayInfo = info;
+  if (!info) {
+    dmReaderRelayTree = undefined;
+    dmReaderRelayTreeDirty = true;
+  }
+};
+
+export const invalidateDmReaderRelayTree = (): void => {
+  dmReaderRelayTreeDirty = true;
+};
 
 export const startExecutorServer = async (
   client: LanguageClient | undefined,
@@ -565,36 +586,68 @@ export const startExecutorServer = async (
   // --- Relay endpoints ---
   // Allows other VS Code instances to poll this extension for DataModel data
 
-  app.get("/relay/data", (_req, res) => {
+  app.get("/relay/data", async (_req, res) => {
     const activeClient = activeClientId
       ? connectedClients.get(activeClientId)
       : undefined;
-    if (!activeClient) {
+    if (activeClient) {
+      res.json(toPluginTree(activeClient.dataModel));
+      return;
+    }
+    if (!dmReaderRelayInfo || !executorLspClient) {
       res.status(204).send("No active client");
       return;
     }
-    const pluginTree = toPluginTree(activeClient.dataModel);
-    res.json(pluginTree);
+
+    try {
+      if (dmReaderRelayTreeDirty || !dmReaderRelayTree) {
+        const tree = await executorLspClient.sendRequest<unknown>(
+          "$/roblox/dataModelTree",
+        );
+        if (!tree || typeof tree !== "object") {
+          res.status(204).send("No active DataModel");
+          return;
+        }
+        dmReaderRelayTree = tree;
+        dmReaderRelayTreeDirty = false;
+      }
+      res.json(dmReaderRelayTree);
+    } catch (error) {
+      console.error("Failed to read DM-reader tree for relay", error);
+      res.status(503).send("DM-reader tree unavailable");
+    }
   });
 
   app.get("/relay/info", (_req, res) => {
     const activeClient = activeClientId
       ? connectedClients.get(activeClientId)
       : undefined;
+    const relayInfo = activeClient ? undefined : dmReaderRelayInfo;
+    const clients = Array.from(connectedClients.values()).map((c) => ({
+      id: c.id,
+      username: c.username,
+      userId: c.userId,
+      ip: c.ip,
+      connectedAt: c.connectedAt.toISOString(),
+      isActive: c.id === activeClientId,
+    }));
+    if (relayInfo) {
+      clients.push({
+        id: `dm-reader:${relayInfo.pid}`,
+        username: relayInfo.username,
+        userId: relayInfo.userId,
+        ip: "localhost",
+        connectedAt: new Date().toISOString(),
+        isActive: true,
+      });
+    }
     res.json({
-      connected: !!activeClient,
-      username: activeClient?.username || null,
-      userId: activeClient?.userId || null,
-      pid: 0, // executor doesn't have a PID
-      clientCount: connectedClients.size,
-      clients: Array.from(connectedClients.values()).map((c) => ({
-        id: c.id,
-        username: c.username,
-        userId: c.userId,
-        ip: c.ip,
-        connectedAt: c.connectedAt.toISOString(),
-        isActive: c.id === activeClientId,
-      })),
+      connected: !!activeClient || !!relayInfo,
+      username: activeClient?.username || dmReaderRelayInfo?.username || null,
+      userId: activeClient?.userId || dmReaderRelayInfo?.userId || null,
+      pid: activeClient ? 0 : dmReaderRelayInfo?.pid || 0,
+      clientCount: clients.length,
+      clients,
     });
   });
 
@@ -674,6 +727,7 @@ export const stopExecutorServer = (): void => {
   activeClientId = undefined;
   executorStubsDir = undefined;
   executorLspClient = undefined;
+  setDmReaderRelayInfo();
 };
 
 export const isExecutorConnected = (): boolean => {

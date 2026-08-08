@@ -112,6 +112,30 @@ PluginNode* PluginNode::fromJson(const json& j, Luau::TypedAllocator<PluginNode>
         PluginNode{std::move(name), std::move(className), std::move(debugId), std::move(filePaths), std::move(children), childrenComplete});
 }
 
+json PluginNode::toJson() const
+{
+    json result = {
+        {"Name", name},
+        {"ClassName", className},
+        {"ChildrenComplete", childrenComplete},
+        {"Children", json::array()},
+    };
+    if (!debugId.empty())
+        result["DebugId"] = debugId;
+    if (!filePaths.empty())
+        result["FilePaths"] = filePaths;
+    for (const auto* child : children)
+        result["Children"].push_back(child->toJson());
+    return result;
+}
+
+std::optional<json> RobloxPlatform::getDataModelTree() const
+{
+    if (!pluginInfo)
+        return std::nullopt;
+    return pluginInfo->toJson();
+}
+
 void RobloxPlatform::clearPluginManagedNodesFromSourcemap(SourceNode* sourceNode)
 {
     for (auto it = sourceNode->children.begin(); it != sourceNode->children.end();)
