@@ -411,6 +411,8 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
             Luau::ExternType baseInstanceCtv{
                 typeName, {}, baseTypeId, instanceMetaIdentity, {}, {}, instanceCtv->definitionModuleName, instanceCtv->definitionLocation};
             auto typeId = arena.addType(std::move(baseInstanceCtv));
+            if (!node->debugId.empty())
+                Luau::attachTag(typeId, kExecutorNodeTagPrefix + node->debugId);
 
             // Attach Parent and Children info
             // Get the mutable version of the type var
@@ -762,6 +764,8 @@ void RobloxPlatform::writePathsToMap(SourceNode* node, const std::string& base, 
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::writePathsToMap", "LSP");
     node->virtualPath = base;
     virtualPathsToSourceNodes[base] = node;
+    if (!node->debugId.empty())
+        executorNodesByDebugId[node->debugId] = node;
 
     if (auto realPath = getRealPathFromSourceNode(node))
     {
@@ -790,12 +794,71 @@ void RobloxPlatform::writePathsToMap(SourceNode* node, const std::string& base, 
     }
 }
 
+static size_t countSourceNodes(const SourceNode* node)
+{
+    size_t count = 1;
+    for (const auto* child : node->children)
+        count += countSourceNodes(child);
+    return count;
+}
+
 void RobloxPlatform::rebuildPathMaps()
 {
     realPathsToSourceNodes.clear();
     virtualPathsToSourceNodes.clear();
+    executorNodesByDebugId.clear();
     if (rootSourceNode)
+    {
+        const size_t nodeCount = countSourceNodes(rootSourceNode);
+        virtualPathsToSourceNodes.reserve(nodeCount);
+        executorNodesByDebugId.reserve(nodeCount);
         writePathsToMap(rootSourceNode, rootSourceNode->className == "DataModel" ? "game" : "ProjectRoot");
+    }
+}
+
+void RobloxPlatform::eraseExecutorSubtree(SourceNode* node)
+{
+    for (auto* child : node->children)
+        eraseExecutorSubtree(child);
+    if (!node->debugId.empty())
+        executorNodesByDebugId.erase(node->debugId);
+    virtualPathsToSourceNodes.erase(node->virtualPath);
+    if (auto realPath = getRealPathFromSourceNode(node))
+        realPathsToSourceNodes.erase(*realPath);
+    node->tys.clear();
+}
+
+SourceNode* RobloxPlatform::createExecutorSubtree(const json& data, SourceNode* parent)
+{
+    if (!data.is_object() || !data.contains("name") || !data["name"].is_string() || !data.contains("className") ||
+        !data["className"].is_string())
+        return nullptr;
+
+    const std::string debugId = data.value("debugId", "");
+    if (!debugId.empty())
+    {
+        if (auto existing = executorNodesByDebugId.find(debugId); existing != executorNodesByDebugId.end())
+            return existing->second;
+    }
+
+    auto* node = sourceNodeAllocator.allocate(
+        SourceNode(data["name"].get<std::string>(), data["className"].get<std::string>(), {}, {}, true, debugId,
+            data.value("childrenComplete", true)));
+    node->parent = parent;
+    parent->children.push_back(node);
+
+    ScriptContext context = parent->scriptContext;
+    if (parent->name == "ServerScriptService" || parent->name == "ServerStorage")
+        context = ScriptContext::Server;
+    else if (parent->name == "StarterPlayer" || parent->name == "StarterGui" || parent->name == "StarterPack" ||
+             parent->name == "ReplicatedFirst")
+        context = ScriptContext::Client;
+    writePathsToMap(node, parent->virtualPath + "/" + node->name, context);
+
+    if (data.contains("children") && data["children"].is_array())
+        for (const auto& child : data["children"])
+            createExecutorSubtree(child, node);
+    return node;
 }
 
 void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)

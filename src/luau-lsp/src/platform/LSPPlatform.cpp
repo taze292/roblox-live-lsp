@@ -204,7 +204,8 @@ Luau::LanguageServer::AutoImports::ModuleVisitor LSPPlatform::getAutoImportsModu
 }
 
 void LSPPlatform::handleSuggestImports(const TextDocument& textDocument, const Luau::SourceModule& module, const ClientConfiguration& config,
-    size_t hotCommentsLineNumber, bool completingTypeReferencePrefix, std::vector<lsp::CompletionItem>& items)
+    size_t hotCommentsLineNumber, const std::string& /* completionPrefix */, bool completingTypeReferencePrefix,
+    std::vector<lsp::CompletionItem>& items)
 {
     if (!config.completion.imports.suggestRequires)
         return;

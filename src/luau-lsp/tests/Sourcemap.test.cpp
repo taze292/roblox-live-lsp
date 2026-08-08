@@ -1,5 +1,6 @@
 #include "doctest.h"
 #include "Fixture.h"
+#include "LSP/Completion.hpp"
 #include "Platform/RobloxPlatform.hpp"
 #include "Protocol/Workspace.hpp"
 #include "LuauFileUtils.hpp"
@@ -1362,6 +1363,154 @@ TEST_CASE_FIXTURE(Fixture, "plugin_update_removes_stale_path_map_entries_for_pru
     // type checks can resolve the node and resurrect its freed cached types
     CHECK(platform->virtualPathsToSourceNodes.count("game/ChildB") == 0);
     CHECK_FALSE(platform->resolveToVirtualPath(childBUri));
+}
+
+TEST_CASE_FIXTURE(Fixture, "executor_overlay_preserves_lazy_stub_paths_across_hierarchy_updates")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    auto withStub = json::parse(R"(
+        {
+            "Name": "game",
+            "ClassName": "DataModel",
+            "Children": [
+                { "Name": "Module", "ClassName": "ModuleScript", "FilePaths": ["lazy-stub.luau"] }
+            ]
+        }
+    )");
+    auto hierarchyOnly = json::parse(R"(
+        {
+            "Name": "game",
+            "ClassName": "DataModel",
+            "Children": [
+                { "Name": "Module", "ClassName": "ModuleScript" }
+            ]
+        }
+    )");
+
+    platform->onStudioPluginFullChange(withStub, true);
+    auto module = platform->rootSourceNode->findChild("Module");
+    REQUIRE(module);
+    REQUIRE((*module)->filePaths.size() == 1);
+    const auto stubPath = (*module)->filePaths.front();
+
+    platform->onStudioPluginFullChange(hierarchyOnly, true);
+    module = platform->rootSourceNode->findChild("Module");
+    REQUIRE(module);
+    CHECK((*module)->filePaths == std::vector<std::string>{stubPath});
+
+    platform->onStudioPluginFullChange(hierarchyOnly, false);
+    module = platform->rootSourceNode->findChild("Module");
+    REQUIRE(module);
+    CHECK((*module)->filePaths.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "executor_incrementally_syncs_unbounded_hierarchy")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"(
+        {
+            "Name": "game", "ClassName": "DataModel", "DebugId": "game",
+            "Children": [
+                { "Name": "Workspace", "ClassName": "Workspace", "DebugId": "workspace" }
+            ]
+        }
+    )"), true);
+
+    CHECK(platform->handleNotification("$/executor/update", json::parse(R"(
+        {
+            "complete": false,
+            "diffs": [
+                {
+                    "type": "add", "parentDebugId": "workspace",
+                    "info": { "name": "PlayerStats", "className": "Folder", "debugId": "stats", "children": [] }
+                },
+                {
+                    "type": "add", "parentDebugId": "stats",
+                    "info": { "name": "AnyDepth", "className": "Folder", "debugId": "deep", "children": [] }
+                }
+            ]
+        }
+    )")));
+    CHECK(platform->handleNotification("$/executor/update", json::parse(R"({ "complete": true, "diffs": [] })")));
+
+    auto workspaceNode = platform->rootSourceNode->findChild("Workspace");
+    REQUIRE(workspaceNode);
+    auto statsNode = (*workspaceNode)->findChild("PlayerStats");
+    REQUIRE(statsNode);
+    REQUIRE((*statsNode)->findChild("AnyDepth"));
+    CHECK(platform->virtualPathsToSourceNodes.count("game/Workspace/PlayerStats/AnyDepth") == 1);
+
+    CHECK(platform->handleNotification("$/executor/update", json::parse(R"(
+        { "diffs": [{ "type": "remove", "debugId": "stats" }] }
+    )")));
+    CHECK_FALSE((*workspaceNode)->findChild("PlayerStats"));
+    CHECK(platform->virtualPathsToSourceNodes.count("game/Workspace/PlayerStats/AnyDepth") == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "executor_lazily_expands_the_completed_instance_type")
+{
+    client->globalConfig.diagnostics.strictDatamodelTypes = true;
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"(
+        {
+            "Name": "game", "ClassName": "DataModel", "DebugId": "game", "ChildrenComplete": true,
+            "Children": [
+                {
+                    "Name": "Workspace", "ClassName": "Workspace", "DebugId": "workspace", "ChildrenComplete": true,
+                    "Children": [
+                        { "Name": "PlayerStats", "ClassName": "Folder", "DebugId": "stats", "ChildrenComplete": false }
+                    ]
+                }
+            ]
+        }
+    )"), true);
+
+    auto workspaceNode = platform->rootSourceNode->findChild("Workspace");
+    REQUIRE(workspaceNode);
+    auto statsNode = (*workspaceNode)->findChild("PlayerStats");
+    REQUIRE(statsNode);
+    CHECK_FALSE((*statsNode)->childrenComplete);
+
+    auto checkResult = check("local value = game.Workspace.PlayerStats");
+    LUAU_LSP_REQUIRE_NO_ERRORS(checkResult);
+    CHECK_EQ(Luau::toString(requireType("value")), "Instance");
+
+    auto [source, marker] = sourceWithMarker("local value = game.Workspace.PlayerStats.|");
+    auto uri = newDocument("lazy.luau", source);
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    client->notificationQueue.clear();
+    workspace.completion(params, nullptr);
+    bool requestedExpansion = false;
+    for (const auto& notification : client->notificationQueue)
+    {
+        const auto& method = notification.first;
+        const auto& notificationParams = notification.second;
+        if (method == "$/executor/expand" && notificationParams && notificationParams->value("debugId", "") == "stats")
+            requestedExpansion = true;
+    }
+    CHECK(requestedExpansion);
+
+    CHECK(platform->handleNotification("$/executor/update", json::parse(R"(
+        {
+            "diffs": [
+                {
+                    "type": "add", "parentDebugId": "stats",
+                    "info": {
+                        "name": "notpoiu_1", "className": "Folder", "debugId": "child",
+                        "childrenComplete": false, "children": []
+                    }
+                }
+            ],
+            "expanded": ["stats"]
+        }
+    )")));
+    CHECK((*statsNode)->childrenComplete);
+
+    auto results = workspace.completion(params, nullptr);
+    CHECK(std::any_of(results.begin(), results.end(), [](const lsp::CompletionItem& item) { return item.label == "notpoiu_1"; }));
 }
 
 TEST_CASE_FIXTURE(Fixture, "plugin_update_clears_cached_types_on_pruned_nodes")

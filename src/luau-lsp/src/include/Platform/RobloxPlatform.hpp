@@ -7,6 +7,7 @@
 using json = nlohmann::json;
 
 const std::string kSourcemapGeneratedTag = "@sourcemap-generated";
+const std::string kExecutorNodeTagPrefix = "@executor-node:";
 
 struct RobloxDefinitionsFileMetadata
 {
@@ -34,10 +35,12 @@ struct SourceNode
     const SourceNode* parent = nullptr; // Can be null! NOT POPULATED BY SOURCEMAP, must be written to manually
     std::string name;
     std::string className;
+    std::string debugId;
     std::vector<std::string> filePaths{};
     std::vector<SourceNode*> children{};
     std::string virtualPath; // NB: NOT POPULATED BY SOURCEMAP, must be written to manually
     bool pluginManaged = false;
+    bool childrenComplete = true;
     ScriptContext scriptContext = ScriptContext::Shared; // NB: NOT POPULATED BY SOURCEMAP, must be written to manually
 
     // The corresponding TypeId for this sourcemap node
@@ -45,7 +48,8 @@ struct SourceNode
     mutable std::unordered_map<Luau::GlobalTypes const*, Luau::TypeId> tys{}; // NB: NOT POPULATED BY SOURCEMAP, created manually. Can be null!
 
     SourceNode(
-        std::string name, std::string className, std::vector<std::string> filePaths, std::vector<SourceNode*> children, bool pluginManaged = false);
+        std::string name, std::string className, std::vector<std::string> filePaths, std::vector<SourceNode*> children, bool pluginManaged = false,
+        std::string debugId = {}, bool childrenComplete = true);
 
     bool isScript() const;
     std::optional<std::string> getScriptFilePath() const;
@@ -73,8 +77,10 @@ struct PluginNode
 {
     std::string name = "";
     std::string className = "";
+    std::string debugId = "";
     std::vector<std::string> filePaths{};
     std::vector<PluginNode*> children{};
+    bool childrenComplete = true;
 
     static PluginNode* fromJson(const json& j, Luau::TypedAllocator<PluginNode>& allocator);
 };
@@ -90,6 +96,9 @@ private:
     // Plugin-provided DataModel information
     PluginNode* pluginInfo = nullptr;
     bool pluginInfoIsOverlay = false;
+    bool executorBytecodeTypesDirty = false;
+    bool executorHierarchyTypesDirty = false;
+    std::unordered_map<std::string, SourceNode*> executorNodesByDebugId{};
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};
 
@@ -105,6 +114,8 @@ private:
     /// tree may have been pruned, since `writePathsToMap` only overwrites entries for nodes still in
     /// the tree and would otherwise leave stale entries pointing at pruned/freed nodes.
     void rebuildPathMaps();
+    void eraseExecutorSubtree(SourceNode* node);
+    SourceNode* createExecutorSubtree(const json& node, SourceNode* parent);
 
 public:
     inline static uint64_t g_sourcemapGeneration = 1;
@@ -142,7 +153,8 @@ public:
 
     // --- dm-reader integration (begin) ---
     std::mutex pendingPluginMutex;
-    struct PendingPluginData {
+    struct PendingPluginData
+    {
         PluginNode* root;
         Luau::TypedAllocator<PluginNode> allocator;
     };
@@ -180,13 +192,18 @@ public:
     std::optional<Luau::AutocompleteEntryMap> completionCallback(const std::string& tag, std::optional<const Luau::ExternType*> ctx,
         std::optional<std::string> contents, const Luau::ModuleName& moduleName) override;
 
+    void handleCompletion(const TextDocument& textDocument, const Luau::SourceModule& sourceModule, const Luau::Module& checkedModule,
+        const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position position,
+        std::vector<lsp::CompletionItem>& items) override;
+
     const char* handleSortText(const Luau::Frontend& frontend, const std::string& name, const Luau::AutocompleteEntry& entry,
         const std::unordered_set<std::string>& tags) override;
 
     std::optional<lsp::CompletionItemKind> handleEntryKind(const Luau::AutocompleteEntry& entry) override;
 
     void handleSuggestImports(const TextDocument& textDocument, const Luau::SourceModule& module, const ClientConfiguration& config,
-        size_t hotCommentsLineNumber, bool completingTypeReferencePrefix, std::vector<lsp::CompletionItem>& items) override;
+        size_t hotCommentsLineNumber, const std::string& completionPrefix, bool completingTypeReferencePrefix,
+        std::vector<lsp::CompletionItem>& items) override;
 
     lsp::WorkspaceEdit computeOrganiseServicesEdit(const lsp::DocumentUri& uri);
     void handleCodeAction(const lsp::CodeActionParams& params, std::vector<lsp::CodeAction>& items) override;

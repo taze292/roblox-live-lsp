@@ -23,8 +23,22 @@ struct RBXInstance {
 
     bool valid() const { return addr != 0 && proc != nullptr; }
 
-    // Name — pointer at Instance["Name"] offset points to a std::string
+    // New layouts store the string in a NameContainer; older layouts store a pointer directly on the Instance.
     std::string Name() const {
+        auto instanceOffsets = g_offsets.find("Instance");
+        if (instanceOffsets != g_offsets.end()) {
+            auto nameContainerOffset = instanceOffsets->second.find("NameContainer");
+            if (nameContainerOffset != instanceOffsets->second.end()) {
+                try {
+                    auto nameContainer = proc->read_ptr(addr, nameContainerOffset->second);
+                    if (!nameContainer) return "invalid_str";
+                    return proc->read_string(nameContainer + offset("Instance", "Name"));
+                } catch (...) {
+                    return "invalid_str";
+                }
+            }
+        }
+
         auto ptr = proc->read_ptr(addr, offset("Instance", "Name"));
         return proc->read_string(ptr);
     }

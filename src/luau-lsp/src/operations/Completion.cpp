@@ -87,7 +87,7 @@ void WorkspaceFolder::endAutocompletion(const lsp::CompletionParams& params)
     // broken: the remaining quote lands on the cursor's line as an error statement in the AST.
     // Capture this *before* stripping error nodes from the ancestry.
     bool cursorIsInErrorNode = (ancestry.back()->is<Luau::AstStatError>() || ancestry.back()->is<Luau::AstExprError>()) &&
-        ancestry.back()->location.begin.line == position.line;
+                               ancestry.back()->location.begin.line == position.line;
 
     // Remove error nodes from end of ancestry chain
     while (ancestry.size() > 0 && (ancestry.back()->is<Luau::AstStatError>() || ancestry.back()->is<Luau::AstExprError>()))
@@ -274,7 +274,19 @@ void WorkspaceFolder::suggestImports(const Luau::ModuleName& moduleName, const L
             hotCommentsLineNumber = hotComment.location.begin.line + 1U;
     }
 
-    platform->handleSuggestImports(textDocument, *sourceModule, config, hotCommentsLineNumber, completingTypeReferencePrefix, result);
+    const lsp::Position cursor = textDocument.convertPosition(position);
+    const std::string linePrefix = textDocument.getText(lsp::Range{{cursor.line, 0}, cursor});
+    size_t prefixStart = linePrefix.size();
+    while (prefixStart > 0)
+    {
+        const char c = linePrefix[prefixStart - 1];
+        if (!(c == '_' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+            break;
+        --prefixStart;
+    }
+
+    platform->handleSuggestImports(
+        textDocument, *sourceModule, config, hotCommentsLineNumber, linePrefix.substr(prefixStart), completingTypeReferencePrefix, result);
 }
 
 static bool canUseSnippets(const lsp::ClientCapabilities& capabilities)
@@ -451,7 +463,7 @@ static bool canSuggestTypePack(Luau::TypePackId tp)
     return true;
 }
 
-template <typename T>
+template<typename T>
 static std::optional<std::string> tryGetAnnotation(const Luau::ScopePtr& scope, T ty)
 {
     Luau::ToStringOptions opts;
@@ -788,6 +800,7 @@ std::vector<lsp::CompletionItem> WorkspaceFolder::completion(const lsp::Completi
         result = Luau::autocomplete(frontend, moduleName, position, stringCompletionCB);
     }
 
+    const auto localModule = fragmentWasSuccessful ? fragmentStatusResult.result->incrementalModule : getModule(moduleName, forAutocomplete);
     std::vector<lsp::CompletionItem> items{};
 
     for (auto& [name, entry] : result.entryMap)
@@ -817,7 +830,6 @@ std::vector<lsp::CompletionItem> WorkspaceFolder::completion(const lsp::Completi
                 item.label = ".";
         }
 
-        const auto localModule = fragmentWasSuccessful ? fragmentStatusResult.result->incrementalModule : getModule(moduleName, forAutocomplete);
         if (auto documentationString = getDocumentationForAutocompleteEntry(name, entry, result.ancestry, localModule, position))
             item.documentation = {lsp::MarkupKind::Markdown, documentationString.value()};
 
@@ -838,8 +850,7 @@ std::vector<lsp::CompletionItem> WorkspaceFolder::completion(const lsp::Completi
                     Luau::ScopePtr scope;
                     if (localModule)
                         scope = Luau::findScopeAtPosition(*localModule, position);
-                    item.insertText = buildGeneratedFunctionSnippet(ftv, scope,
-                        config.completion.anonymousAutofilledFunction.addTypeAnnotations,
+                    item.insertText = buildGeneratedFunctionSnippet(ftv, scope, config.completion.anonymousAutofilledFunction.addTypeAnnotations,
                         config.completion.anonymousAutofilledFunction.addTabstopForParameters);
                     item.insertTextFormat = lsp::InsertTextFormat::Snippet;
                 }
@@ -985,8 +996,8 @@ std::vector<lsp::CompletionItem> WorkspaceFolder::completion(const lsp::Completi
         items.emplace_back(item);
     }
 
-    if (auto module = frontend.getSourceModule(moduleName))
-        platform->handleCompletion(*textDocument, *module, position, items);
+    if (auto sourceModule = frontend.getSourceModule(moduleName); sourceModule && localModule)
+        platform->handleCompletion(*textDocument, *sourceModule, *localModule, result.ancestry, result.context, position, items);
 
     if (config.completion.suggestImports || config.completion.imports.enabled)
     {

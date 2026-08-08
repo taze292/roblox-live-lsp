@@ -4,6 +4,7 @@
 #include "LuauFileUtils.hpp"
 
 #include "LSP/Completion.hpp"
+#include "LSP/Utils.hpp"
 
 #include "Platform/AutoImports.hpp"
 #include "Platform/InstanceRequireAutoImporter.hpp"
@@ -49,9 +50,11 @@ static constexpr const char* COMMON_SERVICE_PROVIDER_PROPERTIES[] = {
     "GetService",
 };
 
-static lsp::CompletionItem createSuggestService(const std::string& service, size_t lineNumber, bool appendNewline = false, bool useConst = false, bool useCloneref = false, bool useInstanceNew = false)
+static lsp::CompletionItem createSuggestService(const std::string& service, size_t lineNumber, bool appendNewline = false, bool useConst = false,
+    bool useCloneref = false, bool useInstanceNew = false)
 {
-    auto textEdit = Luau::LanguageServer::AutoImports::createServiceTextEdit(service, lineNumber, appendNewline, useConst, useCloneref, useInstanceNew);
+    auto textEdit =
+        Luau::LanguageServer::AutoImports::createServiceTextEdit(service, lineNumber, appendNewline, useConst, useCloneref, useInstanceNew);
 
     lsp::CompletionItem item;
     item.label = service;
@@ -191,6 +194,42 @@ std::optional<Luau::AutocompleteEntryMap> RobloxPlatform::completionCallback(
     return std::nullopt;
 }
 
+void RobloxPlatform::handleCompletion(const TextDocument&, const Luau::SourceModule&, const Luau::Module& checkedModule,
+    const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position, std::vector<lsp::CompletionItem>&)
+{
+    if (context != Luau::AutocompleteContext::Property || ancestry.empty())
+        return;
+
+    const auto* indexName = ancestry.back()->as<Luau::AstExprIndexName>();
+    if (!indexName)
+        return;
+    const Luau::TypeId* parentType = checkedModule.astTypes.find(indexName->expr);
+    if (!parentType)
+        return;
+
+    const auto* parentExternType = Luau::get<Luau::ExternType>(Luau::follow(*parentType));
+    if (!parentExternType)
+        return;
+
+    SourceNode* sourceNode = nullptr;
+    for (const auto& tag : parentExternType->tags)
+    {
+        if (tag.compare(0, kExecutorNodeTagPrefix.size(), kExecutorNodeTagPrefix) != 0)
+            continue;
+        auto node = executorNodesByDebugId.find(tag.substr(kExecutorNodeTagPrefix.size()));
+        if (node != executorNodesByDebugId.end())
+            sourceNode = node->second;
+        break;
+    }
+    if (!sourceNode || sourceNode->childrenComplete)
+        return;
+
+    workspaceFolder->client->sendNotification("$/executor/expand", std::make_optional<json>({
+                                                                       {"debugId", sourceNode->debugId},
+                                                                       {"depth", 2},
+                                                                   }));
+}
+
 const char* RobloxPlatform::handleSortText(
     const Luau::Frontend& frontend, const std::string& name, const Luau::AutocompleteEntry& entry, const std::unordered_set<std::string>& tags)
 {
@@ -241,7 +280,7 @@ std::optional<lsp::CompletionItemKind> RobloxPlatform::handleEntryKind(const Lua
 }
 
 void RobloxPlatform::handleSuggestImports(const TextDocument& textDocument, const Luau::SourceModule& module, const ClientConfiguration& config,
-    size_t hotCommentsLineNumber, bool completingTypeReferencePrefix, std::vector<lsp::CompletionItem>& items)
+    size_t hotCommentsLineNumber, const std::string& completionPrefix, bool completingTypeReferencePrefix, std::vector<lsp::CompletionItem>& items)
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::handleSuggestImports", "LSP");
 
@@ -272,12 +311,23 @@ void RobloxPlatform::handleSuggestImports(const TextDocument& textDocument, cons
                 appendNewline = true;
 
             bool useInstanceNew = contains(config.completion.imports.instanceNewServices, service);
-            items.emplace_back(createSuggestService(service, lineNumber, appendNewline, config.completion.imports.useConst, config.completion.imports.useCloneref, useInstanceNew));
+            items.emplace_back(createSuggestService(
+                service, lineNumber, appendNewline, config.completion.imports.useConst, config.completion.imports.useCloneref, useInstanceNew));
         }
     }
 
     if (config.completion.imports.suggestRequires)
     {
+        std::optional<std::function<bool(const std::string&)>> moduleFilter;
+        if (!completionPrefix.empty())
+        {
+            const std::string loweredPrefix = toLower(completionPrefix);
+            moduleFilter = [loweredPrefix](const std::string& name)
+            {
+                return Luau::startsWith(toLower(name), loweredPrefix);
+            };
+        }
+
         if (config.completion.imports.stringRequires.enabled)
         {
             Luau::LanguageServer::AutoImports::StringRequireAutoImporterContext ctx{
@@ -290,6 +340,7 @@ void RobloxPlatform::handleSuggestImports(const TextDocument& textDocument, cons
                 Luau::NotNull(&importsVisitor),
                 getAutoImportsRequirePathComputer(module.name, config.completion.imports.requireStyle),
             };
+            ctx.moduleFilter = moduleFilter;
 
             return Luau::LanguageServer::AutoImports::suggestStringRequires(ctx, items);
         }
@@ -305,6 +356,7 @@ void RobloxPlatform::handleSuggestImports(const TextDocument& textDocument, cons
                 Luau::NotNull(&importsVisitor),
                 Luau::NotNull(this),
             };
+            ctx.moduleFilter = moduleFilter;
 
             return Luau::LanguageServer::AutoImports::suggestInstanceRequires(ctx, items);
         }

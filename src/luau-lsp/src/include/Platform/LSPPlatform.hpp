@@ -80,8 +80,9 @@ public:
         const Luau::ModuleInfo* context, const std::string& requiredString, const Luau::TypeCheckLimits& limits);
     virtual std::optional<Luau::ModuleInfo> resolveModule(const Luau::ModuleInfo* context, Luau::AstExpr* node, const Luau::TypeCheckLimits& limits);
 
-    virtual void handleCompletion(
-        const TextDocument& textDocument, const Luau::SourceModule& module, Luau::Position position, std::vector<lsp::CompletionItem>& items)
+    virtual void handleCompletion(const TextDocument& textDocument, const Luau::SourceModule& sourceModule, const Luau::Module& checkedModule,
+        const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position position,
+        std::vector<lsp::CompletionItem>& items)
     {
     }
 
@@ -100,7 +101,8 @@ public:
     }
 
     virtual void handleSuggestImports(const TextDocument& textDocument, const Luau::SourceModule& module, const ClientConfiguration& config,
-        size_t hotCommentsLineNumber, bool completingTypeReferencePrefix, std::vector<lsp::CompletionItem>& items);
+        size_t hotCommentsLineNumber, const std::string& completionPrefix, bool completingTypeReferencePrefix,
+        std::vector<lsp::CompletionItem>& items);
 
     virtual void handleSignatureHelp(
         const TextDocument& textDocument, const Luau::SourceModule& module, Luau::Position position, lsp::SignatureHelp& signatureHelp)

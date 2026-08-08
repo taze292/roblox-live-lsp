@@ -15,7 +15,15 @@ interface ExecutorNode {
   className: string;
   children: ExecutorNode[];
   debugId: string;
+  childrenComplete: boolean;
   bytecode?: string; // base64-encoded bytecode for ModuleScripts
+}
+
+interface ExecutorBytecode {
+  name: string;
+  debugId: string;
+  path: string[];
+  bytecode: string;
 }
 
 interface AddDiff {
@@ -44,6 +52,9 @@ type Diff = AddDiff | RemoveDiff | UpdateDiff;
 export interface ExecutorClient {
   id: string;
   dataModel: ExecutorNode;
+  nodeIndex: Map<string, ExecutorNode>;
+  parentIndex: Map<string, ExecutorNode>;
+  pendingExpansions: Map<string, number>;
   username?: string;
   userId?: number;
   ip: string;
@@ -51,42 +62,40 @@ export interface ExecutorClient {
   lastSeen: Date;
 }
 
+interface ExpandCommand {
+  type: "expand";
+  debugId: string;
+  depth: number;
+}
+
+interface CommandWaiter {
+  response: express.Response;
+  timeout: NodeJS.Timeout;
+}
+
 let executorServer: Server | undefined;
+let executorLspClient: LanguageClient | undefined;
 const connectedClients = new Map<string, ExecutorClient>();
 let activeClientId: string | undefined;
 const originValidator = crypto.randomUUID();
 let executorStubsDir: string | undefined;
 let heartbeatInterval: NodeJS.Timeout | undefined;
+let executorExpandDisposable: vscode.Disposable | undefined;
+const commandQueues = new Map<string, ExpandCommand[]>();
+const commandWaiters = new Map<string, CommandWaiter>();
 
 const CLIENT_TIMEOUT_MS = 60_000; // 1 minute without updates = stale
 
 // Callbacks for UI updates
 let _callbacks: ExecutorCallbacks | undefined;
 
-// Tree helpers
-function findNode(node: ExecutorNode, debugId: string): ExecutorNode | undefined {
-  if (node.debugId === debugId) return node;
-  for (const child of node.children) {
-    const found = findNode(child, debugId);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-function findParentNode(node: ExecutorNode, childDebugId: string): ExecutorNode | undefined {
-  for (const child of node.children) {
-    if (child.debugId === childDebugId) return node;
-    const found = findParentNode(child, childDebugId);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 // Convert executor format to Studio Plugin format (PluginNode)
 function toPluginTree(node: ExecutorNode): any {
   const result: any = {
     Name: node.name,
     ClassName: node.className,
+    DebugId: node.debugId,
+    ChildrenComplete: node.childrenComplete,
     Children: node.children.map(toPluginTree),
   };
   if (node.bytecode) {
@@ -95,34 +104,74 @@ function toPluginTree(node: ExecutorNode): any {
   return result;
 }
 
+function indexTree(
+  root: ExecutorNode,
+  nodeIndex: Map<string, ExecutorNode>,
+  parentIndex: Map<string, ExecutorNode>,
+  parent?: ExecutorNode,
+): void {
+  const stack: Array<[ExecutorNode, ExecutorNode | undefined]> = [
+    [root, parent],
+  ];
+  while (stack.length > 0) {
+    const [node, nodeParent] = stack.pop()!;
+    nodeIndex.set(node.debugId, node);
+    if (nodeParent) parentIndex.set(node.debugId, nodeParent);
+    for (const child of node.children) stack.push([child, node]);
+  }
+}
+
+function removeIndexedSubtree(
+  root: ExecutorNode,
+  nodeIndex: Map<string, ExecutorNode>,
+  parentIndex: Map<string, ExecutorNode>,
+): void {
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    nodeIndex.delete(node.debugId);
+    parentIndex.delete(node.debugId);
+    stack.push(...node.children);
+  }
+}
+
 // Apply diffs to a client's DataModel
-function applyDiffs(dataModel: ExecutorNode, diffs: Diff[]): void {
+function applyDiffs(client: ExecutorClient, diffs: Diff[]): void {
   for (const diff of diffs) {
     switch (diff.type) {
       case "add": {
-        const parent = findNode(dataModel, diff.parentDebugId);
-        if (parent) parent.children.push(diff.info);
+        if (client.nodeIndex.has(diff.info.debugId)) break;
+        const parent = client.nodeIndex.get(diff.parentDebugId);
+        if (parent) {
+          parent.children.push(diff.info);
+          indexTree(diff.info, client.nodeIndex, client.parentIndex, parent);
+        }
         break;
       }
       case "remove": {
-        const parent = diff.parentDebugId
-          ? findNode(dataModel, diff.parentDebugId)
-          : findParentNode(dataModel, diff.debugId);
-        if (parent) {
-          parent.children = parent.children.filter((c) => c.debugId !== diff.debugId);
+        const node = client.nodeIndex.get(diff.debugId);
+        const parent = client.parentIndex.get(diff.debugId);
+        if (node && parent) {
+          parent.children = parent.children.filter((child) => child !== node);
+          removeIndexedSubtree(node, client.nodeIndex, client.parentIndex);
         }
         break;
       }
       case "update": {
-        // Remove from old parent
-        const oldParent = findParentNode(dataModel, diff.debugId);
-        if (oldParent) {
-          oldParent.children = oldParent.children.filter((c) => c.debugId !== diff.debugId);
+        const oldNode = client.nodeIndex.get(diff.debugId);
+        const oldParent = client.parentIndex.get(diff.debugId);
+        const newParent = diff.parentDebugId
+          ? client.nodeIndex.get(diff.parentDebugId)
+          : undefined;
+        if (oldNode && oldParent) {
+          oldParent.children = oldParent.children.filter(
+            (child) => child !== oldNode,
+          );
+          removeIndexedSubtree(oldNode, client.nodeIndex, client.parentIndex);
         }
-        // Add to new parent if not removed from DataModel
-        if (diff.parentDebugId) {
-          const newParent = findNode(dataModel, diff.parentDebugId);
-          if (newParent) newParent.children.push(diff.info);
+        if (newParent) {
+          newParent.children.push(diff.info);
+          indexTree(diff.info, client.nodeIndex, client.parentIndex, newParent);
         }
         break;
       }
@@ -131,23 +180,32 @@ function applyDiffs(dataModel: ExecutorNode, diffs: Diff[]): void {
 }
 
 // Decode incoming payload (supports LZ4 compressed or raw JSON)
-function decodePayload(req: express.Request): string {
+function decodePayload(req: express.Request, maximumBytes: number): string {
   const body = req.body as Buffer;
   const encoding = req.headers["x-content-encoding"];
-  
+
   if (encoding === "lz4") {
-    const uncompressedSize = parseInt(req.headers["x-uncompressed-size"] as string, 10);
+    const uncompressedSize = parseInt(
+      req.headers["x-uncompressed-size"] as string,
+      10,
+    );
     if (!uncompressedSize || isNaN(uncompressedSize)) {
       throw new Error("Missing X-Uncompressed-Size header for LZ4 data");
     }
+    if (uncompressedSize > maximumBytes) {
+      throw new Error("Uncompressed executor payload exceeds configured limit");
+    }
     return decompressLz4Block(body, uncompressedSize).toString("utf8");
   }
-  
+
   return body.toString("utf8");
 }
 
 // Extract player info from the DataModel tree
-function extractPlayerInfo(dataModel: ExecutorNode): { username?: string; userId?: number } {
+function extractPlayerInfo(dataModel: ExecutorNode): {
+  username?: string;
+  userId?: number;
+} {
   // Look for Players service -> LocalPlayer
   const players = dataModel.children.find((c) => c.className === "Players");
   if (!players) return {};
@@ -163,11 +221,14 @@ function extractPlayerInfo(dataModel: ExecutorNode): { username?: string; userId
 }
 
 // Send the active client's DataModel to the LSP
-function sendActiveTreeToLsp(client: LanguageClient): void {
-  const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+function sendActiveTreeToLsp(): void {
+  if (!executorLspClient) return;
+  const activeClient = activeClientId
+    ? connectedClients.get(activeClientId)
+    : undefined;
   if (!activeClient) return;
   const pluginTree = toPluginTree(activeClient.dataModel);
-  client.sendNotification("$/executor/full", {
+  executorLspClient.sendNotification("$/executor/full", {
     tree: pluginTree,
     stubsDir: executorStubsDir ?? "",
   });
@@ -177,6 +238,38 @@ function sendActiveTreeToLsp(client: LanguageClient): void {
 function getClientId(req: express.Request): string {
   const ip = req.ip || req.socket.remoteAddress || "unknown";
   return ip;
+}
+
+function closeCommandWaiter(clientId: string): void {
+  const waiter = commandWaiters.get(clientId);
+  if (!waiter) return;
+  clearTimeout(waiter.timeout);
+  commandWaiters.delete(clientId);
+  if (!waiter.response.headersSent) waiter.response.status(204).end();
+}
+
+function queueExpansion(
+  client: ExecutorClient,
+  debugId: string,
+  depth: number,
+) {
+  const now = Date.now();
+  const lastRequested = client.pendingExpansions.get(debugId);
+  if (lastRequested && now - lastRequested < 10_000) return;
+  client.pendingExpansions.set(debugId, now);
+
+  const command: ExpandCommand = { type: "expand", debugId, depth };
+  const waiter = commandWaiters.get(client.id);
+  if (waiter) {
+    clearTimeout(waiter.timeout);
+    commandWaiters.delete(client.id);
+    waiter.response.json(command);
+    return;
+  }
+
+  const queue = commandQueues.get(client.id) ?? [];
+  queue.push(command);
+  commandQueues.set(client.id, queue);
 }
 
 export interface ExecutorCallbacks {
@@ -190,12 +283,50 @@ export const startExecutorServer = async (
   context: vscode.ExtensionContext,
   callbacks?: ExecutorCallbacks,
 ): Promise<void> => {
-  if (executorServer || !client) return;
+  if (!client) return;
 
+  executorLspClient = client;
   _callbacks = callbacks;
+  executorExpandDisposable?.dispose();
+  executorExpandDisposable = client.onNotification(
+    "$/executor/expand",
+    (params: { debugId?: unknown; depth?: unknown }) => {
+      const activeClient = activeClientId
+        ? connectedClients.get(activeClientId)
+        : undefined;
+      if (!activeClient || typeof params.debugId !== "string") return;
+      const node = activeClient.nodeIndex.get(params.debugId);
+      if (!node || node.childrenComplete) return;
+      const requestedDepth =
+        typeof params.depth === "number" ? Math.floor(params.depth) : 2;
+      queueExpansion(
+        activeClient,
+        params.debugId,
+        Math.min(4, Math.max(1, requestedDepth)),
+      );
+    },
+  );
+  if (executorServer) {
+    sendActiveTreeToLsp();
+    return;
+  }
 
   const config = vscode.workspace.getConfiguration("luau-lsp.dataModel");
   const port = config.get<number>("executorPort", 1373);
+  const configuredMaximumRequestBodySizeMb = config.get<number>(
+    "maximumRequestBodySizeMB",
+    64,
+  );
+  const maximumRequestBodySizeMb = Math.min(
+    1024,
+    Math.max(
+      1,
+      Number.isFinite(configuredMaximumRequestBodySizeMb)
+        ? configuredMaximumRequestBodySizeMb
+        : 64,
+    ),
+  );
+  const maximumRequestBodySizeBytes = maximumRequestBodySizeMb * 1024 * 1024;
 
   // Create stubs directory for bytecode processing
   const tempDir = path.join(
@@ -207,7 +338,12 @@ export const startExecutorServer = async (
   executorStubsDir = tempDir;
 
   const app = express();
-  app.use(express.raw({ type: "*/*", limit: "10mb" }));
+  app.use(
+    express.raw({
+      type: "*/*",
+      limit: maximumRequestBodySizeBytes,
+    }),
+  );
 
   // Validator endpoint — executor polls this to get the origin token
   app.get("/uuid_validator", (_req, res) => {
@@ -230,17 +366,25 @@ export const startExecutorServer = async (
   // Data endpoint — receives DataModel snapshots/diffs
   app.post("/data", async (req, res) => {
     try {
-      const payload = decodePayload(req);
+      const payload = decodePayload(req, maximumRequestBodySizeBytes);
       const parsed = JSON.parse(payload);
       const clientId = getClientId(req);
 
       switch (parsed.type) {
         case "initialize": {
+          closeCommandWaiter(clientId);
+          commandQueues.delete(clientId);
           const playerInfo = extractPlayerInfo(parsed.datamodelInfo);
           const now = new Date();
+          const nodeIndex = new Map<string, ExecutorNode>();
+          const parentIndex = new Map<string, ExecutorNode>();
+          indexTree(parsed.datamodelInfo, nodeIndex, parentIndex);
           const executorClient: ExecutorClient = {
             id: clientId,
             dataModel: parsed.datamodelInfo,
+            nodeIndex,
+            parentIndex,
+            pendingExpansions: new Map(),
             username: playerInfo.username,
             userId: playerInfo.userId,
             ip: req.ip || req.socket.remoteAddress || "unknown",
@@ -252,14 +396,14 @@ export const startExecutorServer = async (
           // Auto-set as active if no active client
           if (!activeClientId || !connectedClients.has(activeClientId)) {
             activeClientId = clientId;
-            sendActiveTreeToLsp(client);
-            callbacks?.onActiveChanged?.(executorClient);
+            sendActiveTreeToLsp();
+            _callbacks?.onActiveChanged?.(executorClient);
           } else if (activeClientId === clientId) {
             // Re-init of the active client
-            sendActiveTreeToLsp(client);
+            sendActiveTreeToLsp();
           }
 
-          callbacks?.onConnected?.(executorClient);
+          _callbacks?.onConnected?.(executorClient);
           break;
         }
 
@@ -267,10 +411,82 @@ export const startExecutorServer = async (
           const existingClient = connectedClients.get(clientId);
           if (existingClient && Array.isArray(parsed.diff)) {
             existingClient.lastSeen = new Date();
-            applyDiffs(existingClient.dataModel, parsed.diff);
-            if (activeClientId === clientId) {
-              sendActiveTreeToLsp(client);
+            applyDiffs(existingClient, parsed.diff);
+            const expanded: string[] = Array.isArray(parsed.expanded)
+              ? parsed.expanded.filter(
+                  (debugId: unknown): debugId is string =>
+                    typeof debugId === "string",
+                )
+              : [];
+            for (const debugId of expanded) {
+              const node = existingClient.nodeIndex.get(debugId);
+              if (node) node.childrenComplete = true;
+              existingClient.pendingExpansions.delete(debugId);
             }
+            const playerInfo = extractPlayerInfo(existingClient.dataModel);
+            existingClient.username = playerInfo.username;
+            existingClient.userId = playerInfo.userId;
+            if (activeClientId === clientId) {
+              executorLspClient?.sendNotification("$/executor/update", {
+                diffs: parsed.diff,
+                expanded,
+                complete: parsed.complete !== false,
+              });
+              if (expanded.length > 0) {
+                setTimeout(() => {
+                  const editor = vscode.window.activeTextEditor;
+                  if (editor?.document.languageId === "luau") {
+                    void vscode.commands.executeCommand(
+                      "editor.action.triggerSuggest",
+                    );
+                  }
+                }, 0);
+              }
+            }
+          }
+          break;
+        }
+
+        case "bytecode": {
+          const existingClient = connectedClients.get(clientId);
+          if (!existingClient) {
+            res
+              .status(409)
+              .send("Client must initialize before sending bytecode");
+            return;
+          }
+          if (!Array.isArray(parsed.modules)) {
+            res.status(400).send("Invalid bytecode batch");
+            return;
+          }
+
+          const modules: ExecutorBytecode[] = parsed.modules.filter(
+            (module: unknown): module is ExecutorBytecode => {
+              if (!module || typeof module !== "object") {
+                return false;
+              }
+              const candidate = module as Partial<ExecutorBytecode>;
+              return (
+                typeof candidate.name === "string" &&
+                typeof candidate.debugId === "string" &&
+                typeof candidate.bytecode === "string" &&
+                Array.isArray(candidate.path) &&
+                candidate.path.every((part) => typeof part === "string")
+              );
+            },
+          );
+          if (modules.length !== parsed.modules.length) {
+            res.status(400).send("Invalid bytecode batch");
+            return;
+          }
+
+          existingClient.lastSeen = new Date();
+          if (activeClientId === clientId) {
+            executorLspClient?.sendNotification("$/executor/bytecode", {
+              modules,
+              stubsDir: executorStubsDir ?? "",
+              complete: parsed.complete !== false,
+            });
           }
           break;
         }
@@ -287,22 +503,61 @@ export const startExecutorServer = async (
     }
   });
 
+  app.get("/commands", (req, res) => {
+    const clientId = getClientId(req);
+    const client = connectedClients.get(clientId);
+    if (!client) {
+      res.status(409).send("Client must initialize before polling commands");
+      return;
+    }
+    client.lastSeen = new Date();
+
+    const queue = commandQueues.get(clientId);
+    const command = queue?.shift();
+    if (queue?.length === 0) commandQueues.delete(clientId);
+    if (command) {
+      res.json(command);
+      return;
+    }
+
+    closeCommandWaiter(clientId);
+    const timeout = setTimeout(() => {
+      const waiter = commandWaiters.get(clientId);
+      if (waiter?.response === res) {
+        commandWaiters.delete(clientId);
+        res.status(204).end();
+      }
+    }, 25_000);
+    commandWaiters.set(clientId, { response: res, timeout });
+    res.on("close", () => {
+      const waiter = commandWaiters.get(clientId);
+      if (waiter?.response === res) {
+        clearTimeout(waiter.timeout);
+        commandWaiters.delete(clientId);
+      }
+    });
+  });
+
   // --- Disconnect endpoint ---
   // Called by the executor script when the player leaves the game
   app.post("/disconnect", (req, res) => {
     const clientId = getClientId(req);
     const wasConnected = connectedClients.has(clientId);
     if (wasConnected) {
+      closeCommandWaiter(clientId);
+      commandQueues.delete(clientId);
       connectedClients.delete(clientId);
       if (activeClientId === clientId) {
         const remaining = Array.from(connectedClients.keys());
         activeClientId = remaining.length > 0 ? remaining[0] : undefined;
-        if (activeClientId && client) {
-          sendActiveTreeToLsp(client);
+        if (activeClientId) {
+          sendActiveTreeToLsp();
         }
       }
-      callbacks?.onDisconnected?.(clientId);
-      client?.info(`[Executor] Client ${clientId} disconnected (player left game)`);
+      _callbacks?.onDisconnected?.(clientId);
+      executorLspClient?.info(
+        `[Executor] Client ${clientId} disconnected (player left game)`,
+      );
     }
     res.status(200).send("OK");
   });
@@ -311,7 +566,9 @@ export const startExecutorServer = async (
   // Allows other VS Code instances to poll this extension for DataModel data
 
   app.get("/relay/data", (_req, res) => {
-    const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+    const activeClient = activeClientId
+      ? connectedClients.get(activeClientId)
+      : undefined;
     if (!activeClient) {
       res.status(204).send("No active client");
       return;
@@ -321,7 +578,9 @@ export const startExecutorServer = async (
   });
 
   app.get("/relay/info", (_req, res) => {
-    const activeClient = activeClientId ? connectedClients.get(activeClientId) : undefined;
+    const activeClient = activeClientId
+      ? connectedClients.get(activeClientId)
+      : undefined;
     res.json({
       connected: !!activeClient,
       username: activeClient?.username || null,
@@ -340,9 +599,13 @@ export const startExecutorServer = async (
   });
 
   // Start server with retry on port conflict
-  const tryListen = (targetPort: number, retriesLeft: number): Promise<number> => {
+  const tryListen = (
+    targetPort: number,
+    retriesLeft: number,
+  ): Promise<number> => {
     return new Promise((resolve, reject) => {
-      const server = app.listen(targetPort, "0.0.0.0")
+      const server = app
+        .listen(targetPort, "0.0.0.0")
         .on("listening", () => {
           executorServer = server;
           resolve(targetPort);
@@ -368,27 +631,31 @@ export const startExecutorServer = async (
       const now = Date.now();
       for (const [clientId, ec] of connectedClients) {
         if (now - ec.lastSeen.getTime() > CLIENT_TIMEOUT_MS) {
+          closeCommandWaiter(clientId);
+          commandQueues.delete(clientId);
           connectedClients.delete(clientId);
-          client.info(`[Executor] Client ${clientId} (${ec.username || ec.ip}) timed out after ${Math.round(CLIENT_TIMEOUT_MS / 1000)}s`);
+          executorLspClient?.info(
+            `[Executor] Client ${clientId} (${ec.username || ec.ip}) timed out after ${Math.round(CLIENT_TIMEOUT_MS / 1000)}s`,
+          );
           if (activeClientId === clientId) {
             const remaining = Array.from(connectedClients.keys());
             activeClientId = remaining.length > 0 ? remaining[0] : undefined;
             if (activeClientId) {
-              sendActiveTreeToLsp(client);
+              sendActiveTreeToLsp();
             }
           }
-          callbacks?.onDisconnected?.(clientId);
+          _callbacks?.onDisconnected?.(clientId);
         }
       }
     }, 30_000);
   } catch (err) {
-    vscode.window.showErrorMessage(
-      `Failed to start executor server: ${err}`,
-    );
+    vscode.window.showErrorMessage(`Failed to start executor server: ${err}`);
   }
 };
 
 export const stopExecutorServer = (): void => {
+  executorExpandDisposable?.dispose();
+  executorExpandDisposable = undefined;
   if (heartbeatInterval) {
     clearInterval(heartbeatInterval);
     heartbeatInterval = undefined;
@@ -402,8 +669,11 @@ export const stopExecutorServer = (): void => {
     if (port) removeFirewallRule(port);
   }
   connectedClients.clear();
+  for (const clientId of commandWaiters.keys()) closeCommandWaiter(clientId);
+  commandQueues.clear();
   activeClientId = undefined;
   executorStubsDir = undefined;
+  executorLspClient = undefined;
 };
 
 export const isExecutorConnected = (): boolean => {
@@ -418,17 +688,23 @@ export const getActiveExecutorClient = (): ExecutorClient | undefined => {
   return activeClientId ? connectedClients.get(activeClientId) : undefined;
 };
 
-export const setActiveExecutorClient = (clientId: string, lspClient?: LanguageClient): void => {
+export const setActiveExecutorClient = (
+  clientId: string,
+  lspClient?: LanguageClient,
+): void => {
   if (!connectedClients.has(clientId)) return;
   activeClientId = clientId;
   if (lspClient) {
-    sendActiveTreeToLsp(lspClient);
+    executorLspClient = lspClient;
   }
+  sendActiveTreeToLsp();
   const client = connectedClients.get(clientId);
   _callbacks?.onActiveChanged?.(client);
 };
 
 export const removeExecutorClient = (clientId: string): void => {
+  closeCommandWaiter(clientId);
+  commandQueues.delete(clientId);
   connectedClients.delete(clientId);
   if (activeClientId === clientId) {
     // Switch to another client if available
@@ -457,7 +733,11 @@ export interface AvailableHost {
 
 export const getAvailableHosts = (port: number): AvailableHost[] => {
   const hosts: AvailableHost[] = [
-    { label: "$(globe) Localhost", description: `127.0.0.1:${port}`, host: `127.0.0.1:${port}` },
+    {
+      label: "$(globe) Localhost",
+      description: `127.0.0.1:${port}`,
+      host: `127.0.0.1:${port}`,
+    },
   ];
 
   const interfaces = os.networkInterfaces();
@@ -486,7 +766,14 @@ export const getAvailableHosts = (port: number): AvailableHost[] => {
 };
 
 export const generateConnectorScript = (host: string): string => {
-  return `loadstring(game:HttpGet("http://${host}/script"))("${host}")`;
+  const config = vscode.workspace.getConfiguration("luau-lsp.dataModel");
+  const syncBytecode = config.get<boolean>("syncBytecode", false);
+  return `loadstring(game:HttpGet("http://${host}/script"))({
+    host = "${host}",
+    syncBytecode = ${syncBytecode},
+    initialHierarchyDepth = 2,
+    lazyHierarchyDepth = 2,
+})`;
 };
 
 // --- Firewall helpers ---
@@ -500,9 +787,13 @@ const ensureFirewallAllowed = (port: number, client: LanguageClient): void => {
     exec(cmd, (err, _stdout, stderr) => {
       if (err) {
         // Non-fatal — might need admin, log it
-        client.info(`[Firewall] Could not add rule (may need admin): ${stderr || err.message}`);
+        client.info(
+          `[Firewall] Could not add rule (may need admin): ${stderr || err.message}`,
+        );
       } else {
-        client.info(`[Firewall] Opened port ${port} for LAN/Tailscale (Windows Firewall)`);
+        client.info(
+          `[Firewall] Opened port ${port} for LAN/Tailscale (Windows Firewall)`,
+        );
       }
     });
   } else if (process.platform === "darwin") {
@@ -512,7 +803,9 @@ const ensureFirewallAllowed = (port: number, client: LanguageClient): void => {
     const cmd = `/usr/libexec/ApplicationFirewall/socketfilterfw --add "${nodePath}" 2>/dev/null; /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "${nodePath}" 2>/dev/null`;
     exec(cmd, (err) => {
       if (err) {
-        client.info(`[Firewall] macOS firewall note: could not add exception (may need sudo). Port ${port} should work if firewall is off.`);
+        client.info(
+          `[Firewall] macOS firewall note: could not add exception (may need sudo). Port ${port} should work if firewall is off.`,
+        );
       } else {
         client.info(`[Firewall] macOS firewall: allowed app for port ${port}`);
       }
@@ -523,9 +816,12 @@ const ensureFirewallAllowed = (port: number, client: LanguageClient): void => {
 
 const removeFirewallRule = (port: number): void => {
   if (process.platform === "win32") {
-    exec(`netsh advfirewall firewall delete rule name="${FIREWALL_RULE_NAME}" protocol=TCP localport=${port}`, () => {
-      // Best effort cleanup, ignore errors
-    });
+    exec(
+      `netsh advfirewall firewall delete rule name="${FIREWALL_RULE_NAME}" protocol=TCP localport=${port}`,
+      () => {
+        // Best effort cleanup, ignore errors
+      },
+    );
   }
   // macOS/Linux: don't remove — the app-level exception is fine to keep
 };

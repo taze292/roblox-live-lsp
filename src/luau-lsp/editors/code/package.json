@@ -889,6 +889,20 @@
           "default": 1373,
           "scope": "resource"
         },
+        "luau-lsp.dataModel.maximumRequestBodySizeMB": {
+          "markdownDescription": "Maximum compressed executor request size in megabytes. Hierarchy syncs and lazy bytecode batches are normally much smaller. Increase only for unusually large individual ModuleScripts.",
+          "type": "number",
+          "default": 64,
+          "minimum": 1,
+          "maximum": 1024,
+          "scope": "resource"
+        },
+        "luau-lsp.dataModel.syncBytecode": {
+          "markdownDescription": "Load ModuleScript bytecode in the executor connector. Disabled by default because scanning large live games can reduce FPS. Re-copy and run the connector after changing this setting.",
+          "type": "boolean",
+          "default": false,
+          "scope": "resource"
+        },
         "luau-lsp.dataModel.remoteUrl": {
           "markdownDescription": "URL of the remote dm-reader server (e.g. `http://192.168.1.50:1373`). Used when `dataModel.provider` is set to `remote`.",
           "type": "string",

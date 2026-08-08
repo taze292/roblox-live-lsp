@@ -1,112 +1,265 @@
 --// Constants \\--
-local Host = ...
+local Options = ...
+assert(type(Options) == "table", "Roblox Live LSP connector expects an options table")
+local Host = assert(Options.host, "Roblox Live LSP connector requires options.host")
 local BaseURL = `http://{Host}`
+local BytecodeEnabled = Options.syncBytecode == true
+local INITIAL_HIERARCHY_DEPTH = math.max(0, math.floor(tonumber(Options.initialHierarchyDepth) or 2))
+local LAZY_HIERARCHY_DEPTH = math.max(1, math.floor(tonumber(Options.lazyHierarchyDepth) or 2))
 
 --// Services \\--
-local cloneref = cloneref or ((function(value: any) return value end :: any) :: typeof(cloneref))
+local cloneref = cloneref or ((function(value: any)
+	return value
+end :: any) :: typeof(cloneref))
 
 local HttpService = cloneref(game:GetService("HttpService"))
 local NetworkClient = cloneref(game:GetService("NetworkClient"))
+local Environment = if getgenv then getgenv() else _G
+local SessionKey = `__ROBLOX_LIVE_LSP_SESSION_{Host}`
+
+local previousCleanup = Environment[SessionKey]
+if type(previousCleanup) == "function" then
+	pcall(previousCleanup)
+end
+
+local sessionActive = true
+local sessionConnections = {}
+local cleanupSession
+
+local function trackConnection(connection)
+	table.insert(sessionConnections, connection)
+	return connection
+end
+
+cleanupSession = function()
+	if not sessionActive then
+		return
+	end
+	sessionActive = false
+	for _, connection in sessionConnections do
+		connection:Disconnect()
+	end
+	table.clear(sessionConnections)
+	if Environment[SessionKey] == cleanupSession then
+		Environment[SessionKey] = nil
+	end
+end
+
+Environment[SessionKey] = cleanupSession
 
 --// ClientReplicator \\--
 local ClientReplicator = NetworkClient:FindFirstChildOfClass("ClientReplicator")
 if not ClientReplicator then
-    repeat task.wait()
-        ClientReplicator = NetworkClient:FindFirstChildOfClass("ClientReplicator")
-    until ClientReplicator
+	repeat
+		task.wait()
+		ClientReplicator = NetworkClient:FindFirstChildOfClass("ClientReplicator")
+	until ClientReplicator
 end
 
 ClientReplicator = cloneref(ClientReplicator)
 
 --// Utils \\--
-function EncodeDataForTransit(data: string)
-    if typeof(data) == "table" then
-        data = HttpService:JSONEncode(data)
-    end
+local function EncodeDataForTransit(data: string)
+	if typeof(data) == "table" then
+		data = HttpService:JSONEncode(data)
+	end
 
-    local compressed = lz4compress(data)
-    return compressed, tostring(#data)
+	local compressed = lz4compress(data)
+	return compressed, tostring(#data)
 end
 
-function GetInstanceInformation(inst: Instance)
-    local children = {}
-    for _, child in inst:GetChildren() do
-        table.insert(children, GetInstanceInformation(child))
-    end
-    
-    local info = {
-        name = inst.Name,
-        className = inst.ClassName,
-        children = children,
-        debugId = inst:GetDebugId()
-    }
-    
-    if inst.ClassName == "ModuleScript" then
-        local ok, bc = pcall(getscriptbytecode, inst)
-        if ok and bc and #bc > 0 then
-            info.bytecode = base64encode(bc)
-        end
-    end
-    
-    return info
+local materializedInstances = {}
+local completeChildren = {}
+local materializedVisited = 0
+
+local function GetInstanceSummary(inst: Instance, childrenComplete: boolean?)
+	return {
+		name = inst.Name,
+		className = inst.ClassName,
+		children = {},
+		debugId = inst:GetDebugId(),
+		childrenComplete = childrenComplete == true,
+	}
+end
+
+local function MaterializeTree(inst: Instance, depth: number)
+	materializedVisited += 1
+	if materializedVisited % 256 == 0 then
+		task.wait()
+	end
+	local debugId = inst:GetDebugId()
+	local summary = GetInstanceSummary(inst, depth > 0)
+	materializedInstances[debugId] = inst
+	completeChildren[debugId] = depth > 0
+	if depth > 0 then
+		for _, child in inst:GetChildren() do
+			table.insert(summary.children, MaterializeTree(child, depth - 1))
+		end
+	end
+	return summary
 end
 
 --// Server \\--
 local Validator
 do
-    repeat task.wait()
-        local Success, response = pcall(function()
-            return request({
-                Url = `{BaseURL}/uuid_validator`,
-                Method = "GET",
-            })
-        end)
+	repeat
+		task.wait()
+		local Success, response = pcall(function()
+			return request({
+				Url = `{BaseURL}/uuid_validator`,
+				Method = "GET",
+			})
+		end)
 
-        if Success then
-            local DecodeSuccess, RealValidator = pcall(function()
-                return (HttpService:JSONDecode(response.Body)).OriginValidator
-            end)
-            
-            if DecodeSuccess then
-                Validator = RealValidator
-                break
-            end
-        end
-    until Validator ~= nil
+		if Success then
+			local DecodeSuccess, RealValidator = pcall(function()
+				return (HttpService:JSONDecode(response.Body)).OriginValidator
+			end)
+
+			if DecodeSuccess then
+				Validator = RealValidator
+				break
+			end
+		end
+	until Validator ~= nil
 end
 
-function SendToServer(data)
-    local body, originalSize = EncodeDataForTransit(data)
-    request({
-        Url = `{BaseURL}/data`,
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/octet-stream",
-            ["X-Content-Encoding"] = "lz4",
-            ["X-Uncompressed-Size"] = originalSize,
-        },
-        Body = body,
-    })
+local function SendToServer(data)
+	local body, originalSize = EncodeDataForTransit(data)
+	local response = request({
+		Url = `{BaseURL}/data`,
+		Method = "POST",
+		Headers = {
+			["Content-Type"] = "application/octet-stream",
+			["X-Content-Encoding"] = "lz4",
+			["X-Uncompressed-Size"] = originalSize,
+		},
+		Body = body,
+	})
+
+	local statusCode = response and tonumber(response.StatusCode or response.Status)
+	if not statusCode or statusCode < 200 or statusCode >= 300 then
+		error(`Roblox Live LSP request failed with HTTP {tostring(statusCode)}`)
+	end
+
+	return response
 end
 
 --// Cleanup on leave \\--
-ClientReplicator.Destroying:Connect(function()
-    request({
-        Url = `{BaseURL}/disconnect`,
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/json",
-        },
-        Body = "{}",
-    })
-end)
+trackConnection(ClientReplicator.Destroying:Connect(function()
+	cleanupSession()
+	request({
+		Url = `{BaseURL}/disconnect`,
+		Method = "POST",
+		Headers = {
+			["Content-Type"] = "application/json",
+		},
+		Body = "{}",
+	})
+end))
 
 --// Initial sync \\--
-local DataModelInfo = GetInstanceInformation(game)
-SendToServer({
-    type = "initialize",
-    datamodelInfo = DataModelInfo
-})
+-- Bytecode is intentionally loaded after the hierarchy so large games become
+-- available to the LSP immediately instead of blocking the initial snapshot.
+local BYTECODE_BATCH_TARGET = 512 * 1024
+local bytecodeInstances = {}
+local queuedBytecodes = {}
+local bytecodeWorkerRunning = false
+
+local function GetInstancePath(inst: Instance)
+	local path = {}
+	local current = inst
+
+	while current and current ~= game do
+		table.insert(path, 1, current.Name)
+		current = current.Parent
+	end
+
+	return if current == game then path else nil
+end
+
+local function QueueBytecode(inst: Instance)
+	if not sessionActive or inst.ClassName ~= "ModuleScript" then
+		return
+	end
+	table.insert(bytecodeInstances, inst)
+	if bytecodeWorkerRunning then
+		return
+	end
+
+	bytecodeWorkerRunning = true
+	task.spawn(function()
+		local batch = {}
+		local batchBytes = 0
+		local visited = 0
+		local sentBytecodes = false
+
+		local function flushBytecodes(complete: boolean)
+			if not sessionActive then
+				return false
+			end
+			if #batch == 0 and (not complete or not sentBytecodes) then
+				return true
+			end
+
+			local hadBatch = #batch > 0
+			local ok, err = pcall(SendToServer, {
+				type = "bytecode",
+				modules = batch,
+				complete = complete,
+			})
+			batch = {}
+			batchBytes = 0
+			if ok and hadBatch then
+				sentBytecodes = true
+			end
+
+			if not ok then
+				warn(`Roblox Live LSP stopped loading bytecode: {tostring(err)}`)
+			end
+			return ok
+		end
+
+		while sessionActive and #bytecodeInstances > 0 do
+			local current = table.remove(bytecodeInstances, 1)
+			local debugId = current:GetDebugId()
+			if not queuedBytecodes[debugId] then
+				queuedBytecodes[debugId] = true
+				local path = GetInstancePath(current)
+				local ok, bytecode = pcall(getscriptbytecode, current)
+				if path and ok and bytecode and #bytecode > 0 then
+					local encoded = base64encode(bytecode)
+					local entry = {
+						name = current.Name,
+						debugId = debugId,
+						path = path,
+						bytecode = encoded,
+					}
+					local entryBytes = #HttpService:JSONEncode(entry)
+					if #batch > 0 and batchBytes + entryBytes > BYTECODE_BATCH_TARGET then
+						if not flushBytecodes(false) then
+							bytecodeWorkerRunning = false
+							return
+						end
+					end
+					table.insert(batch, entry)
+					batchBytes += entryBytes
+				end
+			end
+
+			visited += 1
+			if visited % 16 == 0 then
+				task.wait()
+			end
+		end
+
+		flushBytecodes(true)
+		bytecodeWorkerRunning = false
+		if #bytecodeInstances > 0 then
+			QueueBytecode(table.remove(bytecodeInstances, 1))
+		end
+	end)
+end
 
 --// Watch for changes \\--
 local debounceTime = 1
@@ -114,52 +267,148 @@ local pendingDiffs = {}
 local isDirty = false
 
 local function queueDiff(diff)
-    table.insert(pendingDiffs, diff)
-    isDirty = true
+	table.insert(pendingDiffs, diff)
+	isDirty = true
 end
 
 local function flushDiffs()
-    if not isDirty or #pendingDiffs == 0 then return end
-    
-    local diffs = pendingDiffs
-    pendingDiffs = {}
-    isDirty = false
-    
-    SendToServer({
-        type = "update",
-        diff = diffs
-    })
+	if not isDirty or #pendingDiffs == 0 then
+		return
+	end
+
+	local diffs = pendingDiffs
+	pendingDiffs = {}
+	isDirty = false
+
+	SendToServer({
+		type = "update",
+		diff = diffs,
+	})
 end
 
--- Listen for instance changes
-local function watchContainer(container: Instance)
-    container.ChildAdded:Connect(function(child)
-        queueDiff({
-            type = "add",
-            parentDebugId = container:GetDebugId(),
-            info = GetInstanceInformation(child)
-        })
-    end)
-    
-    container.ChildRemoved:Connect(function(child)
-        queueDiff({
-            type = "remove",
-            debugId = child:GetDebugId(),
-            parentDebugId = container:GetDebugId()
-        })
-    end)
-    
-    for _, child in container:GetChildren() do
-        watchContainer(cloneref(child))
-    end
+-- Two global listeners replace two connections on every Instance.
+trackConnection(game.DescendantAdded:Connect(function(child)
+	local parent = child.Parent
+	if parent then
+		local parentDebugId = parent:GetDebugId()
+		local debugId = child:GetDebugId()
+		if
+			materializedInstances[parentDebugId]
+			and completeChildren[parentDebugId]
+			and not materializedInstances[debugId]
+		then
+			materializedInstances[debugId] = child
+			completeChildren[debugId] = false
+			queueDiff({
+				type = "add",
+				parentDebugId = parentDebugId,
+				info = GetInstanceSummary(child, false),
+			})
+			if BytecodeEnabled then
+				QueueBytecode(child)
+			end
+		end
+	end
+end))
+
+trackConnection(game.DescendantRemoving:Connect(function(child)
+	local debugId = child:GetDebugId()
+	if materializedInstances[debugId] then
+		materializedInstances[debugId] = nil
+		completeChildren[debugId] = nil
+		queueDiff({
+			type = "remove",
+			debugId = debugId,
+		})
+	end
+end))
+
+-- Services plus two descendant levels cover common paths immediately. Deeper
+-- branches are materialized only when autocomplete asks for them.
+local DataModelInfo = MaterializeTree(game, INITIAL_HIERARCHY_DEPTH + 1)
+SendToServer({
+	type = "initialize",
+	datamodelInfo = DataModelInfo,
+})
+
+if BytecodeEnabled then
+	for _, inst in materializedInstances do
+		QueueBytecode(inst)
+	end
 end
 
--- Watch top-level services
-for _, service in game:GetChildren() do
-    pcall(watchContainer, cloneref(service))
+local function ExpandHierarchy(root: Instance, depth: number)
+	local diffs = {}
+	local expanded = {}
+	local queue = { { inst = root, depth = depth } }
+	local head = 1
+	local visited = 0
+
+	while sessionActive and head <= #queue do
+		local entry = queue[head]
+		head += 1
+		local inst = entry.inst
+		local debugId = inst:GetDebugId()
+		if materializedInstances[debugId] == inst then
+			completeChildren[debugId] = true
+			table.insert(expanded, debugId)
+			for _, child in inst:GetChildren() do
+				local childDebugId = child:GetDebugId()
+				if not materializedInstances[childDebugId] then
+					materializedInstances[childDebugId] = child
+					completeChildren[childDebugId] = false
+					table.insert(diffs, {
+						type = "add",
+						parentDebugId = debugId,
+						info = GetInstanceSummary(child, false),
+					})
+					if BytecodeEnabled then
+						QueueBytecode(child)
+					end
+				end
+				if entry.depth > 1 then
+					table.insert(queue, { inst = child, depth = entry.depth - 1 })
+				end
+			end
+		end
+
+		visited += 1
+		if visited % 64 == 0 then
+			task.wait()
+		end
+	end
+
+	SendToServer({
+		type = "update",
+		diff = diffs,
+		expanded = expanded,
+	})
 end
+
+task.spawn(function()
+	while sessionActive do
+		local ok, response = pcall(function()
+			return request({
+				Url = `{BaseURL}/commands`,
+				Method = "GET",
+			})
+		end)
+		local statusCode = ok and response and tonumber(response.StatusCode or response.Status)
+		if statusCode == 200 then
+			local decoded, command = pcall(HttpService.JSONDecode, HttpService, response.Body)
+			if decoded and command.type == "expand" then
+				local root = materializedInstances[command.debugId]
+				if root then
+					pcall(ExpandHierarchy, root, LAZY_HIERARCHY_DEPTH)
+				end
+			end
+		elseif not statusCode or statusCode ~= 204 then
+			task.wait(0.25)
+		end
+	end
+end)
 
 -- Flush diffs periodically
-while task.wait(debounceTime) do
-    pcall(flushDiffs)
+while sessionActive and task.wait(debounceTime) do
+	pcall(flushDiffs)
 end

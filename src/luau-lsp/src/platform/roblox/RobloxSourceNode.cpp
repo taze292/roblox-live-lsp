@@ -3,12 +3,15 @@
 #include <queue>
 
 SourceNode::SourceNode(
-    std::string name, std::string className, std::vector<std::string> filePaths, std::vector<SourceNode*> children, bool pluginManaged)
+    std::string name, std::string className, std::vector<std::string> filePaths, std::vector<SourceNode*> children, bool pluginManaged,
+    std::string debugId, bool childrenComplete)
     : name(std::move(name))
     , className(std::move(className))
+    , debugId(std::move(debugId))
     , filePaths(std::move(filePaths))
     , children(std::move(children))
     , pluginManaged(pluginManaged)
+    , childrenComplete(childrenComplete)
 {
 }
 

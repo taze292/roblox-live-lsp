@@ -264,6 +264,38 @@ TEST_CASE_FIXTURE(Fixture, "module_script_shows_up_in_auto_imports")
     CHECK_EQ(imports[0].additionalTextEdits[1].range, lsp::Range{{0, 0}, {0, 0}});
 }
 
+TEST_CASE_FIXTURE(Fixture, "module_auto_imports_are_filtered_by_the_typed_prefix")
+{
+    client->globalConfig.completion.imports.enabled = true;
+    loadSourcemap(R"(
+    {
+        "name": "Game",
+        "className": "DataModel",
+        "children": [
+            {
+                "name": "ReplicatedStorage",
+                "className": "ReplicatedStorage",
+                "children": [
+                    { "name": "Module", "className": "ModuleScript" },
+                    { "name": "WorkspaceHelper", "className": "ModuleScript" }
+                ]
+            }
+        ]
+    }
+    )");
+
+    auto [source, marker] = sourceWithMarker("mod|");
+    auto uri = newDocument("foo.luau", source);
+
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    auto result = workspace.completion(params, nullptr);
+    CHECK_EQ(filterAutoImports(result, "Module").size(), 1);
+    CHECK_EQ(filterAutoImports(result, "WorkspaceHelper").size(), 0);
+}
+
 TEST_CASE_FIXTURE(Fixture, "module_script_does_not_show_up_in_autocomplete_if_imports_is_disabled")
 {
     client->globalConfig.completion.imports.enabled = false;
