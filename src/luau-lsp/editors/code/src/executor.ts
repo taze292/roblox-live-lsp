@@ -8,6 +8,7 @@ import * as os from "os";
 import { exec } from "child_process";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { decompressLz4Block } from "./lz4";
+import { EXECUTOR_PORT_RANGE } from "./localLspDiscovery";
 
 // Types matching the executor's serialization format
 interface ExecutorNode {
@@ -85,6 +86,14 @@ const commandQueues = new Map<string, ExpandCommand[]>();
 const commandWaiters = new Map<string, CommandWaiter>();
 let dmReaderRelayInfo:
   | { pid: number; username?: string; userId?: number }
+  | undefined;
+let remoteRelayInfo:
+  | {
+      url: string;
+      connected: boolean;
+      username?: string;
+      userId?: number;
+    }
   | undefined;
 let dmReaderRelayTree: unknown;
 let dmReaderRelayTreeDirty = true;
@@ -297,6 +306,17 @@ export const setDmReaderRelayInfo = (info?: {
 
 export const invalidateDmReaderRelayTree = (): void => {
   dmReaderRelayTreeDirty = true;
+};
+
+export const setRemoteRelayInfo = (
+  info?: {
+    url: string;
+    connected: boolean;
+    username?: string;
+    userId?: number;
+  },
+): void => {
+  remoteRelayInfo = info;
 };
 
 export const startExecutorServer = async (
@@ -641,13 +661,33 @@ export const startExecutorServer = async (
         isActive: true,
       });
     }
+    if (remoteRelayInfo) {
+      clients.push({
+        id: `remote:${remoteRelayInfo.url}`,
+        username: remoteRelayInfo.username,
+        userId: remoteRelayInfo.userId,
+        ip: remoteRelayInfo.url,
+        connectedAt: new Date().toISOString(),
+        isActive: true,
+      });
+    }
     res.json({
-      connected: !!activeClient || !!relayInfo,
-      username: activeClient?.username || dmReaderRelayInfo?.username || null,
-      userId: activeClient?.userId || dmReaderRelayInfo?.userId || null,
+      connected:
+        !!activeClient || !!relayInfo || remoteRelayInfo?.connected === true,
+      username:
+        activeClient?.username ||
+        dmReaderRelayInfo?.username ||
+        remoteRelayInfo?.username ||
+        null,
+      userId:
+        activeClient?.userId ||
+        dmReaderRelayInfo?.userId ||
+        remoteRelayInfo?.userId ||
+        null,
       pid: activeClient ? 0 : dmReaderRelayInfo?.pid || 0,
       clientCount: clients.length,
       clients,
+      upstreamUrl: remoteRelayInfo?.url || null,
     });
   });
 
@@ -674,7 +714,7 @@ export const startExecutorServer = async (
   };
 
   try {
-    const actualPort = await tryListen(port, 10);
+    const actualPort = await tryListen(port, EXECUTOR_PORT_RANGE - 1);
     client.info(`Executor server started on port ${actualPort}`);
     // Open firewall for LAN/Tailscale access
     ensureFirewallAllowed(actualPort, client);
@@ -728,6 +768,7 @@ export const stopExecutorServer = (): void => {
   executorStubsDir = undefined;
   executorLspClient = undefined;
   setDmReaderRelayInfo();
+  setRemoteRelayInfo();
 };
 
 export const isExecutorConnected = (): boolean => {

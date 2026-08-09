@@ -24,8 +24,13 @@ import {
   generateConnectorScript,
   invalidateDmReaderRelayTree,
   setDmReaderRelayInfo,
+  setRemoteRelayInfo,
 } from "./executor";
 import type { ExecutorClient } from "./executor";
+import {
+  discoverOtherCursorLspInstances,
+  OtherCursorLspInstance,
+} from "./localLspDiscovery";
 
 let pluginServer: Server | undefined = undefined;
 let remotePollerInterval: NodeJS.Timeout | undefined;
@@ -45,7 +50,7 @@ let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
 let autoDetectMode: boolean = vscode.workspace
   .getConfiguration("luau-lsp.dataModel")
-  .get<boolean>("autoDetect", true);
+  .get<boolean>("autoDetect", false);
 
 const getPlayerAvatarUrl = async (
   userId: number,
@@ -703,6 +708,7 @@ const startRemotePoller = (
   let isConnected = false;
   let lastTreeJson: string | undefined;
   let treeEtag: string | undefined;
+  setRemoteRelayInfo({ url: baseUrl, connected: false });
 
   const poll = async () => {
     try {
@@ -741,6 +747,13 @@ const startRemotePoller = (
         });
         if (infoRes.ok) {
           const info = (await infoRes.json()) as any;
+          setRemoteRelayInfo({
+            url: baseUrl,
+            connected: info.connected === true,
+            username:
+              typeof info.username === "string" ? info.username : undefined,
+            userId: typeof info.userId === "number" ? info.userId : undefined,
+          });
           if (info.connected) {
             if (!isConnected) {
               isConnected = true;
@@ -752,6 +765,10 @@ const startRemotePoller = (
             }
             if (info.username && info.username !== activeUsername) {
               activeUsername = info.username;
+              updatePidStatusBar();
+            }
+            if (info.userId && info.userId !== activeUserId) {
+              activeUserId = info.userId;
               updatePidStatusBar();
             }
             if (info.pid && info.pid !== activePid) {
@@ -779,6 +796,7 @@ const startRemotePoller = (
         updatePidStatusBar();
         client.info(`Remote LSP disconnected: ${err}`);
       }
+      setRemoteRelayInfo({ url: baseUrl, connected: false });
     }
   };
 
@@ -793,6 +811,37 @@ const stopRemotePoller = () => {
     clearInterval(remotePollerInterval);
     remotePollerInterval = undefined;
   }
+  setRemoteRelayInfo();
+};
+
+const connectToRemoteLsp = async (
+  platformContext: PlatformContext,
+  remoteUrl: string,
+) => {
+  const url = remoteUrl.replace(/\/+$/, "");
+  await vscode.workspace
+    .getConfiguration("luau-lsp.dataModel")
+    .update("remoteUrl", url, vscode.ConfigurationTarget.Workspace);
+
+  stopRemotePoller();
+  activeRemoteUrl = url;
+  activePid = undefined;
+  activeUsername = undefined;
+  activeUserId = undefined;
+  isInitialSyncDone = false;
+
+  const tempDir = path.join(
+    os.tmpdir(),
+    `roblox-lsp-remote-${process.pid}`,
+    "stubs",
+  );
+  await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
+  if (platformContext.client) {
+    startRemotePoller(platformContext.client, url, tempDir);
+  }
+
+  updatePidStatusBar();
+  vscode.window.showInformationMessage(`Connecting to remote LSP: ${url}`);
 };
 
 // --- DataModel Provider ---
@@ -1041,6 +1090,19 @@ export const onActivate = async (
       const executorClients = getConnectedExecutorClients();
       const isWin32 = process.platform === "win32";
       const execPort = getExecutorPort();
+      const configuredPort = vscode.workspace
+        .getConfiguration("luau-lsp.dataModel")
+        .get<number>("executorPort", 1373);
+      const normalizedActiveRemoteUrl = activeRemoteUrl?.replace(/\/+$/, "");
+      const otherCursorInstances = (
+        await discoverOtherCursorLspInstances(configuredPort, execPort)
+      ).filter(
+        (instance) => instance.connectUrl !== normalizedActiveRemoteUrl,
+      );
+      const otherCursorItems = new Map<
+        vscode.QuickPickItem,
+        OtherCursorLspInstance
+      >();
 
       log(
         `[Picker] Opening picker. isWin32=${isWin32}, executorClients=${executorClients.length}, activeExecClient=${activeExecClient?.id ?? "none"}, execPort=${execPort ?? "none"}, activePid=${activePid ?? "none"}, autoDetect=${autoDetectMode}`,
@@ -1048,7 +1110,10 @@ export const onActivate = async (
 
       // --- Connected Clients section ---
       const hasClients =
-        executorClients.length > 0 || isWin32 || !!activeRemoteUrl;
+        executorClients.length > 0 ||
+        otherCursorInstances.length > 0 ||
+        isWin32 ||
+        !!activeRemoteUrl;
 
       if (hasClients) {
         items.push({
@@ -1084,6 +1149,33 @@ export const onActivate = async (
           iconPath,
           alwaysShow: true,
         });
+      }
+
+      // Active clients exposed by other Cursor windows on this machine
+      for (const instance of otherCursorInstances) {
+        let iconPath: vscode.Uri | vscode.ThemeIcon = new vscode.ThemeIcon(
+          "window",
+        );
+        if (instance.userId && instance.userId > 0) {
+          const avatarPath =
+            avatarFileCache.get(instance.userId) ||
+            (await getLocalAvatarFilePath(instance.userId));
+          if (avatarPath && fs.existsSync(avatarPath)) {
+            iconPath = vscode.Uri.file(avatarPath);
+          }
+        }
+
+        const item: vscode.QuickPickItem = {
+          label: instance.username || "Other Cursor LSP",
+          description: `Other Cursor window — ${instance.relayUrl}`,
+          detail: instance.connected
+            ? `Connected via ${instance.connectUrl}`
+            : `Waiting for a client via ${instance.connectUrl}`,
+          iconPath,
+          alwaysShow: true,
+        };
+        items.push(item);
+        otherCursorItems.set(item, instance);
       }
 
       // Executor clients
@@ -1211,6 +1303,15 @@ export const onActivate = async (
 
       const label = selected.label;
 
+      const selectedOtherCursor = otherCursorItems.get(selected);
+      if (selectedOtherCursor) {
+        await connectToRemoteLsp(
+          platformContext,
+          selectedOtherCursor.connectUrl,
+        );
+        return;
+      }
+
       // --- Handle Auto Detect toggle ---
       if (label.includes("Auto Detect")) {
         autoDetectMode = !autoDetectMode;
@@ -1327,35 +1428,7 @@ export const onActivate = async (
         });
 
         if (url !== undefined && url.trim() !== "") {
-          // Save to settings
-          await vscode.workspace
-            .getConfiguration("luau-lsp.dataModel")
-            .update(
-              "remoteUrl",
-              url.trim(),
-              vscode.ConfigurationTarget.Workspace,
-            );
-
-          // Stop any existing remote poller
-          stopRemotePoller();
-
-          // Create stubs dir and start polling immediately (no restart needed)
-          const tempDir = path.join(
-            os.tmpdir(),
-            `roblox-lsp-remote-${process.pid}`,
-            "stubs",
-          );
-          await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
-          activeRemoteUrl = url.trim();
-
-          if (platformContext.client) {
-            startRemotePoller(platformContext.client, url.trim(), tempDir);
-          }
-
-          updatePidStatusBar();
-          vscode.window.showInformationMessage(
-            `Connecting to remote LSP: ${url.trim()}`,
-          );
+          await connectToRemoteLsp(platformContext, url.trim());
         }
         return;
       }
