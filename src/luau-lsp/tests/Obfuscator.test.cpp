@@ -160,6 +160,20 @@ TEST_CASE_FIXTURE(Fixture, "reports macros without runtime stubs")
     CHECK(hasCode(diagnostics, "obfuscator/missing-stub"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luarmor init is a statement returning no value")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::Luarmor, R"(
+if LPH_OBFUSCATED == nil then
+    LRM_INIT_SCRIPT = function(...) return ... end
+end
+LRM_INIT_SCRIPT(function()
+    local key = "key"
+end)
+)");
+    CHECK(!hasCode(diagnostics, "obfuscator/expression-required"));
+    CHECK(!hasCode(diagnostics, "obfuscator/luarmor-yield"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "accepts common runtime stub forms")
 {
     auto direct = validate(*this, ObfuscatorType::LuraphV14, R"(

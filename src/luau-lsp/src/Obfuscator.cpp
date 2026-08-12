@@ -74,7 +74,7 @@ constexpr Rule moonveilRules[] = {
     {"MV_INLINE", 1, 1, ArgumentKind::Function, false, true}, {"MV_COMPRESS", 1, 1},
 };
 
-constexpr Rule luarmorRules[] = {{"LRM_INIT_SCRIPT", 1, 1, ArgumentKind::Function, false, true}};
+constexpr Rule luarmorRules[] = {{"LRM_INIT_SCRIPT", 1, 1, ArgumentKind::Function, true}};
 
 struct Rules
 {
@@ -431,22 +431,6 @@ bool functionContainsGlobal(const Luau::AstExprFunction* function, std::string_v
     Collector nested;
     function->body->visit(&nested);
     return std::any_of(nested.globals.begin(), nested.globals.end(), [&](auto global) { return global->name.value == name; });
-}
-
-bool functionContainsYield(const Luau::AstExprFunction* function)
-{
-    Collector nested;
-    function->body->visit(&nested);
-    for (auto call : nested.calls)
-    {
-        auto name = globalName(call->func);
-        if (name == "wait" || name == "yield")
-            return true;
-        if (auto index = call->func->as<Luau::AstExprIndexName>(); index &&
-            (std::string_view(index->index.value) == "wait" || std::string_view(index->index.value) == "yield"))
-            return true;
-    }
-    return false;
 }
 
 bool functionHasUpvalues(const Luau::AstExprFunction* function)
@@ -886,8 +870,8 @@ declare MV_LINE: number
         return std::string(moonveil) + std::string(luraph14);
     case ObfuscatorType::Luarmor:
         return std::string(luraph14) + R"(
---- Initializes a Luarmor script. The callback must yield before returning.
-declare function LRM_INIT_SCRIPT<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Initializes a Luarmor script and returns no value. Use it as a statement.
+declare function LRM_INIT_SCRIPT(callback: (...any) -> ...any): ()
 --- Whether the current Luarmor user has premium access.
 declare LRM_IsUserPremium: boolean
 --- The Discord account ID linked to the current Luarmor user.
@@ -983,10 +967,6 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
             if (auto wrapped = call->args.data[0]->as<Luau::AstExprCall>(); wrapped && findRule(rules(luraph14Rules), globalName(wrapped->func)))
                 diagnostics.push_back(diagnostic(document, wrapped->location, "obfuscator/no-upvalues-nesting",
                     "LPH_NO_UPVALUES cannot directly wrap another macro"));
-        if (type == ObfuscatorType::Luarmor && name == "LRM_INIT_SCRIPT" && call->args.size)
-            if (auto function = call->args.data[0]->as<Luau::AstExprFunction>(); function && !functionContainsYield(function))
-                diagnostics.push_back(
-                    diagnostic(document, function->location, "obfuscator/luarmor-yield", "LRM_INIT_SCRIPT must yield before it returns"));
         if (type == ObfuscatorType::LuraphV15 &&
             (name == "LPH_ENCSTR" || name == "LPH_STRENC" || name == "LPH_ENCBUF" || name == "LPH_BUFENC") && call->args.size == 3 &&
             !isValidEncryptionKey(call->args.data[1]))
