@@ -1404,6 +1404,60 @@ TEST_CASE_FIXTURE(Fixture, "executor_overlay_preserves_lazy_stub_paths_across_hi
     CHECK((*module)->filePaths.empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "executor_overlay_hydrates_globals_with_non_datamodel_project_root")
+{
+    client->globalConfig.diagnostics.strictDatamodelTypes = true;
+    loadSourcemap(R"(
+        {
+            "name": "mspaint",
+            "className": "Folder",
+            "children": [
+                { "name": "ProjectModule", "className": "ModuleScript", "filePaths": ["ProjectModule.luau"] }
+            ]
+        }
+    )");
+
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"(
+        {
+            "Name": "game",
+            "ClassName": "DataModel",
+            "Children": [
+                {
+                    "Name": "Workspace",
+                    "ClassName": "Workspace",
+                    "Children": [
+                        { "Name": "asdklfjklasdfasdflk", "ClassName": "Model" }
+                    ]
+                }
+            ]
+        }
+    )"), true);
+
+    auto result = check(R"(
+        --!strict
+        local liveModel = game.Workspace.asdklfjklasdfasdflk
+    )");
+
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+    CHECK(Luau::toString(requireType("liveModel")) == "Instance");
+
+    auto [source, marker] = sourceWithMarker("local liveModel = game.Workspace.|");
+    auto uri = newDocument("relay-completion.luau", source);
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+    auto completions = workspace.completion(params, nullptr);
+    CHECK(std::any_of(completions.begin(), completions.end(), [](const lsp::CompletionItem& item) {
+        return item.label == "asdklfjklasdfasdflk";
+    }));
+
+    REQUIRE(platform->rootSourceNode);
+    CHECK(platform->rootSourceNode->className == "Folder");
+    CHECK(platform->resolveToVirtualPath(workspace.rootUri.resolvePath("ProjectModule.luau")) == "ProjectRoot/ProjectModule");
+    CHECK(platform->virtualPathsToSourceNodes.count("game/Workspace/asdklfjklasdfasdflk") == 1);
+}
+
 TEST_CASE_FIXTURE(Fixture, "dm_reader_relay_serializes_the_current_plugin_tree_on_demand")
 {
     auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());

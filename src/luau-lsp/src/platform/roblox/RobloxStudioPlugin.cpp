@@ -170,14 +170,18 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
     }
 
 
+    SourceNode* dataModelRoot = rootSourceNode;
+    Luau::TypedAllocator<SourceNode>* allocator = &sourceNodeAllocator;
     if (rootSourceNode->className != "DataModel")
     {
-        std::cerr << "Attempted to update plugin information for a non-DM instance" << '\n';
-        return false;
+        clearLiveDataModel();
+        liveDataModelRoot = liveDataModelAllocator.allocate(SourceNode("game", "DataModel", {}, {}));
+        dataModelRoot = liveDataModelRoot;
+        allocator = &liveDataModelAllocator;
     }
 
     auto t1 = std::chrono::steady_clock::now();
-    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, sourceNodeAllocator, pluginInfoIsOverlay);
+    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator, pluginInfoIsOverlay);
     auto t2 = std::chrono::steady_clock::now();
 
     auto mutateMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
@@ -262,19 +266,29 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     setPluginInfo(root);
     pluginInfoIsOverlay = true;
 
-    // Clear old plugin-managed nodes before re-hydrating
-    if (rootSourceNode)
-        clearPluginManagedNodesFromSourcemap(rootSourceNode);
-    pluginSourceNodeAllocator.clear();
-
     // Create DataModel root if no sourcemap exists
     if (!rootSourceNode)
         rootSourceNode = sourceNodeAllocator.allocate(SourceNode("game", "DataModel", {}, {}));
 
+    SourceNode* dataModelRoot = rootSourceNode;
+    Luau::TypedAllocator<SourceNode>* allocator = &pluginSourceNodeAllocator;
+    if (rootSourceNode->className == "DataModel")
+    {
+        clearPluginManagedNodesFromSourcemap(rootSourceNode);
+        pluginSourceNodeAllocator.clear();
+    }
+    else
+    {
+        clearLiveDataModel();
+        liveDataModelRoot = liveDataModelAllocator.allocate(SourceNode("game", "DataModel", {}, {}));
+        dataModelRoot = liveDataModelRoot;
+        allocator = &liveDataModelAllocator;
+    }
+
     auto t1 = std::chrono::steady_clock::now();
     // Hydrate with dm-reader data (uses separate allocator to prevent leaks on frequent updates)
-    if (rootSourceNode->className == "DataModel" && pluginInfo)
-        mutateSourceNodeWithPluginInfo(rootSourceNode, pluginInfo, pluginSourceNodeAllocator);
+    if (pluginInfo)
+        mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator);
     auto t2 = std::chrono::steady_clock::now();
 
     rebuildPathMaps();
@@ -300,6 +314,7 @@ void RobloxPlatform::onStudioPluginClear()
     executorBytecodeTypesDirty = false;
     executorHierarchyTypesDirty = false;
     executorNodesByDebugId.clear();
+    clearLiveDataModel();
 
     if (rootSourceNode)
     {
@@ -515,7 +530,8 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
     else if (method == "$/executor/bytecode")
     {
         auto& p = JSON_REQUIRED_PARAMS(params, "$/executor/bytecode");
-        if (!rootSourceNode || !p.contains("modules") || !p["modules"].is_array() || !p.contains("stubsDir") || !p["stubsDir"].is_string())
+        SourceNode* dataModelRoot = getDataModelSourceRoot();
+        if (!dataModelRoot || !p.contains("modules") || !p["modules"].is_array() || !p.contains("stubsDir") || !p["stubsDir"].is_string())
             return true;
 
         const std::string stubsDir = p["stubsDir"].get<std::string>();
@@ -526,7 +542,7 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
                 !module["bytecode"].is_string() || !module.contains("name") || !module["name"].is_string())
                 continue;
 
-            SourceNode* sourceNode = rootSourceNode;
+            SourceNode* sourceNode = dataModelRoot;
             bool validPath = true;
             for (const auto& segment : module["path"])
             {

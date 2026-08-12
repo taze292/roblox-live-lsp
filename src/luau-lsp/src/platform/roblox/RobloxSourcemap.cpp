@@ -524,6 +524,8 @@ void RobloxPlatform::clearSourcemapTypes()
 
     if (rootSourceNode)
         rootSourceNode->clearCachedTypes();
+    if (liveDataModelRoot)
+        liveDataModelRoot->clearCachedTypes();
 
     clearSourcemapGeneratedTypes(workspaceFolder->frontend.globals);
     if (!FFlag::LuauSolverV2)
@@ -814,6 +816,23 @@ void RobloxPlatform::rebuildPathMaps()
         executorNodesByDebugId.reserve(nodeCount);
         writePathsToMap(rootSourceNode, rootSourceNode->className == "DataModel" ? "game" : "ProjectRoot");
     }
+    if (liveDataModelRoot)
+        writePathsToMap(liveDataModelRoot, "game");
+}
+
+void RobloxPlatform::clearLiveDataModel()
+{
+    if (liveDataModelRoot)
+        liveDataModelRoot->clearCachedTypes();
+    liveDataModelRoot = nullptr;
+    liveDataModelAllocator.clear();
+}
+
+SourceNode* RobloxPlatform::getDataModelSourceRoot() const
+{
+    if (rootSourceNode && rootSourceNode->className == "DataModel")
+        return rootSourceNode;
+    return liveDataModelRoot;
 }
 
 void RobloxPlatform::eraseExecutorSubtree(SourceNode* node)
@@ -925,18 +944,21 @@ void RobloxPlatform::handleSourcemapUpdate(Luau::Frontend& frontend, const Luau:
     if (!rootSourceNode)
         return;
 
-    // Create a type for the root source node
+    // Create types for the project root and, when they differ, the live DataModel root.
     getSourcemapType(globals, instanceTypes, rootSourceNode);
+    SourceNode* dataModelRoot = getDataModelSourceRoot();
+    if (dataModelRoot && dataModelRoot != rootSourceNode)
+        getSourcemapType(globals, instanceTypes, dataModelRoot);
 
     // Modify sourcemap types
-    if (rootSourceNode->className == "DataModel")
+    if (dataModelRoot)
     {
         // Mutate DataModel with its children
         if (auto dataModelType = globals.globalScope->lookupType("DataModel"))
-            addChildrenToCTV(globals, instanceTypes, dataModelType->type, rootSourceNode);
+            addChildrenToCTV(globals, instanceTypes, dataModelType->type, dataModelRoot);
 
         // Mutate globally-registered Services to include children information (so it's available through :GetService)
-        for (const auto& service : rootSourceNode->children)
+        for (const auto& service : dataModelRoot->children)
         {
             auto serviceName = service->className; // We know it must be a service of the same class name
             if (auto serviceType = globals.globalScope->lookupType(serviceName))

@@ -100,6 +100,8 @@ private:
     bool executorBytecodeTypesDirty = false;
     bool executorHierarchyTypesDirty = false;
     std::unordered_map<std::string, SourceNode*> executorNodesByDebugId{};
+    SourceNode* liveDataModelRoot = nullptr;
+    Luau::TypedAllocator<SourceNode> liveDataModelAllocator;
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};
 
@@ -109,6 +111,8 @@ private:
     static Luau::ModuleName getVirtualPathFromSourceNode(const SourceNode* sourceNode);
 
     void clearSourcemapTypes();
+    void clearLiveDataModel();
+    SourceNode* getDataModelSourceRoot() const;
 
     /// Clears `realPathsToSourceNodes`/`virtualPathsToSourceNodes` and repopulates them by walking
     /// `rootSourceNode`. Must be used (rather than calling `writePathsToMap` directly) whenever the
