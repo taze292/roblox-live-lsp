@@ -154,12 +154,6 @@ TEST_CASE_FIXTURE(Fixture, "provider definitions retain hover comments")
     CHECK_MESSAGE(result->contents.value.find("Allocates a fixed number of VM registers") != std::string::npos, result->contents.value);
 }
 
-TEST_CASE_FIXTURE(Fixture, "reports macros without runtime stubs")
-{
-    auto diagnostics = validate(*this, ObfuscatorType::LuraphV14, "local fn = LPH_NO_VIRTUALIZE(function() end)");
-    CHECK(hasCode(diagnostics, "obfuscator/missing-stub"));
-}
-
 TEST_CASE_FIXTURE(Fixture, "Luarmor init is a statement returning no value")
 {
     auto diagnostics = validate(*this, ObfuscatorType::Luarmor, R"(
@@ -174,70 +168,11 @@ end)
     CHECK(!hasCode(diagnostics, "obfuscator/luarmor-yield"));
 }
 
-TEST_CASE_FIXTURE(Fixture, "accepts common runtime stub forms")
+TEST_CASE_FIXTURE(Fixture, "does not require runtime stubs")
 {
-    auto direct = validate(*this, ObfuscatorType::LuraphV14, R"(
-function LPH_NO_VIRTUALIZE(...) return ... end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(hasCode(direct, "obfuscator/unguarded-stub"));
-    CHECK(hasCode(direct, "obfuscator/missing-stub"));
-
-    auto environment = validate(*this, ObfuscatorType::LuraphV14, R"(
-getgenv().LPH_NO_VIRTUALIZE = function(...) return ... end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(hasCode(environment, "obfuscator/unguarded-stub"));
-    CHECK(hasCode(environment, "obfuscator/missing-stub"));
-
-    auto guarded = validate(*this, ObfuscatorType::LuraphV14, R"(
-if not LPH_OBFUSCATED then
-    LPH_NO_VIRTUALIZE = function(...) return ... end
-end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(guarded, "obfuscator/missing-stub"));
-
-    auto nilGuarded = validate(*this, ObfuscatorType::LuraphV14, R"(
-if LPH_OBFUSCATED == nil then
-    getgenv().LPH_NO_VIRTUALIZE = function(...) return ... end
-end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(nilGuarded, "obfuscator/missing-stub"));
-    CHECK(!hasCode(nilGuarded, "obfuscator/unguarded-stub"));
-
-    auto reversedNilGuarded = validate(*this, ObfuscatorType::LuraphV14, R"(
-if nil == LPH_OBFUSCATED then
-    LPH_NO_VIRTUALIZE = function(...) return ... end
-end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(reversedNilGuarded, "obfuscator/missing-stub"));
-
-    auto falseGuarded = validate(*this, ObfuscatorType::LuraphV14, R"(
-if LPH_OBFUSCATED == false then
-    LPH_NO_VIRTUALIZE = function(...) return ... end
-end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(falseGuarded, "obfuscator/missing-stub"));
-
-    auto reversedFalseGuarded = validate(*this, ObfuscatorType::LuraphV14, R"(
-if false == LPH_OBFUSCATED then
-    getgenv().LPH_NO_VIRTUALIZE = function(...) return ... end
-end
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(reversedFalseGuarded, "obfuscator/missing-stub"));
-
-    auto loaded = validate(*this, ObfuscatorType::LuraphV14, R"(
-loadstring([[
-    function LPH_NO_VIRTUALIZE(...) return ... end
-]])()
-local fn = LPH_NO_VIRTUALIZE(function() end)
-)");
-    CHECK(!hasCode(loaded, "obfuscator/missing-stub"));
+    auto diagnostics = validate(*this, ObfuscatorType::LuraphV14, "local fn = LPH_NO_VIRTUALIZE(function() end)");
+    CHECK(!hasCode(diagnostics, "obfuscator/missing-stub"));
+    CHECK(!hasCode(diagnostics, "obfuscator/unguarded-stub"));
 }
 
 TEST_SUITE_END();

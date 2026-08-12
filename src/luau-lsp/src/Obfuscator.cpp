@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <regex>
 #include <string_view>
 #include <unordered_set>
 
@@ -175,9 +174,6 @@ public:
     std::vector<Luau::AstLocal*> locals;
     std::vector<Luau::AstExprLocal*> localExpressions;
     std::vector<Luau::AstStatLocal*> localStatements;
-    std::vector<Luau::AstStatAssign*> assignments;
-    std::vector<Luau::AstStatFunction*> globalFunctions;
-    std::vector<Luau::AstStatIf*> ifStatements;
 
     bool visit(Luau::AstExprCall* node) override
     {
@@ -230,40 +226,7 @@ public:
         locals.push_back(node->name);
         return true;
     }
-    bool visit(Luau::AstStatAssign* node) override
-    {
-        assignments.push_back(node);
-        return true;
-    }
-    bool visit(Luau::AstStatFunction* node) override
-    {
-        globalFunctions.push_back(node);
-        return true;
-    }
-    bool visit(Luau::AstStatIf* node) override
-    {
-        ifStatements.push_back(node);
-        return true;
-    }
 };
-
-bool isGetgenvCall(const Luau::AstExpr* expression)
-{
-    auto call = expression->as<Luau::AstExprCall>();
-    return call && globalName(call->func) == "getgenv" && !call->args.size;
-}
-
-std::string_view assignedGlobalName(const Luau::AstExpr* expression)
-{
-    if (auto global = expression->as<Luau::AstExprGlobal>())
-        return global->name.value;
-    if (auto index = expression->as<Luau::AstExprIndexName>(); index && isGetgenvCall(index->expr))
-        return index->index.value;
-    if (auto index = expression->as<Luau::AstExprIndexExpr>(); index && isGetgenvCall(index->expr))
-        if (auto name = index->index->as<Luau::AstExprConstantString>())
-            return {name->value.data, name->value.size};
-    return {};
-}
 
 bool isNotObfuscatedGuard(const Luau::AstExpr* condition, std::string_view obfuscatedValue)
 {
@@ -285,87 +248,6 @@ bool isNotObfuscatedGuard(const Luau::AstExpr* condition, std::string_view obfus
            (isFalseOrNil(binary->left) && globalName(binary->right) == obfuscatedValue);
 }
 
-bool isInsideStubGuard(const Collector& collector, const Luau::Location& location, std::string_view obfuscatedValue)
-{
-    return std::any_of(collector.ifStatements.begin(), collector.ifStatements.end(), [&](auto statement)
-        { return isNotObfuscatedGuard(statement->condition, obfuscatedValue) && statement->thenbody->location.encloses(location); });
-}
-
-std::string_view obfuscatedValueFor(ObfuscatorType type)
-{
-    switch (type)
-    {
-    case ObfuscatorType::Wynfuscate:
-        return "WYNF_OBFUSCATED";
-    case ObfuscatorType::Ironbrew1:
-        return "IB_OBFUSCATED";
-    case ObfuscatorType::Moonveil:
-        return "MV_OBFUSCATED";
-    default:
-        return "LPH_OBFUSCATED";
-    }
-}
-
-std::unordered_set<std::string_view> collectAstStubs(const Collector& collector, ObfuscatorType type)
-{
-    std::unordered_set<std::string_view> stubs;
-    auto obfuscatedValue = obfuscatedValueFor(type);
-    for (auto statement : collector.globalFunctions)
-        if (auto name = assignedGlobalName(statement->name); !name.empty() && isInsideStubGuard(collector, statement->location, obfuscatedValue))
-            stubs.insert(name);
-    for (auto statement : collector.assignments)
-        for (size_t index = 0; index < std::min(statement->vars.size, statement->values.size); ++index)
-            if (statement->values.data[index]->is<Luau::AstExprFunction>())
-                if (auto name = assignedGlobalName(statement->vars.data[index]);
-                    !name.empty() && isInsideStubGuard(collector, statement->location, obfuscatedValue))
-                    stubs.insert(name);
-    return stubs;
-}
-
-std::vector<std::pair<std::string_view, Luau::Location>> collectUnguardedAstStubs(const Collector& collector, ObfuscatorType type)
-{
-    std::vector<std::pair<std::string_view, Luau::Location>> stubs;
-    auto obfuscatedValue = obfuscatedValueFor(type);
-    for (auto statement : collector.globalFunctions)
-        if (auto name = assignedGlobalName(statement->name); !name.empty() && !isInsideStubGuard(collector, statement->location, obfuscatedValue))
-            stubs.emplace_back(name, statement->location);
-    for (auto statement : collector.assignments)
-        for (size_t index = 0; index < std::min(statement->vars.size, statement->values.size); ++index)
-            if (statement->values.data[index]->is<Luau::AstExprFunction>())
-                if (auto name = assignedGlobalName(statement->vars.data[index]);
-                    !name.empty() && !isInsideStubGuard(collector, statement->location, obfuscatedValue))
-                    stubs.emplace_back(name, statement->location);
-    return stubs;
-}
-
-bool loadstringDefines(const Collector& collector, std::string_view macro)
-{
-    const std::regex definition("^\\s*(?:function\\s+" + std::string(macro) +
-        "\\s*\\(|(?:(?:getgenv\\s*\\(\\s*\\)\\s*(?:\\.\\s*" + std::string(macro) + "|\\[\\s*[\\\"']" +
-        std::string(macro) + "[\\\"']\\s*\\]))|" + std::string(macro) + ")\\s*=\\s*function\\s*\\()",
-        std::regex_constants::ECMAScript);
-
-    for (auto call : collector.calls)
-    {
-        if (globalName(call->func) != "loadstring" || !call->args.size)
-            continue;
-        auto source = call->args.data[0]->as<Luau::AstExprConstantString>();
-        if (!source)
-            continue;
-        std::string_view contents(source->value.data, source->value.size);
-        for (size_t start = 0; start <= contents.size();)
-        {
-            size_t end = contents.find('\n', start);
-            std::string line(contents.substr(start, end == std::string_view::npos ? contents.size() - start : end - start));
-            if (std::regex_search(line, definition))
-                return true;
-            if (end == std::string_view::npos)
-                break;
-            start = end + 1;
-        }
-    }
-    return false;
-}
 
 bool isExpressionStatement(const Collector& collector, const Luau::AstExprCall* call)
 {
@@ -902,13 +784,6 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
     Collector collector;
     sourceModule.root->visit(&collector);
     Rules selected = rulesFor(type);
-    auto stubs = collectAstStubs(collector, type);
-    std::unordered_set<std::string_view> missingStubs;
-    for (const auto& [name, location] : collectUnguardedAstStubs(collector, type))
-        if (findRule(selected, name) || (type == ObfuscatorType::Luarmor && findRule(rules(luarmorRules), name)) ||
-            (type == ObfuscatorType::Moonveil && findRule(rules(luraph14Rules), name)))
-            diagnostics.push_back(diagnostic(document, location, "obfuscator/unguarded-stub",
-                std::string(name) + " passthrough stubs must be inside `if not " + std::string(obfuscatedValueFor(type)) + " then`"));
 
     for (auto call : collector.calls)
     {
@@ -924,11 +799,6 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
                 diagnostics.push_back(diagnostic(document, call->location, "obfuscator/value-call", std::string(name) + " is a value, not a macro"));
             continue;
         }
-
-
-        if (!stubs.count(name) && !loadstringDefines(collector, name) && missingStubs.insert(name).second)
-            diagnostics.push_back(diagnostic(document, call->func->location, "obfuscator/missing-stub",
-                std::string(name) + " is used without a global passthrough stub in this script"));
 
         if (call->args.size < rule->minArgs || call->args.size > rule->maxArgs)
             diagnostics.push_back(diagnostic(document, call->location, "obfuscator/arity", std::string(name) + " received the wrong number of arguments"));
