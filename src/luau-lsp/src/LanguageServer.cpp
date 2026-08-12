@@ -42,6 +42,14 @@ LanguageServer::LanguageServer(LSPClient* aClient, std::optional<Luau::Config> a
 /// If no workspace is found, the file is attached to the null workspace
 WorkspaceFolderPtr LanguageServer::findWorkspace(const lsp::DocumentUri& file, bool shouldInitialize)
 {
+    // Untitled documents belong to the active project so they share its configuration and live DataModel.
+    if (file.scheme == "untitled" && !workspaceFolders.empty())
+    {
+        if (shouldInitialize)
+            workspaceFolders.front()->lazyInitialize();
+        return workspaceFolders.front();
+    }
+
     if (file == nullWorkspace->rootUri)
     {
         if (shouldInitialize)

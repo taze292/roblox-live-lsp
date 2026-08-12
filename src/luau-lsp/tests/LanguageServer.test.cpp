@@ -61,6 +61,25 @@ TEST_CASE("language_server_lazily_initializes_workspace_folders")
     server.shutdown();
 }
 
+TEST_CASE("language_server_routes_untitled_documents_to_the_project_workspace")
+{
+    TestClient client;
+    LanguageServer server(&client, std::nullopt);
+
+    auto workspaceUri = Uri::file("project");
+    lsp::InitializeParams initializeParams;
+    initializeParams.workspaceFolders = std::vector<lsp::WorkspaceFolder>{{workspaceUri, "project"}};
+    server.onRequest(0, "initialize", initializeParams);
+
+    auto projectWorkspace = server.findWorkspace(workspaceUri, /* shouldInitialize= */ false);
+    auto untitledWorkspace = server.findWorkspace(Uri::parse("untitled:Untitled-1"), /* shouldInitialize= */ false);
+
+    CHECK_EQ(untitledWorkspace, projectWorkspace);
+    CHECK_FALSE(untitledWorkspace->isNullWorkspace());
+
+    server.shutdown();
+}
+
 TEST_CASE("language_server_can_process_string_ids")
 {
     TestClient client;
