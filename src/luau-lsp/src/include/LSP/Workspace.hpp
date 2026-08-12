@@ -129,7 +129,7 @@ public:
         const std::string& packageName, const std::string& source, std::optional<nlohmann::json> metadata = std::nullopt);
 
 private:
-    void registerTypes(const std::vector<std::string>& disabledGlobals);
+    void registerTypes(const ClientConfiguration& configuration);
     void endAutocompletion(const lsp::CompletionParams& params);
     void suggestImports(const Luau::ModuleName& moduleName, const Luau::Position& position, const ClientConfiguration& config,
         const TextDocument& textDocument, std::vector<lsp::CompletionItem>& result, bool completingTypeReferencePrefix = true);

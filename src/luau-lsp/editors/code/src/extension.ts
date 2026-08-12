@@ -683,7 +683,8 @@ export async function activate(context: vscode.ExtensionContext) {
           });
       } else if (
         e.affectsConfiguration("luau-lsp.types") ||
-        e.affectsConfiguration("luau-lsp.platform.type")
+        e.affectsConfiguration("luau-lsp.platform.type") ||
+        e.affectsConfiguration("luau-lsp.obfuscator.type")
       ) {
         vscode.window
           .showInformationMessage(

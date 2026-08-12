@@ -256,6 +256,30 @@
           "scope": "window",
           "default": "roblox"
         },
+        "luau-lsp.obfuscator.type": {
+          "markdownDescription": "Obfuscator macro dialect to type-check and validate. Reloads the language server when changed.",
+          "type": "string",
+          "enum": [
+            "none",
+            "luraph-v14",
+            "luraph-v15",
+            "wynfuscate",
+            "ironbrew1",
+            "moonveil",
+            "luarmor"
+          ],
+          "enumDescriptions": [
+            "Disable obfuscator-specific globals and validation",
+            "Luraph 14.x macros and nesting guards",
+            "Luraph 15 macros, attributes, and transformation guards",
+            "Wynfuscate macros",
+            "Ironbrew 1 macros",
+            "MoonVeil macros and Luraph aliases",
+            "Luraph 14.x plus Luarmor macros and runtime variables"
+          ],
+          "default": "none",
+          "scope": "resource"
+        },
         "luau-lsp.sourcemap.enabled": {
           "markdownDescription": "Whether Rojo sourcemap parsing is enabled",
           "type": "boolean",

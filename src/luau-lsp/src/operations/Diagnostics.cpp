@@ -4,6 +4,7 @@
 #include "LSP/LanguageServer.hpp"
 #include "LSP/Client.hpp"
 #include "LSP/LuauExt.hpp"
+#include "LSP/Obfuscator.hpp"
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
 
@@ -108,6 +109,9 @@ lsp::DocumentDiagnosticReport WorkspaceFolder::documentDiagnostics(
     for (auto& error : cr.lintResult.warnings)
         report.items.emplace_back(createLintDiagnostic(error, *textDocument));
 
+    auto obfuscatorDiagnostics = getObfuscatorDiagnostics(config.obfuscator.type, *frontend.getSourceModule(moduleName), **textDocument);
+    report.items.insert(report.items.end(), std::make_move_iterator(obfuscatorDiagnostics.begin()), std::make_move_iterator(obfuscatorDiagnostics.end()));
+
     return report;
 }
 
@@ -166,9 +170,11 @@ lsp::WorkspaceDiagnosticReport WorkspaceFolder::workspaceDiagnostics(const lsp::
         }
 
         auto moduleName = fileResolver.getModuleName(uri);
-        auto document = fileResolver.getTextDocument(uri);
-        if (document)
-            documentReport.version = document->version();
+        auto document = fileResolver.getOrCreateTextDocumentFromModuleName(moduleName);
+        if (!document)
+            continue;
+        if (auto managedDocument = fileResolver.getTextDocument(uri))
+            documentReport.version = managedDocument->version();
 
         // Compute new check result
         Luau::CheckResult cr = checkSimple(moduleName, /* cancellationToken= */ nullptr);
@@ -186,7 +192,7 @@ lsp::WorkspaceDiagnosticReport WorkspaceFolder::workspaceDiagnostics(const lsp::
         {
             if (error.moduleName == moduleName)
             {
-                auto diagnostic = createTypeErrorDiagnostic(error, &fileResolver, document);
+                auto diagnostic = createTypeErrorDiagnostic(error, &fileResolver, *document);
                 documentReport.items.emplace_back(diagnostic);
             }
         }
@@ -194,12 +200,16 @@ lsp::WorkspaceDiagnosticReport WorkspaceFolder::workspaceDiagnostics(const lsp::
         // Report Lint Warnings
         for (auto& error : cr.lintResult.errors)
         {
-            auto diagnostic = createLintDiagnostic(error, document);
+            auto diagnostic = createLintDiagnostic(error, *document);
             diagnostic.severity = lsp::DiagnosticSeverity::Error; // Report this as an error instead
             documentReport.items.emplace_back(diagnostic);
         }
         for (auto& error : cr.lintResult.warnings)
-            documentReport.items.emplace_back(createLintDiagnostic(error, document));
+            documentReport.items.emplace_back(createLintDiagnostic(error, *document));
+
+        auto obfuscatorDiagnostics = getObfuscatorDiagnostics(config.obfuscator.type, *frontend.getSourceModule(moduleName), **document);
+        documentReport.items.insert(documentReport.items.end(), std::make_move_iterator(obfuscatorDiagnostics.begin()),
+            std::make_move_iterator(obfuscatorDiagnostics.end()));
 
         workspaceReport.items.emplace_back(documentReport);
     }

@@ -309,6 +309,32 @@ struct ClientPlatformConfiguration
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientPlatformConfiguration, type);
 
+enum struct ObfuscatorType
+{
+    None,
+    LuraphV14,
+    LuraphV15,
+    Wynfuscate,
+    Ironbrew1,
+    Moonveil,
+    Luarmor,
+};
+NLOHMANN_JSON_SERIALIZE_ENUM(ObfuscatorType, {
+                                                   {ObfuscatorType::None, "none"},
+                                                   {ObfuscatorType::LuraphV14, "luraph-v14"},
+                                                   {ObfuscatorType::LuraphV15, "luraph-v15"},
+                                                   {ObfuscatorType::Wynfuscate, "wynfuscate"},
+                                                   {ObfuscatorType::Ironbrew1, "ironbrew1"},
+                                                   {ObfuscatorType::Moonveil, "moonveil"},
+                                                   {ObfuscatorType::Luarmor, "luarmor"},
+                                               })
+
+struct ClientObfuscatorConfiguration
+{
+    ObfuscatorType type = ObfuscatorType::None;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientObfuscatorConfiguration, type);
+
 // These are the passed configuration options by the client, prefixed with `luau-lsp.`
 // Here we also define the default settings
 struct ClientConfiguration
@@ -318,6 +344,7 @@ struct ClientConfiguration
     bool autocompleteEnd = false;
     std::vector<std::string> ignoreGlobs{"**/_Index/**"};
     ClientPlatformConfiguration platform{};
+    ClientObfuscatorConfiguration obfuscator{};
     ClientRobloxSourcemapConfiguration sourcemap{};
     ClientDiagnosticsConfiguration diagnostics{};
     ClientTypesConfiguration types{};
@@ -332,5 +359,5 @@ struct ClientConfiguration
     ClientFormatConfiguration format{};
     ClientPluginConfiguration plugins{};
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientConfiguration, autocompleteEnd, ignoreGlobs, platform, sourcemap, diagnostics, types,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientConfiguration, autocompleteEnd, ignoreGlobs, platform, obfuscator, sourcemap, diagnostics, types,
     inlayHints, hover, completion, signatureHelp, require, index, fflags, bytecode, format, plugins);

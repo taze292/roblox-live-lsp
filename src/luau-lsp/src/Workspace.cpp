@@ -1,4 +1,5 @@
 #include "LSP/Workspace.hpp"
+#include "LSP/Obfuscator.hpp"
 
 #include <memory>
 
@@ -524,7 +525,7 @@ Luau::LoadDefinitionFileResult WorkspaceFolder::loadDefinitionFile(
     return result;
 }
 
-void WorkspaceFolder::registerTypes(const std::vector<std::string>& disabledGlobals)
+void WorkspaceFolder::registerTypes(const ClientConfiguration& configuration)
 {
     LUAU_TIMETRACE_SCOPE("WorkspaceFolder::initialize", "LSP");
     client->sendTrace("workspace initialization: registering Luau globals");
@@ -625,12 +626,19 @@ void WorkspaceFolder::registerTypes(const std::vector<std::string>& disabledGlob
         }
     }
 
-    if (!disabledGlobals.empty())
+    if (auto definitions = getObfuscatorDefinitions(configuration.obfuscator.type); !definitions.empty())
+    {
+        auto result = loadDefinitionFile("@obfuscator", definitions);
+        if (!result.success)
+            client->sendLogMessage(lsp::MessageType::Error, "Failed to register obfuscator macro definitions");
+    }
+
+    if (!configuration.types.disabledGlobals.empty())
     {
         client->sendTrace("workspace initialization: removing disabled globals");
-        clearDisabledGlobals(client, frontend.globals, disabledGlobals);
+        clearDisabledGlobals(client, frontend.globals, configuration.types.disabledGlobals);
         if (!FFlag::LuauSolverV2)
-            clearDisabledGlobals(client, frontend.globalsForAutocomplete, disabledGlobals);
+            clearDisabledGlobals(client, frontend.globalsForAutocomplete, configuration.types.disabledGlobals);
         client->sendTrace("workspace initialization: removing disabled globals COMPLETED");
     }
 
@@ -676,7 +684,7 @@ void WorkspaceFolder::setupWithConfiguration(const ClientConfiguration& configur
         fileResolver.platform = platform.get();
         fileResolver.requireSuggester = fileResolver.platform->getRequireSuggester();
 
-        registerTypes(configuration.types.disabledGlobals);
+        registerTypes(configuration);
     }
 
     client->sendTrace("workspace: apply platform-specific configuration");
