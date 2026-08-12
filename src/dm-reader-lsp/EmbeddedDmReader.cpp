@@ -218,6 +218,26 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
         std::string currentVersionHash = processInfo.versionHash;
         bool offsetsLoaded = false;
         int unchangedCount = 0;
+        int missingDataModelCount = 0;
+        bool dataModelConnected = false;
+
+        auto publishDisconnected = [&]() {
+            if (!dataModelConnected)
+                return;
+
+            dataModelConnected = false;
+            lastDmAddr = 0;
+            lastHash = 0;
+            missingDataModelCount = 0;
+            g_stubCache.clear();
+            if (workspace && workspace->client) {
+                nlohmann::json info = {
+                    {"pid", 0},
+                    {"status", "disconnected"}
+                };
+                workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
+            }
+        };
         
         while (!g_stopPolling) {
             if (currentPid == 0) {
@@ -276,6 +296,8 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 auto t_dmFind = std::chrono::steady_clock::now();
                 auto dm = find_datamodel(proc);
                 if (!dm) {
+                    if (++missingDataModelCount >= 2)
+                        publishDisconnected();
                     std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
@@ -283,9 +305,12 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 
                 // Skip LuaApp home screen
                 if (is_lua_app(*dm)) {
+                    if (++missingDataModelCount >= 2)
+                        publishDisconnected();
                     std::this_thread::sleep_for(std::chrono::milliseconds(500));
                     continue;
                 }
+                missingDataModelCount = 0;
                 
                 // Resolve stubDir
                 std::string stubDir = processInfo.stubsDir;
@@ -340,6 +365,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                             {"status", "done"}
                         };
                         workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
+                        dataModelConnected = true;
                     }
                 } else {
                     unchangedCount = std::min(unchangedCount + 1, 10);
@@ -350,31 +376,18 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 try {
                     if (!Process(currentPid).is_alive()) {
                         std::cerr << "[EmbeddedDmReader] Roblox PID " << currentPid << " died. Waiting for new process...\n" << std::flush;
+                        publishDisconnected();
                         currentPid = 0;
                         lastDmAddr = 0;
                         lastHash = 0;
                         g_stubCache.clear();
-                        
-                        if (workspace && workspace->client) {
-                            nlohmann::json info = {
-                                {"pid", 0},
-                                {"status", "disconnected"}
-                            };
-                            workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
-                        }
                     }
                 } catch (...) {
+                    publishDisconnected();
                     currentPid = 0;
                     lastDmAddr = 0;
                     lastHash = 0;
                     g_stubCache.clear();
-                    if (workspace && workspace->client) {
-                        nlohmann::json info = {
-                            {"pid", 0},
-                            {"status", "disconnected"}
-                        };
-                        workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
-                    }
                 }
             }
             // Adaptive poll: 500ms base, ramps to 2s when tree is stable

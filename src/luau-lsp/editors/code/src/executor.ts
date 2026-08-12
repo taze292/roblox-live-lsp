@@ -248,10 +248,14 @@ function sendActiveTreeToLsp(): void {
   });
 }
 
-// Generate a client ID from the request IP
+// Generate a client ID from the request IP and connector session. Older
+// connectors without a session header keep their previous IP-only identity.
 function getClientId(req: express.Request): string {
   const ip = req.ip || req.socket.remoteAddress || "unknown";
-  return ip;
+  const session = req.header("x-roblox-lsp-session");
+  return session && /^[0-9a-f-]{36}$/i.test(session)
+    ? `${ip}:${session}`
+    : ip;
 }
 
 function closeCommandWaiter(clientId: string): void {
@@ -417,6 +421,14 @@ export const startExecutorServer = async (
           commandQueues.delete(clientId);
           const playerInfo = extractPlayerInfo(parsed.datamodelInfo);
           const now = new Date();
+          const ip = req.ip || req.socket.remoteAddress || "unknown";
+          let replacesActiveSession = false;
+          for (const [existingId, existingClient] of connectedClients) {
+            replacesActiveSession ||=
+              existingId !== clientId &&
+              existingClient.ip === ip &&
+              activeClientId === existingId;
+          }
           const nodeIndex = new Map<string, ExecutorNode>();
           const parentIndex = new Map<string, ExecutorNode>();
           indexTree(parsed.datamodelInfo, nodeIndex, parentIndex);
@@ -428,14 +440,18 @@ export const startExecutorServer = async (
             pendingExpansions: new Map(),
             username: playerInfo.username,
             userId: playerInfo.userId,
-            ip: req.ip || req.socket.remoteAddress || "unknown",
+            ip,
             connectedAt: now,
             lastSeen: now,
           };
           connectedClients.set(clientId, executorClient);
 
           // Auto-set as active if no active client
-          if (!activeClientId || !connectedClients.has(activeClientId)) {
+          if (
+            replacesActiveSession ||
+            !activeClientId ||
+            !connectedClients.has(activeClientId)
+          ) {
             activeClientId = clientId;
             sendActiveTreeToLsp();
             _callbacks?.onActiveChanged?.(executorClient);

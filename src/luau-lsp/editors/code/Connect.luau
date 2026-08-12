@@ -16,6 +16,7 @@ local HttpService = cloneref(game:GetService("HttpService"))
 local NetworkClient = cloneref(game:GetService("NetworkClient"))
 local Environment = if getgenv then getgenv() else _G
 local SessionKey = `__ROBLOX_LIVE_LSP_SESSION_{Host}`
+local SessionId = HttpService:GenerateGUID(false)
 
 local previousCleanup = Environment[SessionKey]
 if type(previousCleanup) == "function" then
@@ -133,6 +134,7 @@ local function SendToServer(data)
 			["Content-Type"] = "application/octet-stream",
 			["X-Content-Encoding"] = "lz4",
 			["X-Uncompressed-Size"] = originalSize,
+			["X-Roblox-LSP-Session"] = SessionId,
 		},
 		Body = body,
 	})
@@ -153,6 +155,7 @@ trackConnection(ClientReplicator.Destroying:Connect(function()
 		Method = "POST",
 		Headers = {
 			["Content-Type"] = "application/json",
+			["X-Roblox-LSP-Session"] = SessionId,
 		},
 		Body = "{}",
 	})
@@ -391,6 +394,9 @@ task.spawn(function()
 			return request({
 				Url = `{BaseURL}/commands`,
 				Method = "GET",
+				Headers = {
+					["X-Roblox-LSP-Session"] = SessionId,
+				},
 			})
 		end)
 		local statusCode = ok and response and tonumber(response.StatusCode or response.Status)

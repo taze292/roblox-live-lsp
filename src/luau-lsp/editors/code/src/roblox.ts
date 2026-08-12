@@ -34,6 +34,7 @@ import {
 
 let pluginServer: Server | undefined = undefined;
 let remotePollerInterval: NodeJS.Timeout | undefined;
+let remotePollerGeneration = 0;
 let activeRemoteUrl: string | undefined;
 let extensionContext: vscode.ExtensionContext | undefined = undefined;
 interface RobloxProcess {
@@ -706,27 +707,59 @@ const startRemotePoller = (
   // Normalize URL (strip trailing slash)
   const baseUrl = remoteUrl.replace(/\/+$/, "");
   let isConnected = false;
+  let hasRemoteTree = false;
+  let pollInFlight = false;
   let lastTreeJson: string | undefined;
   let treeEtag: string | undefined;
+  const generation = ++remotePollerGeneration;
   setRemoteRelayInfo({ url: baseUrl, connected: false });
 
+  const markDisconnected = (reason?: unknown) => {
+    const shouldClearTree = hasRemoteTree || isConnected;
+    hasRemoteTree = false;
+    isConnected = false;
+    lastTreeJson = undefined;
+    treeEtag = undefined;
+    isInitialSyncDone = false;
+    isSyncing = false;
+    activePid = undefined;
+    activeUsername = undefined;
+    activeUserId = undefined;
+    setRemoteRelayInfo({ url: baseUrl, connected: false });
+    if (shouldClearTree) {
+      client.sendNotification("$/plugin/clear");
+    }
+    updatePidStatusBar();
+    if (reason !== undefined) {
+      client.info(`Remote LSP disconnected: ${reason}`);
+    }
+  };
+
   const poll = async () => {
+    if (pollInFlight || generation !== remotePollerGeneration) {
+      return;
+    }
+    pollInFlight = true;
     try {
       const dataRes = await fetch(`${baseUrl}/relay/data`, {
         headers: treeEtag ? { "If-None-Match": treeEtag } : undefined,
         signal: AbortSignal.timeout(5000),
       });
-      if (dataRes.status !== 304) {
-        if (!dataRes.ok) return;
+      if (generation !== remotePollerGeneration) {
+        return;
+      }
+      if (dataRes.status === 204) {
+        markDisconnected();
+      } else if (!dataRes.ok) {
+        markDisconnected(`HTTP ${dataRes.status}`);
+      } else if (dataRes.status !== 304 && dataRes.ok) {
         treeEtag = dataRes.headers.get("etag") ?? undefined;
         const treeJson = await dataRes.text();
+        if (generation !== remotePollerGeneration) {
+          return;
+        }
 
-        // Only send if changed and valid (204 No Content returns empty string)
-        if (
-          treeJson !== lastTreeJson &&
-          dataRes.status !== 204 &&
-          treeJson.trim() !== ""
-        ) {
+        if (treeJson !== lastTreeJson && treeJson.trim() !== "") {
           lastTreeJson = treeJson;
           try {
             const tree = JSON.parse(treeJson);
@@ -734,6 +767,10 @@ const startRemotePoller = (
               tree,
               stubsDir,
             });
+            hasRemoteTree = true;
+            isInitialSyncDone = true;
+            isSyncing = false;
+            updatePidStatusBar();
           } catch (e) {
             console.error("Failed to parse tree JSON", e);
           }
@@ -745,6 +782,9 @@ const startRemotePoller = (
         const infoRes = await fetch(`${baseUrl}/relay/info`, {
           signal: AbortSignal.timeout(3000),
         });
+        if (generation !== remotePollerGeneration) {
+          return;
+        }
         if (infoRes.ok) {
           const info = (await infoRes.json()) as any;
           setRemoteRelayInfo({
@@ -757,8 +797,8 @@ const startRemotePoller = (
           if (info.connected) {
             if (!isConnected) {
               isConnected = true;
-              isInitialSyncDone = true;
-              isSyncing = false;
+              isInitialSyncDone = hasRemoteTree;
+              isSyncing = !hasRemoteTree;
               vscode.window.showInformationMessage(
                 `Roblox Live LSP: Connected to remote LSP (${info.username || "PID " + info.pid})`,
               );
@@ -776,27 +816,18 @@ const startRemotePoller = (
               updatePidStatusBar();
             }
           } else {
-            if (isConnected) {
-              isConnected = false;
-              isInitialSyncDone = false;
-              activePid = undefined;
-              activeUsername = undefined;
-              updatePidStatusBar();
-            }
+            markDisconnected();
           }
         }
       } catch {
         // Info endpoint is optional, don't fail on it
       }
     } catch (err) {
-      // Connection failed — mark as disconnected
-      if (isConnected) {
-        isConnected = false;
-        isInitialSyncDone = false;
-        updatePidStatusBar();
-        client.info(`Remote LSP disconnected: ${err}`);
+      if (generation === remotePollerGeneration) {
+        markDisconnected(err);
       }
-      setRemoteRelayInfo({ url: baseUrl, connected: false });
+    } finally {
+      pollInFlight = false;
     }
   };
 
@@ -807,6 +838,7 @@ const startRemotePoller = (
 };
 
 const stopRemotePoller = () => {
+  remotePollerGeneration++;
   if (remotePollerInterval) {
     clearInterval(remotePollerInterval);
     remotePollerInterval = undefined;
@@ -824,6 +856,7 @@ const connectToRemoteLsp = async (
     .update("remoteUrl", url, vscode.ConfigurationTarget.Workspace);
 
   stopRemotePoller();
+  platformContext.client?.sendNotification("$/plugin/clear");
   activeRemoteUrl = url;
   activePid = undefined;
   activeUsername = undefined;
@@ -932,6 +965,7 @@ const startDataModelProvider = async (
       onDisconnected: (_clientId) => {
         const remaining = getConnectedExecutorClients();
         if (remaining.length === 0) {
+          client.sendNotification("$/plugin/clear");
           activeUsername = undefined;
           activeUserId = undefined;
           isInitialSyncDone = false;
@@ -1404,6 +1438,7 @@ export const onActivate = async (
       // --- Handle Disconnect Remote LSP ---
       if (label.includes("Disconnect Remote LSP")) {
         stopRemotePoller();
+        platformContext.client?.sendNotification("$/plugin/clear");
         activeRemoteUrl = undefined;
         activePid = undefined;
         activeUsername = undefined;
@@ -1660,6 +1695,7 @@ export const postLanguageServerStart = async (
       async (params: any) => {
         if (params.status === "disconnected") {
           setDmReaderRelayInfo();
+          platformContext.client!.sendNotification("$/plugin/clear");
           activePid = undefined;
           activeUserId = undefined;
           activeUsername = undefined;
