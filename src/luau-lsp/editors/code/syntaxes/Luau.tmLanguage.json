@@ -340,6 +340,16 @@
           ]
         },
         {
+          "name": "meta.embedded.block.luau",
+          "begin": "\\[(=*)\\[(\\r?\\n[\\t ]*--!check\\b)",
+          "end": "\\]\\1\\]",
+          "patterns": [
+            {
+              "include": "source.luau"
+            }
+          ]
+        },
+        {
           "name": "string.other.multiline.luau",
           "begin": "\\[(=*)\\[",
           "end": "\\]\\1\\]"

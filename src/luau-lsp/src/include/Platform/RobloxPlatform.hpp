@@ -88,7 +88,7 @@ struct PluginNode
 
 /// Parses class names from QueryDescendants CSS-like selector strings.
 /// Returns the class name from the last compound selector of each comma-separated group.
-/// E.g., "Model >> BasePart" → {"BasePart"}, "Part, TextLabel" → {"Part", "TextLabel"}
+/// Nested :has() selectors do not change the returned subject type.
 std::vector<std::string> parseClassNamesFromSelector(const std::string& selector);
 
 class RobloxPlatform : public LSPPlatform

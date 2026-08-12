@@ -114,6 +114,13 @@ TEST_CASE("parse_selector_class_with_has")
     CHECK(result[0] == "MeshPart");
 }
 
+TEST_CASE("parse_selector_ignores_nested_has_class")
+{
+    auto result = parseClassNamesFromSelector("Model#Car:has(> VehicleSeat[Disabled = false]:not(.Broken)):has(> #Test)");
+    REQUIRE(result.size() == 1);
+    CHECK(result[0] == "Model");
+}
+
 TEST_CASE("parse_selector_has_only")
 {
     auto result = parseClassNamesFromSelector(":has(Tool)");
@@ -448,6 +455,19 @@ TEST_CASE_FIXTURE(Fixture, "query_descendants_unknown_class")
 
     LUAU_LSP_REQUIRE_ERROR_COUNT(1, result);
     CHECK(toString(result.errors[0]) == "Unknown type 'UnknownClass'");
+}
+
+TEST_CASE_FIXTURE(Fixture, "query_descendants_infers_name_and_direct_named_children")
+{
+    auto result = check(R"luau(
+        local matches = game:QueryDescendants("BasePart#Car:has(> Part#Test)")
+        for _, car in matches do
+            local name: "Car" = car.Name
+            local anchored: boolean = car.Test.Anchored
+        end
+    )luau");
+
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
 }
 
 TEST_SUITE_END();

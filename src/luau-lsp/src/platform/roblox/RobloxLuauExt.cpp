@@ -4,11 +4,49 @@
 #include "Luau/ConstraintSolver.h"
 #include "Luau/TypeInfer.h"
 
-// Parse class names from QueryDescendants CSS-like selector strings.
-// Returns the class name from the last compound selector of each comma-separated group.
-std::vector<std::string> parseClassNamesFromSelector(const std::string& selector)
+struct SelectorMatch
 {
-    std::vector<std::string> result;
+    std::optional<std::string> className;
+    std::optional<std::string> name;
+    std::vector<std::pair<std::string, std::optional<std::string>>> directNamedChildren;
+};
+
+static std::optional<std::string> parseName(const std::string& compound)
+{
+    int depth = 0;
+    for (size_t i = 0; i < compound.size(); ++i)
+    {
+        if (compound[i] == '(')
+            ++depth;
+        else if (compound[i] == ')')
+            --depth;
+        else if (compound[i] == '#' && depth == 0)
+        {
+            size_t end = i + 1;
+            while (end < compound.size() && (std::isalnum(static_cast<unsigned char>(compound[end])) || compound[end] == '_'))
+                ++end;
+            if (end > i + 1)
+                return compound.substr(i + 1, end - i - 1);
+        }
+    }
+    return std::nullopt;
+}
+
+static std::optional<std::string> parseLeadingClass(const std::string& compound)
+{
+    size_t start = compound.find_first_not_of(" \t");
+    if (start == std::string::npos || !std::isupper(static_cast<unsigned char>(compound[start])))
+        return std::nullopt;
+
+    size_t end = start;
+    while (end < compound.size() && (std::isalnum(static_cast<unsigned char>(compound[end])) || compound[end] == '_'))
+        ++end;
+    return compound.substr(start, end - start);
+}
+
+static std::vector<SelectorMatch> parseSelectorMatches(const std::string& selector)
+{
+    std::vector<SelectorMatch> result;
 
     // Split into comma-separated groups at depth 0
     std::vector<std::string> groups;
@@ -54,33 +92,62 @@ std::vector<std::string> parseClassNamesFromSelector(const std::string& selector
             }
         }
 
-        // Extract the last compound selector (after the last combinator)
-        std::string compound = group.substr(lastCombinatorEnd);
-
-        // Strip leading whitespace
-        size_t start = 0;
-        while (start < compound.size() && (compound[start] == ' ' || compound[start] == '\t'))
-            start++;
-
-        if (start >= compound.size())
+        if (depth > 0)
             continue;
 
-        // A class name is a leading bare uppercase identifier not preceded by . # [ :
-        // It must start with an uppercase letter [A-Z]
-        if (compound[start] >= 'A' && compound[start] <= 'Z')
-        {
-            // Read the identifier
-            size_t end = start;
-            while (end < compound.size() && (std::isalnum(static_cast<unsigned char>(compound[end])) || compound[end] == '_'))
-                end++;
+        // QueryDescendants returns the last top-level compound selector.
+        std::string compound = group.substr(lastCombinatorEnd);
+        SelectorMatch match{parseLeadingClass(compound), parseName(compound), {}};
 
-            std::string className = compound.substr(start, end - start);
-            if (!className.empty())
-                result.push_back(std::move(className));
+        // A direct-child :has(> Class#Name) proves the returned instance exposes .Name.
+        int compoundDepth = 0;
+        for (size_t i = 0; i + 5 < compound.size(); ++i)
+        {
+            if (compound[i] == '(')
+                ++compoundDepth;
+            else if (compound[i] == ')')
+                --compoundDepth;
+            else if (compoundDepth == 0 && compound.compare(i, 5, ":has(") == 0)
+            {
+                size_t close = i + 5;
+                int hasDepth = 1;
+                while (close < compound.size() && hasDepth > 0)
+                {
+                    if (compound[close] == '(')
+                        ++hasDepth;
+                    else if (compound[close] == ')')
+                        --hasDepth;
+                    ++close;
+                }
+                if (hasDepth != 0)
+                    break;
+
+                std::string child = compound.substr(i + 5, close - i - 6);
+                size_t start = child.find_first_not_of(" \t");
+                if (start != std::string::npos && child[start] == '>' && (start + 1 >= child.size() || child[start + 1] != '>'))
+                {
+                    child.erase(0, start + 1);
+                    if (auto name = parseName(child))
+                        match.directNamedChildren.emplace_back(*name, parseLeadingClass(child));
+                }
+                i = close - 1;
+            }
         }
-        // Otherwise (starts with . # [ : or lowercase) — no class name in this group
+
+        if (match.className || match.name || !match.directNamedChildren.empty())
+            result.push_back(std::move(match));
     }
 
+    return result;
+}
+
+// Parse class names from QueryDescendants CSS-like selector strings.
+std::vector<std::string> parseClassNamesFromSelector(const std::string& selector)
+{
+    std::vector<std::string> result;
+    for (auto& match : parseSelectorMatches(selector))
+        if (match.className)
+            result.push_back(std::move(*match.className));
     return result;
 }
 
@@ -448,6 +515,28 @@ struct MagicQueryDescendants final : Luau::MagicFunction
     bool infer(const Luau::MagicFunctionCallContext& context) override;
 };
 
+template<typename Scope>
+static Luau::TypeId makeSelectorType(const SelectorMatch& match, Luau::TypeId baseType, const Scope& scope, Luau::TypeArena& arena)
+{
+    auto base = Luau::get<Luau::ExternType>(Luau::follow(baseType));
+    if (!base || (!match.name && match.directNamedChildren.empty()))
+        return baseType;
+
+    Luau::ExternType::Props props;
+    if (match.name)
+        props["Name"] = Luau::makeProperty(arena.addType(Luau::SingletonType{Luau::StringSingleton{*match.name}}));
+
+    for (const auto& [name, className] : match.directNamedChildren)
+    {
+        auto childType = scope->lookupType(className.value_or("Instance"));
+        if (childType)
+            props[name] = Luau::makeProperty(Luau::follow(childType->type));
+    }
+
+    return arena.addType(Luau::ExternType{
+        base->name, std::move(props), baseType, base->metatable, {}, base->userData, base->definitionModuleName, base->definitionLocation});
+}
+
 std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicQueryDescendants::handleOldSolver(struct Luau::TypeChecker& typeChecker,
     const std::shared_ptr<struct Luau::Scope>& scope, const class Luau::AstExprCall& expr, Luau::WithPredicate<Luau::TypePackId> withPredicate)
 {
@@ -459,21 +548,21 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicQueryDescendants::hand
         return std::nullopt;
 
     std::string selectorStr(str->value.data, str->value.size);
-    auto classNames = parseClassNamesFromSelector(selectorStr);
-
-    if (classNames.empty())
+    auto matches = parseSelectorMatches(selectorStr);
+    if (matches.empty())
         return std::nullopt;
 
     std::vector<Luau::TypeId> classTypes;
-    for (const auto& className : classNames)
+    for (const auto& match : matches)
     {
+        std::string className = match.className.value_or("Instance");
         std::optional<Luau::TypeFun> tfun = typeChecker.globalScope->lookupType(className);
         if (!tfun || !tfun->typeParams.empty() || !tfun->typePackParams.empty())
         {
             typeChecker.reportError(Luau::TypeError{expr.args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
             return std::nullopt;
         }
-        classTypes.push_back(Luau::follow(tfun->type));
+        classTypes.push_back(makeSelectorType(match, Luau::follow(tfun->type), typeChecker.globalScope, typeChecker.currentModule->internalTypes));
     }
 
     Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
@@ -502,21 +591,22 @@ bool MagicQueryDescendants::infer(const Luau::MagicFunctionCallContext& context)
         return false;
 
     std::string selectorStr(str->value.data, str->value.size);
-    auto classNames = parseClassNamesFromSelector(selectorStr);
-
-    if (classNames.empty())
+    auto matches = parseSelectorMatches(selectorStr);
+    if (matches.empty())
         return false;
 
     std::vector<Luau::TypeId> classTypes;
-    for (const auto& className : classNames)
+    for (const auto& match : matches)
     {
+        std::string className = match.className.value_or("Instance");
         std::optional<Luau::TypeFun> tfun = context.solver->rootScope->lookupType(className);
         if (!tfun || !tfun->typeParams.empty() || !tfun->typePackParams.empty())
         {
             context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location);
             return false;
         }
-        classTypes.push_back(Luau::follow(tfun->type));
+        classTypes.push_back(
+            makeSelectorType(match, Luau::follow(tfun->type), context.solver->rootScope, *context.solver->arena));
     }
 
     Luau::TypeId elementType;

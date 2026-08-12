@@ -51,6 +51,7 @@ target_sources(Luau.LanguageServer PRIVATE
         src/Workspace.cpp
         src/TextDocument.cpp
         src/Client.cpp
+        src/CheckedString.cpp
         src/DocumentationParser.cpp
         src/LuauExt.cpp
         src/LuauFileUtils.cpp
@@ -150,6 +151,7 @@ target_sources(Luau.LanguageServer.Test PRIVATE
         tests/AnalyzeCli.test.cpp
         tests/CodeAction.test.cpp
         tests/Plugin.test.cpp
+        tests/CheckedString.test.cpp
         tests/Refactoring.test.cpp
         src/AnalyzeCli.cpp # For testing
 )

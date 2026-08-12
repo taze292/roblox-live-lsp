@@ -63,6 +63,9 @@
           "meta.template.expression": "other",
           "meta.template.expression string": "string",
           "meta.template.expression comment": "comment"
+        },
+        "embeddedLanguages": {
+          "meta.embedded.block.luau": "luau"
         }
       },
       {

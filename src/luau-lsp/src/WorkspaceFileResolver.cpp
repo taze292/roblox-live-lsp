@@ -4,6 +4,7 @@
 #include "Luau/Ast.h"
 #include "Luau/LuauConfig.h"
 #include "LSP/WorkspaceFileResolver.hpp"
+#include "LSP/CheckedString.hpp"
 
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
@@ -66,20 +67,16 @@ const TextDocument* WorkspaceFileResolver::getTextDocument(const lsp::DocumentUr
     if (!original)
         return nullptr;
 
-    // If no plugins active, return original
-    if (!pluginManager || !pluginManager->hasPlugins())
-        return original;
-
     // Check cache for existing plugin document
     auto it = pluginDocuments.find(uri);
     if (it != pluginDocuments.end() && it->second && it->second->version() == original->version())
         return it->second.get();
 
-    // Apply plugins to transform the document
-    auto moduleName = getModuleName(uri);
-    auto transformed = applyPluginTransformation(original->getText(), uri, moduleName);
-
-    if (!transformed)
+    auto transformed = pluginManager && pluginManager->hasPlugins()
+        ? applyPluginTransformation(original->getText(), uri, getModuleName(uri))
+        : std::nullopt;
+    auto checked = extractCheckedStringSource(transformed ? transformed->transformedSource : original->getText());
+    if (!transformed && !checked)
         return original;
 
     auto pluginDoc = std::make_unique<Luau::LanguageServer::Plugin::PluginTextDocument>(
@@ -87,8 +84,9 @@ const TextDocument* WorkspaceFileResolver::getTextDocument(const lsp::DocumentUr
         original->languageId(),
         original->version(),
         original->getText(),
-        std::move(transformed->transformedSource),
-        Luau::LanguageServer::Plugin::SourceMapping{std::move(transformed->edits)});
+        checked ? std::move(checked->source) : std::move(transformed->transformedSource),
+        transformed ? Luau::LanguageServer::Plugin::SourceMapping{std::move(transformed->edits)}
+                    : Luau::LanguageServer::Plugin::SourceMapping{});
 
     pluginDocuments[uri] = std::move(pluginDoc);
     return pluginDocuments[uri].get();
