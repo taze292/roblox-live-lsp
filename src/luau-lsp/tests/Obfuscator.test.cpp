@@ -33,6 +33,19 @@ end)
     CHECK(hasCode(diagnostics, "obfuscator/no-virtualize-nesting"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luraph 14 allows directly nested JIT wrappers")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::LuraphV14, R"(
+local max = LPH_JIT_MAX(function()
+    return LPH_JIT_MAX(function() end)
+end)
+local mixed = LPH_JIT(function()
+    return LPH_JIT_MAX(function() end)
+end)
+)");
+    CHECK(!hasCode(diagnostics, "obfuscator/direct-nesting"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "Luraph 15 validates attribute placement and VM compatibility")
 {
     auto diagnostics = validate(*this, ObfuscatorType::LuraphV15, R"(

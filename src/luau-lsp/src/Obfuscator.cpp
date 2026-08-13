@@ -895,7 +895,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
                          (innerName == "LPH_ENCSTR" || innerName == "LPH_STRENC" || innerName == "LPH_ENCNUM" || innerName == "LPH_NUMENC"))
                     diagnostics.push_back(diagnostic(document, inner->location, "obfuscator/jit-encryption",
                         std::string(innerName) + " cannot be used inside a performance-prioritized macro"));
-                else if (innerName == outerName && outer->args.size)
+                else if (innerName == outerName && outerName != "LPH_JIT" && outerName != "LPH_JIT_MAX" && outer->args.size)
                     if (auto function = outer->args.data[0]->as<Luau::AstExprFunction>(); function && function->body->location.encloses(inner->location))
                     {
                         size_t boundaries = 0;
