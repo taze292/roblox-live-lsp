@@ -402,7 +402,7 @@ inline std::optional<FuncTypeInfo> parse_typeinfo_blob(
 
     uint8_t count = static_cast<uint8_t>(func_bytes[1]);
     FuncTypeInfo fti;
-    for (uint8_t i = 0; i < count && (i + 2) < func_bytes.size(); ++i)
+    for (size_t i = 0; i < count && i + 2 < func_bytes.size(); ++i)
         fti.param_types.push_back(static_cast<uint8_t>(func_bytes[i + 2]));
 
     return fti;
