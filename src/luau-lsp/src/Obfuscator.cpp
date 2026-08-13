@@ -75,6 +75,14 @@ constexpr Rule moonveilRules[] = {
 
 constexpr Rule luarmorRules[] = {{"LRM_INIT_SCRIPT", 1, 1, ArgumentKind::Function, true}};
 
+constexpr Rule luaprotRules[] = {
+    {"LP_BLACKLIST", 1, 1, ArgumentKind::String, true}, {"LP_INIT", 1, 1, ArgumentKind::Function, true},
+    {"LP_VMIFY", 1, 1, ArgumentKind::Function, false, true}, {"LP_ENCSTR", 1, 1, ArgumentKind::String},
+    {"LP_SAVE_VALUE", 2, 3, ArgumentKind::String, true}, {"LP_GET_VALUE", 1, 1, ArgumentKind::String, true},
+    {"LP_DELETE_VALUE", 1, 1, ArgumentKind::String, true}, {"LP_SECURE_REQUEST", 1, 1, ArgumentKind::Any, true},
+    {"LP_LIST_INDEXES", 0, 0, ArgumentKind::Any, true},
+};
+
 struct Rules
 {
     const Rule* begin = nullptr;
@@ -93,8 +101,10 @@ Rules rulesFor(ObfuscatorType type)
     {
     case ObfuscatorType::LuraphV14:
     case ObfuscatorType::Luarmor:
+    case ObfuscatorType::Luaprot:
         return rules(luraph14Rules);
     case ObfuscatorType::LuraphV15:
+    case ObfuscatorType::LuarmorV15:
         return rules(luraph15Rules);
     case ObfuscatorType::Wynfuscate:
         return rules(wynfuscateRules);
@@ -290,7 +300,7 @@ lsp::Diagnostic diagnostic(const TextDocument& document, const Luau::Location& l
 
 bool isKnownValue(ObfuscatorType type, std::string_view name)
 {
-    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor)
+    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor || type == ObfuscatorType::LuarmorV15 || type == ObfuscatorType::Luaprot)
         return name == "LPH_OBFUSCATED" || name == "LPH_LINE";
     if (type == ObfuscatorType::LuraphV15)
         return name == "LPH_OBFUSCATED" || name == "LPH_LINE";
@@ -787,6 +797,87 @@ declare LRM_UserNote: string
 --- The configured Luarmor script version.
 declare LRM_ScriptVersion: string
 )";
+    case ObfuscatorType::LuarmorV15:
+        return std::string(luraph15) + R"(
+--- Legacy Luarmor wrapper translated to Luraph v15 attributes.
+declare function LPH_NO_VIRTUALIZE<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Legacy Luarmor wrapper translated to Luraph v15 attributes.
+declare function LPH_JIT<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Legacy Luarmor wrapper translated to Luraph v15 attributes.
+declare function LPH_JIT_MAX<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Legacy Luarmor wrapper translated to Luraph v15 attributes.
+declare function LPH_NO_UPVALUES<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Legacy Luarmor wrapper translated to Luraph v15 attributes.
+declare function LPH_ENCFUNC<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Initializes a Luarmor script and returns no value. Use it as a statement.
+declare function LRM_INIT_SCRIPT(callback: (...any) -> ...any): ()
+--- Whether the current Luarmor user has premium access.
+declare LRM_IsUserPremium: boolean
+--- The Discord account ID linked to the current Luarmor user.
+declare LRM_LinkedDiscordID: string
+--- The configured Luarmor script name.
+declare LRM_ScriptName: string
+--- Total recorded executions for the current Luarmor script.
+declare LRM_TotalExecutions: number
+--- Remaining Luarmor session or key lifetime in seconds.
+declare LRM_SecondsLeft: number
+--- The note attached to the current Luarmor user.
+declare LRM_UserNote: string
+--- The configured Luarmor script version.
+declare LRM_ScriptVersion: string
+)";
+    case ObfuscatorType::Luaprot:
+        return std::string(luraph14) + R"(
+type LPValue = string | number | boolean
+type LPDashboardConnection = { Disconnect: (self: LPDashboardConnection) -> () }
+type LPDashboard = { Connect: (self: LPDashboard, id: string, callback: (data: LPValue) -> ()) -> LPDashboardConnection, Fire: (self: LPDashboard, id: string, value: LPValue) -> () }
+type LPSecureRequest = { Url: string, Method: string?, Headers: { [string]: string }?, Body: any? }
+type LPSecureResponse = { Success: boolean, StatusCode: number, StatusMessage: string, Headers: { [string]: string }, Body: string }
+--- Blacklists the current user or HWID with a constant reason.
+declare function LP_BLACKLIST(reason: string): ()
+--- Runs an upvalue-free constant closure before LuaProt authentication. It returns no value and must be used as a statement.
+declare function LP_INIT(callback: () -> ()): ()
+--- Virtualizes a constant closure and returns it without invoking it.
+declare function LP_VMIFY<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+--- Hides a constant string from constant dumps.
+declare function LP_ENCSTR(value: string): string
+--- LuaProt dashboard component API.
+declare LP_DASHBOARD: LPDashboard
+--- Saves a string, number, or boolean for the current key or HWID.
+declare function LP_SAVE_VALUE(id: string, value: LPValue, overwrite: boolean?): (boolean, string?)
+--- Gets a saved value for the current key or HWID.
+declare function LP_GET_VALUE(id: string): (boolean, LPValue)
+--- Deletes a saved value for the current key or HWID.
+declare function LP_DELETE_VALUE(id: string): (boolean, string)
+--- Sends an end-to-end encrypted request through LuaProt's proxy.
+declare function LP_SECURE_REQUEST(request: LPSecureRequest): LPSecureResponse
+--- Lists saved storage indexes for the current key or HWID.
+declare function LP_LIST_INDEXES(): (boolean, { string })
+--- Discord name linked to the key, or `"unknown"`.
+declare LP_DISCORD: string
+--- Discord ID linked to the key, or `0`.
+declare LP_DISCORD_ID: number
+--- Note linked to the key, or an empty string.
+declare LP_KEYNOTE: string
+--- Total executions for the current user or key.
+declare LP_EXECUTIONS: number
+--- Total executions for this script.
+declare LP_SCRIPT_EXECUTIONS: number
+--- User fingerprint supplied by the executor.
+declare LP_FINGERPRINT: string
+--- Seconds until the key expires, or `0` when it never expires.
+declare LP_TIMELEFT: number
+--- Whether the user is a whitelisted premium user.
+declare LP_PREMIUM: boolean
+--- Script name configured on the LuaProt dashboard.
+declare LP_SCRIPT_NAME: string
+--- Automatically updated script version.
+declare LP_SCRIPT_VERSION: string
+--- Identifier used by LuaProt's session APIs.
+declare LP_SESSION_ID: string
+--- Number of users running scripts under the same hub.
+declare LP_SESSION_COUNT: number
+)";
     default:
         return {};
     }
@@ -807,8 +898,12 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
     {
         auto name = globalName(call->func);
         const Rule* rule = findRule(selected, name);
-        if (!rule && type == ObfuscatorType::Luarmor)
+        if (!rule && (type == ObfuscatorType::Luarmor || type == ObfuscatorType::LuarmorV15))
             rule = findRule(rules(luarmorRules), name);
+        if (!rule && type == ObfuscatorType::LuarmorV15)
+            rule = findRule(rules(luraph14Rules), name);
+        if (!rule && type == ObfuscatorType::Luaprot)
+            rule = findRule(rules(luaprotRules), name);
         if (!rule && type == ObfuscatorType::Moonveil)
             rule = findRule(rules(luraph14Rules), name);
         if (!rule)
@@ -820,7 +915,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
 
         if (call->args.size < rule->minArgs || call->args.size > rule->maxArgs)
             diagnostics.push_back(diagnostic(document, call->location, "obfuscator/arity", std::string(name) + " received the wrong number of arguments"));
-        if (type == ObfuscatorType::LuraphV15 &&
+        if ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) &&
             (name == "LPH_ENCSTR" || name == "LPH_STRENC" || name == "LPH_ENCBUF" || name == "LPH_BUFENC") && call->args.size == 2)
             diagnostics.push_back(diagnostic(document, call->location, "obfuscator/arity", std::string(name) + " accepts either one or three arguments"));
         if (call->args.size && !matches(rule->firstArgument, call->args.data[0]))
@@ -830,7 +925,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
             diagnostics.push_back(diagnostic(document, call->location, "obfuscator/expression-required",
                 std::string(name) + " must be assigned, returned, passed as an argument, or immediately invoked"));
 
-        if (type == ObfuscatorType::LuraphV15 && name == "LPH_PRECHECK" && call->args.size)
+        if ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) && name == "LPH_PRECHECK" && call->args.size)
             if (auto function = call->args.data[0]->as<Luau::AstExprFunction>())
             {
                 if (!hasNoArguments(function))
@@ -843,7 +938,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
                     diagnostics.push_back(
                         diagnostic(document, function->location, "obfuscator/precheck-upvalue", "LPH_PRECHECK functions cannot capture upvalues"));
             }
-        if (type == ObfuscatorType::LuraphV15 && name == "LPH_PRECHECK")
+        if ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) && name == "LPH_PRECHECK")
         {
             if (!isExpressionStatement(collector, call))
                 diagnostics.push_back(diagnostic(document, call->location, "obfuscator/statement-required", "LPH_PRECHECK must be used as a statement"));
@@ -851,16 +946,23 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
                 diagnostics.push_back(diagnostic(document, call->args.data[1]->location, "obfuscator/precheck-key",
                     "LPH_PRECHECK expects an integer literal or an array of integer literals"));
         }
-        if ((type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor) && name == "LPH_NO_UPVALUES" && call->args.size)
+        if (type == ObfuscatorType::Luaprot && name == "LP_INIT" && call->args.size)
+        {
+            if (!isExpressionStatement(collector, call))
+                diagnostics.push_back(diagnostic(document, call->location, "obfuscator/statement-required", "LP_INIT must be used as a statement"));
+            if (auto function = call->args.data[0]->as<Luau::AstExprFunction>(); function && functionHasUpvalues(function))
+                diagnostics.push_back(diagnostic(document, function->location, "obfuscator/init-upvalue", "LP_INIT functions cannot capture upvalues"));
+        }
+        if ((type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor || type == ObfuscatorType::LuarmorV15 || type == ObfuscatorType::Luaprot) && name == "LPH_NO_UPVALUES" && call->args.size)
             if (auto wrapped = call->args.data[0]->as<Luau::AstExprCall>(); wrapped && findRule(rules(luraph14Rules), globalName(wrapped->func)))
                 diagnostics.push_back(diagnostic(document, wrapped->location, "obfuscator/no-upvalues-nesting",
                     "LPH_NO_UPVALUES cannot directly wrap another macro"));
-        if (type == ObfuscatorType::LuraphV15 &&
+        if ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) &&
             (name == "LPH_ENCSTR" || name == "LPH_STRENC" || name == "LPH_ENCBUF" || name == "LPH_BUFENC") && call->args.size == 3 &&
             !isValidEncryptionKey(call->args.data[1]))
             diagnostics.push_back(diagnostic(document, call->args.data[1]->location, "obfuscator/encryption-key",
                 std::string(name) + " expects a valid integer or 64-character hexadecimal key"));
-        if (type == ObfuscatorType::LuraphV15 && name == "LPH_STACKALLOC")
+        if ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) && name == "LPH_STACKALLOC")
         {
             if (!isDirectLocalInitializer(collector, call))
                 diagnostics.push_back(diagnostic(document, call->location, "obfuscator/stackalloc-assignment",
@@ -880,7 +982,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
         }
     }
 
-    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor)
+    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::Luarmor || type == ObfuscatorType::LuarmorV15 || type == ObfuscatorType::Luaprot)
     {
         for (auto outer : collector.calls)
         {
@@ -917,10 +1019,10 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
         }
     }
 
-    if (type == ObfuscatorType::LuraphV15)
+    if (type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15)
         validateLuraph15Attributes(diagnostics, collector, sourceModule, document);
 
-    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::Luarmor || type == ObfuscatorType::Moonveil)
+    if (type == ObfuscatorType::LuraphV14 || type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::Luarmor || type == ObfuscatorType::LuarmorV15 || type == ObfuscatorType::Luaprot || type == ObfuscatorType::Moonveil)
     {
         for (auto local : collector.locals)
             if (startsWith(local->name.value, "LPH"))
@@ -930,7 +1032,7 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
         {
             auto name = std::string_view(global->name.value);
             if (!startsWith(name, "LPH") || isKnownValue(type, name) || findRule(rules(luraph14Rules), name) ||
-                (type == ObfuscatorType::LuraphV15 && findRule(rules(luraph15Rules), name)))
+                ((type == ObfuscatorType::LuraphV15 || type == ObfuscatorType::LuarmorV15) && findRule(rules(luraph15Rules), name)))
                 continue;
             diagnostics.push_back(diagnostic(document, global->location, "obfuscator/reserved-name",
                 "Unknown identifier using Luraph's reserved LPH prefix"));

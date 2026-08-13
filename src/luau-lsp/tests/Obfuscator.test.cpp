@@ -197,13 +197,55 @@ TEST_CASE_FIXTURE(Fixture, "provider definitions expose selected globals")
     CHECK(getObfuscatorDefinitions(ObfuscatorType::Ironbrew1).find("IB_NO_VIRTUALIZE") != std::string::npos);
     CHECK(getObfuscatorDefinitions(ObfuscatorType::Moonveil).find("MV_CFF") != std::string::npos);
     CHECK(getObfuscatorDefinitions(ObfuscatorType::Luarmor).find("LRM_IsUserPremium") != std::string::npos);
+    CHECK(getObfuscatorDefinitions(ObfuscatorType::LuarmorV15).find("LPH_ATTRIBUTES") != std::string::npos);
+    CHECK(getObfuscatorDefinitions(ObfuscatorType::LuarmorV15).find("LPH_JIT_MAX") != std::string::npos);
+    CHECK(getObfuscatorDefinitions(ObfuscatorType::Luaprot).find("LP_SESSION_COUNT") != std::string::npos);
 }
 
 TEST_CASE_FIXTURE(Fixture, "all provider definitions load")
 {
     for (auto type : {ObfuscatorType::LuraphV14, ObfuscatorType::LuraphV15, ObfuscatorType::Wynfuscate, ObfuscatorType::Ironbrew1,
-             ObfuscatorType::Moonveil, ObfuscatorType::Luarmor})
+             ObfuscatorType::Moonveil, ObfuscatorType::Luarmor, ObfuscatorType::LuarmorV15, ObfuscatorType::Luaprot})
         loadDefinition("@obfuscator-test-" + std::to_string(static_cast<int>(type)), getObfuscatorDefinitions(type));
+}
+
+TEST_CASE_FIXTURE(Fixture, "LuaProt validates documented constant macros")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::Luaprot, R"(
+local reason = "test"
+LP_BLACKLIST(reason)
+local captured = true
+local init = LP_INIT(function()
+    print(captured)
+end)
+LP_VMIFY(function() end)
+)");
+    CHECK(hasCode(diagnostics, "obfuscator/constant-argument"));
+    CHECK(hasCode(diagnostics, "obfuscator/init-upvalue"));
+    CHECK(hasCode(diagnostics, "obfuscator/statement-required"));
+    CHECK(hasCode(diagnostics, "obfuscator/expression-required"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "LuaProt includes Luraph 14 globals")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::Luaprot, R"(
+if LPH_OBFUSCATED then
+    print(LPH_LINE)
+end
+local protected = LPH_JIT_MAX(function() end)
+)");
+    CHECK(!hasCode(diagnostics, "obfuscator/reserved-name"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "LuaProt storage results may be discarded")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::Luaprot, R"(
+LP_SAVE_VALUE("enabled", true, true)
+LP_GET_VALUE("enabled")
+LP_DELETE_VALUE("enabled")
+LP_LIST_INDEXES()
+)");
+    CHECK(!hasCode(diagnostics, "obfuscator/expression-required"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "provider definitions retain hover comments")
@@ -237,6 +279,18 @@ end)
 )");
     CHECK(!hasCode(diagnostics, "obfuscator/expression-required"));
     CHECK(!hasCode(diagnostics, "obfuscator/luarmor-yield"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "Luarmor v15 accepts attributes and legacy wrappers")
+{
+    auto diagnostics = validate(*this, ObfuscatorType::LuarmorV15, R"(
+local modern = function()
+    LPH_ATTRIBUTES(VM(OPAL), PRESET(BALANCED))
+end
+local legacy = LPH_JIT_MAX(function() end)
+LRM_INIT_SCRIPT(function() end)
+)");
+    CHECK(diagnostics.empty());
 }
 
 TEST_CASE_FIXTURE(Fixture, "does not require runtime stubs")

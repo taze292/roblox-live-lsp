@@ -266,7 +266,9 @@
             "wynfuscate",
             "ironbrew1",
             "moonveil",
-            "luarmor"
+            "luarmor-v14",
+            "luarmor-v15",
+            "luaprot"
           ],
           "enumDescriptions": [
             "Disable obfuscator-specific globals and validation",
@@ -275,7 +277,9 @@
             "Wynfuscate macros",
             "Ironbrew 1 macros",
             "MoonVeil macros and Luraph aliases",
-            "Luraph 14.x plus Luarmor macros and runtime variables"
+            "Luarmor (Luraph v14): Luraph 14.x plus Luarmor macros and runtime variables",
+            "Luarmor (Luraph v15): Luraph 15 attributes, legacy LPH wrappers, and Luarmor runtime variables",
+            "Luraph 14.x plus LuaProt macros and runtime variables"
           ],
           "default": "none",
           "scope": "resource"

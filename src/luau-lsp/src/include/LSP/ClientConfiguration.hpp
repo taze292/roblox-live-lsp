@@ -318,6 +318,8 @@ enum struct ObfuscatorType
     Ironbrew1,
     Moonveil,
     Luarmor,
+    LuarmorV15,
+    Luaprot,
 };
 NLOHMANN_JSON_SERIALIZE_ENUM(ObfuscatorType, {
                                                    {ObfuscatorType::None, "none"},
@@ -327,6 +329,9 @@ NLOHMANN_JSON_SERIALIZE_ENUM(ObfuscatorType, {
                                                    {ObfuscatorType::Ironbrew1, "ironbrew1"},
                                                    {ObfuscatorType::Moonveil, "moonveil"},
                                                    {ObfuscatorType::Luarmor, "luarmor"},
+                                                   {ObfuscatorType::Luarmor, "luarmor-v14"},
+                                                   {ObfuscatorType::LuarmorV15, "luarmor-v15"},
+                                                   {ObfuscatorType::Luaprot, "luaprot"},
                                                })
 
 struct ClientObfuscatorConfiguration
