@@ -267,6 +267,23 @@ TEST_CASE_FIXTURE(Fixture, "provider definitions retain hover comments")
     CHECK_MESSAGE(result->contents.value.find("Encrypts a string constant") != std::string::npos, result->contents.value);
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luraph 15 stack allocations expose proxy methods")
+{
+    loadDefinition("@obfuscator-stackalloc-test", getObfuscatorDefinitions(ObfuscatorType::LuraphV15));
+    auto result = check(R"(
+        local values = LPH_STACKALLOC(64)
+        values[1] = 1
+        values[64] = 64
+        values[math.random(1, 64)] = 0
+        assert(#values == 64)
+        local packed = values:pack()
+        values:clear(1, 4)
+        local first, second = values:unpack(1, 2)
+        local count: number = packed.n
+    )");
+    CHECK_MESSAGE(result.errors.empty(), getErrors(result));
+}
+
 TEST_CASE_FIXTURE(Fixture, "Luarmor init is a statement returning no value")
 {
     auto diagnostics = validate(*this, ObfuscatorType::Luarmor, R"(

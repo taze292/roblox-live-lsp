@@ -150,6 +150,21 @@ struct RefinementExternTypeFixture : BuiltinsFixture
 
 TEST_SUITE_BEGIN("RefinementTest");
 
+TEST_CASE_FIXTURE(Fixture, "compound_guard_early_return_does_not_overrefine_fallthrough")
+{
+    CheckResult result = check(R"(
+        local function check(name: string, frame: unknown)
+            if frame == "Glitch" and name ~= "GlitchCube" then
+                return false
+            end
+
+            return name == "KeyObtain"
+        end
+    )");
+
+    LUAU_REQUIRE_NO_ERRORS(result);
+}
+
 TEST_CASE_FIXTURE(Fixture, "is_truthy_constraint")
 {
     CheckResult result = check(R"(

@@ -626,8 +626,9 @@ declare LPH_ENCNUM: ((toEncrypt: number) -> number) & ((toEncrypt: number, keyTa
 declare LPH_NUMENC: typeof(LPH_ENCNUM)
 --- Securely crashes the protected VM and corrupts its context.
 declare function LPH_CRASH(): ()
+type LPHStackAllocation = { [number]: any, pack: (self: LPHStackAllocation, from: number?, to: number?) -> { [number]: any, n: number }, unpack: (self: LPHStackAllocation, from: number?, to: number?) -> ...any, clear: (self: LPHStackAllocation, from: number?, to: number?) -> () }
 --- Allocates a fixed-size stack-backed array. `zeroOrOne` selects zero- or one-based indexing.
-declare function LPH_STACKALLOC(size: number, zeroOrOne: number?): { [number]: any }
+declare function LPH_STACKALLOC(size: number, zeroOrOne: number?): LPHStackAllocation
 --- Runs a parameterless, no-upvalue integrity check in Luraph's loader before decrypting the main bytecode.
 declare function LPH_PRECHECK(check: () -> (number | { number }), expectedKey: (number | { number })): ()
 --- Rewrites integer and word arithmetic into an equivalent, harder-to-analyze expression.

@@ -6472,6 +6472,21 @@ void TypeChecker::resolve(const OrPredicate& orP, RefinementMap& refis, const Sc
     resolve(orP.lhs, rightRefis, scope, !sense);
     resolve(orP.rhs, rightRefis, scope, sense, true); // :(
 
+    for (auto it = leftRefis.begin(); it != leftRefis.end();)
+    {
+        if (rightRefis.find(it->first) == rightRefis.end())
+            it = leftRefis.erase(it);
+        else
+            ++it;
+    }
+    for (auto it = rightRefis.begin(); it != rightRefis.end();)
+    {
+        if (leftRefis.find(it->first) == leftRefis.end())
+            it = rightRefis.erase(it);
+        else
+            ++it;
+    }
+
     merge(refis, leftRefis);
     merge(refis, rightRefis);
 }
