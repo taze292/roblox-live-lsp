@@ -465,15 +465,23 @@ bool effectiveVmNone(const Collector& collector, const Luau::SourceModule& modul
 
 const Luau::AstExprCall* attributesFor(const Collector& collector, const Luau::SourceModule& module, const Luau::AstExpr* expression)
 {
-    const Luau::AstStatBlock* selected = module.root;
-    for (auto function : collector.functions)
-        if (function->body->location.encloses(expression->location) && selected->location.encloses(function->body->location))
-            selected = function->body;
-    if (!selected->body.size)
-        return nullptr;
-    auto statement = selected->body.data[0]->as<Luau::AstStatExpr>();
-    auto call = statement ? statement->expr->as<Luau::AstExprCall>() : nullptr;
-    return call && globalName(call->func) == "LPH_ATTRIBUTES" ? call : nullptr;
+    const Luau::AstExprCall* nearest = nullptr;
+    const Luau::AstStatBlock* nearestBlock = nullptr;
+    for (auto candidate : collector.calls)
+    {
+        if (globalName(candidate->func) != "LPH_ATTRIBUTES")
+            continue;
+        auto scope = attributeScope(collector, module, candidate);
+        if (scope != AttributeScope::File && scope != AttributeScope::Function)
+            continue;
+        auto block = attributedBlock(collector, module, candidate);
+        if (block && block->location.encloses(expression->location) && (!nearestBlock || nearestBlock->location.encloses(block->location)))
+        {
+            nearest = candidate;
+            nearestBlock = block;
+        }
+    }
+    return nearest;
 }
 
 void validateLuraph15Attributes(

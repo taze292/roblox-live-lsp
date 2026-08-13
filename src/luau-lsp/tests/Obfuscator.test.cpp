@@ -58,6 +58,33 @@ end
     CHECK(hasCode(diagnostics, "obfuscator/attribute-vm"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luraph 15 allows virtualized closures inside VM NONE")
+{
+    auto overridden = validate(*this, ObfuscatorType::LuraphV15, R"(
+local function outer()
+    LPH_ATTRIBUTES(VM(NONE), TRANSFORM(CONTROL_FLOW))
+    return function()
+        LPH_ATTRIBUTES(VM(OPAL), ERROR_HANDLING(true))
+        local values = LPH_STACKALLOC(4, 1)
+        return values
+    end
+end
+)");
+    CHECK(!hasCode(overridden, "obfuscator/attribute-vm"));
+    CHECK(!hasCode(overridden, "obfuscator/stackalloc-vm"));
+
+    auto inherited = validate(*this, ObfuscatorType::LuraphV15, R"(
+local function outer()
+    LPH_ATTRIBUTES(VM(NONE))
+    return function()
+        local values = LPH_STACKALLOC(4, 1)
+        return values
+    end
+end
+)");
+    CHECK(hasCode(inherited, "obfuscator/stackalloc-vm"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "Luraph 15 accepts documented first-statement attributes")
 {
     auto diagnostics = validate(*this, ObfuscatorType::LuraphV15, R"(
