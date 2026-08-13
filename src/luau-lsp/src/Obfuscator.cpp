@@ -595,69 +595,79 @@ declare LPH_LINE: number
 )";
     constexpr std::string_view luraph15 = R"(
 --- Encrypts a string constant. Pass either only the string, or a compile-time key plus its runtime expression. Alias: `LPH_STRENC`.
-declare function LPH_ENCSTR(value: string, key: any?, expression: any?): string
+declare LPH_ENCSTR: ((toEncrypt: string) -> string) & ((toEncrypt: string, key: (number | string), expression: any) -> string)
 --- Alias for `LPH_ENCSTR`.
-declare function LPH_STRENC(value: string, key: any?, expression: any?): string
+declare LPH_STRENC: typeof(LPH_ENCSTR)
 --- Encrypts a string constant and returns its bytes as a buffer. Alias: `LPH_BUFENC`.
-declare function LPH_ENCBUF(value: string, key: any?, expression: any?): buffer
+declare LPH_ENCBUF: ((toEncrypt: string) -> buffer) & ((toEncrypt: string, key: (number | string), expression: any) -> buffer)
 --- Alias for `LPH_ENCBUF`.
-declare function LPH_BUFENC(value: string, key: any?, expression: any?): buffer
+declare LPH_BUFENC: typeof(LPH_ENCBUF)
 --- Encrypts a numeric constant, optionally binding it to runtime key expressions. Alias: `LPH_NUMENC`.
-declare function LPH_ENCNUM(value: number, key: any?): number
+declare LPH_ENCNUM: ((toEncrypt: number) -> number) & ((toEncrypt: number, keyTable: { [any]: number }) -> number)
 --- Alias for `LPH_ENCNUM`.
-declare function LPH_NUMENC(value: number, key: any?): number
+declare LPH_NUMENC: typeof(LPH_ENCNUM)
 --- Securely crashes the protected VM and corrupts its context.
-declare function LPH_CRASH(...: any): ()
---- Stack-backed fixed-size array returned by `LPH_STACKALLOC`.
-type LPHStackAllocation = { [number]: any, pack: (self: LPHStackAllocation, from: number?, to: number?) -> { [number]: any }, unpack: (self: LPHStackAllocation, from: number?, to: number?) -> ...any, clear: (self: LPHStackAllocation, from: number?, to: number?) -> () }
---- Allocates a fixed number of VM registers without allocating a table. Must be assigned directly to one non-escaping local.
-declare function LPH_STACKALLOC(size: number, initialize: number?): LPHStackAllocation
+declare function LPH_CRASH(): ()
+--- Allocates a fixed-size stack-backed array. `zeroOrOne` selects zero- or one-based indexing.
+declare function LPH_STACKALLOC(size: number, zeroOrOne: number?): { [number]: any }
 --- Runs a parameterless, no-upvalue integrity check in Luraph's loader before decrypting the main bytecode.
-declare function LPH_PRECHECK(callback: () -> (), conditions: any): ()
+declare function LPH_PRECHECK(check: () -> (number | { number }), expectedKey: (number | { number })): ()
 --- Rewrites integer and word arithmetic into an equivalent, harder-to-analyze expression.
-declare function LPH_REWRITE(expression: number, options: any?): number
---- Applies attributes to the containing file, function, or numeric loop. It must be the body's first statement.
-declare function LPH_ATTRIBUTES(...: any): ()
+declare function LPH_REWRITE(expression: number, options: (string | { preset: string?, budget: string?, context: { any }? })?): number
 --- Encrypts the attributed function with a compile-time key and runtime decryption expression.
-declare function ENCRYPT(...: any): any
+declare function ENCRYPT(key: (number | string), expression: any): ()
 --- Selects `NONE`, `OPAL`, or `ONYX` as the VM for the attributed function.
-declare function VM(...: any): any
+declare function VM(type: NONE | OPAL | ONYX): ()
 --- Selects the `FAST`, `BALANCED`, or `SECURE` virtual-machine preset.
-declare function PRESET(...: any): any
+declare function PRESET(preset: FAST | BALANCED | SECURE): ()
 --- Selects the compiler optimization level for the attributed function.
-declare function OPTIMIZE(...: any): any
+declare function OPTIMIZE(level: number): ()
 --- Applies AST transformations to non-virtualized code.
-declare function TRANSFORM(...: any): any
+declare function TRANSFORM(...: ((mode: GLOBALS | CONSTANTS) -> () | CONTROL_FLOW | REWRITE_NAMECALLS)): ()
 --- Enables or disables original-line error handling for virtualized code.
-declare function ERROR_HANDLING(...: any): any
+declare function ERROR_HANDLING(enabled: boolean): ()
 --- Requires the attributed function to be inlined; pass `false` to allow unchecked inlining.
-declare function INLINE(...: any): any
+declare function INLINE(checked: boolean): ()
 --- Requires the attributed function to capture no upvalues.
 declare NO_UPVALUES: any
---- Unrolls the attributed numeric loop; pass `false` to make unrolling optional.
-declare function UNROLL(...: any): any
+--- Unrolls the attributed numeric loop when possible.
+declare function UNROLL(checked: boolean): ()
 --- Extracts selected globals and constants from non-virtualized code.
-declare function EXTRACT(...: any): any
+declare function EXTRACT(mode: GLOBALS | CONSTANTS): ()
+type Transform = ((mode: GLOBALS | CONSTANTS) -> ()) | CONTROL_FLOW | REWRITE_NAMECALLS
 --- Applies control-flow flattening to non-virtualized code.
-declare CONTROL_FLOW: any
+type CONTROL_FLOW = any
+declare CONTROL_FLOW: CONTROL_FLOW
 --- Rewrites namecalls such as `a:b()` into explicit indexed calls.
-declare REWRITE_NAMECALLS: any
+type REWRITE_NAMECALLS = any
+declare REWRITE_NAMECALLS: REWRITE_NAMECALLS
 --- Selects global reads for `EXTRACT`.
-declare GLOBALS: any
+type GLOBALS = any
+declare GLOBALS: GLOBALS
 --- Selects constants for `EXTRACT`.
-declare CONSTANTS: any
+type CONSTANTS = any
+declare CONSTANTS: CONSTANTS
 --- Disables virtualization for a `VM` attribute.
-declare NONE: any
+type NONE = any
+declare NONE: NONE
 --- Selects Luraph's balanced Opal virtual machine.
-declare OPAL: any
+type OPAL = any
+declare OPAL: OPAL
 --- Selects Luraph's security-oriented Onyx virtual machine.
-declare ONYX: any
+type ONYX = any
+declare ONYX: ONYX
 --- Selects the low-security, high-performance preset.
-declare FAST: any
+type FAST = any
+declare FAST: FAST
 --- Selects the default balance of performance and security.
-declare BALANCED: any
+type BALANCED = any
+declare BALANCED: BALANCED
 --- Selects the high-security preset.
-declare SECURE: any
+type SECURE = any
+declare SECURE: SECURE
+type Attribute = ((key: (number | string), expression: any) -> ()) | ((type: NONE | OPAL | ONYX) -> ()) | ((preset: FAST | BALANCED | SECURE) -> ()) | ((level: number) -> ()) | ((...Transform) -> ()) | ((enabled: boolean) -> ()) | ((checked: boolean) -> ()) | any
+--- Applies attributes to the containing file or function. Numeric loops accept only `UNROLL`.
+declare function LPH_ATTRIBUTES(...: Attribute): ()
 --- `true` in obfuscated output, allowing unreachable unobfuscated branches to be removed.
 declare LPH_OBFUSCATED: boolean
 --- The original source line at the macro location.

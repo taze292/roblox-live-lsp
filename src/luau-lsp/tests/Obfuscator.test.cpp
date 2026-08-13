@@ -126,6 +126,30 @@ end
     CHECK(hasCode(diagnostics, "obfuscator/attribute-scope"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luraph 15 allows only UNROLL on numeric loops")
+{
+    auto valid = validate(*this, ObfuscatorType::LuraphV15, R"(
+for i = 1, 4 do
+    LPH_ATTRIBUTES(UNROLL(true))
+end
+)");
+    CHECK(!hasCode(valid, "obfuscator/attribute-scope"));
+
+    auto invalid = validate(*this, ObfuscatorType::LuraphV15, R"(
+for i = 1, 4 do
+    LPH_ATTRIBUTES(VM(NONE))
+end
+)");
+    CHECK(hasCode(invalid, "obfuscator/attribute-scope"));
+
+    auto conditional = validate(*this, ObfuscatorType::LuraphV15, R"(
+if enabled then
+    LPH_ATTRIBUTES(VM(OPAL))
+end
+)");
+    CHECK(hasCode(conditional, "obfuscator/attribute-placement"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "provider definitions expose selected globals")
 {
     CHECK(getObfuscatorDefinitions(ObfuscatorType::None).empty());
@@ -151,7 +175,14 @@ TEST_CASE_FIXTURE(Fixture, "provider definitions retain hover comments")
     params.position = {0, 20};
     auto result = workspace.hover(params, nullptr);
     REQUIRE(result);
-    CHECK_MESSAGE(result->contents.value.find("Allocates a fixed number of VM registers") != std::string::npos, result->contents.value);
+    CHECK_MESSAGE(result->contents.value.find("Allocates a fixed-size stack-backed array") != std::string::npos, result->contents.value);
+
+    document = newDocument("obfuscator-overload-doc.luau", "local value = LPH_ENCSTR(\"x\")");
+    params.textDocument = {document};
+    params.position = {0, 20};
+    result = workspace.hover(params, nullptr);
+    REQUIRE(result);
+    CHECK_MESSAGE(result->contents.value.find("Encrypts a string constant") != std::string::npos, result->contents.value);
 }
 
 TEST_CASE_FIXTURE(Fixture, "Luarmor init is a statement returning no value")

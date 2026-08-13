@@ -560,9 +560,38 @@ std::vector<std::string> WorkspaceFolder::getComments(const Luau::ModuleName& mo
 std::optional<std::string> WorkspaceFolder::getDocumentationForType(const Luau::TypeId ty)
 {
     auto followedTy = Luau::follow(ty);
+    if (followedTy->documentationSymbol)
+    {
+        const std::string& symbol = *followedTy->documentationSymbol;
+        constexpr std::string_view infix = "/global/";
+        if (auto split = symbol.find(infix); split != std::string::npos)
+        {
+            const std::string moduleName = symbol.substr(0, split);
+            const std::string_view name = std::string_view(symbol).substr(split + infix.size());
+            if (auto state = definitionsFileState.find(moduleName); state != definitionsFileState.end())
+                for (auto statement : state->second.sourceModule.root->body)
+                {
+                    const char* declaredName = nullptr;
+                    if (auto global = statement->as<Luau::AstStatDeclareGlobal>())
+                        declaredName = global->name.value;
+                    else if (auto function = statement->as<Luau::AstStatDeclareFunction>())
+                        declaredName = function->name.value;
+
+                    if (declaredName && name == declaredName)
+                        if (auto documentation = printMoonwaveDocumentation(getComments(moduleName, statement->location)); !documentation.empty())
+                            return documentation;
+                }
+        }
+    }
     if (auto ftv = Luau::get<Luau::FunctionType>(followedTy); ftv && ftv->definition && ftv->definition->definitionModuleName)
     {
         return printMoonwaveDocumentation(getComments(ftv->definition->definitionModuleName.value(), ftv->definition->definitionLocation));
+    }
+    else if (auto itv = Luau::get<Luau::IntersectionType>(followedTy))
+    {
+        for (auto part : itv->parts)
+            if (auto documentation = getDocumentationForType(part); documentation && !documentation->empty())
+                return documentation;
     }
     else if (auto ttv = Luau::get<Luau::TableType>(followedTy); ttv && !ttv->definitionModuleName.empty())
     {
