@@ -16525,7 +16525,7 @@ declare TypeFilter: {
         @param type string -- Expected type name.
         @return TypeFilter -- The type filter.
     ]]
-    new: (index: number, type: string) -> TypeFilter,
+    new: (index: number, typeName: string) -> TypeFilter,
 }
 
 --[[
@@ -19282,9 +19282,9 @@ type syn = {
     ]]
     request: (options: Request) -> Response,
     -- Secure off-thread hooking library (same as the global `oth`).
-    oth: typeof(oth),
+    oth: oth,
     -- Cryptography library (same as the global `crypt`).
-    crypt: typeof(crypt),
+    crypt: crypt,
     -- Fired when a new actor Lua state is created.
     on_actor_state_created: CustomConnection,
 }
