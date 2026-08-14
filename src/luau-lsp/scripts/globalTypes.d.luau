@@ -1,4 +1,4 @@
---#METADATA#{"CREATABLE_INSTANCES": ["AccessoryDescription", "Accoutrement", "Accessory", "Hat", "AdPortal", "AdvancedDragger", "Animation", "AnimationGraphDefinition", "CurveAnimation", "KeyframeSequence", "AnimationController", "AnimationNodeDefinition", "AnimationRigData", "Animator", "Annotation", "WorkspaceAnnotation", "Atmosphere", "Attachment", "Bone", "AudioAnalyzer", "AudioChannelMixer", "AudioChannelSplitter", "AudioChorus", "AudioCompressor", "AudioDeviceInput", "AudioDeviceOutput", "AudioDistortion", "AudioEcho", "AudioEmitter", "AudioEqualizer", "AudioFader", "AudioFilter", "AudioFlanger", "AudioGate", "AudioLimiter", "AudioListener", "AudioPitchShifter", "AudioPlayer", "AudioRecorder", "AudioReverb", "AudioSearchParams", "AudioSpeechToText", "AudioTextToSpeech", "AudioTremolo", "AvatarAbilityRules", "AvatarAccessoryRules", "AvatarAnimationRules", "AvatarBodyRules", "AvatarClothingRules", "AvatarCollisionRules", "AvatarRules", "Backpack", "RemoteEvent", "UnreliableRemoteEvent", "WrapDeformer", "WrapLayer", "WrapTarget", "Beam", "BindableEvent", "BindableFunction", "BodyAngularVelocity", "BodyForce", "BodyGyro", "BodyPosition", "BodyThrust", "BodyVelocity", "RocketPropulsion", "BodyPartDescription", "Breakpoint", "BodyColors", "CharacterMesh", "Pants", "Shirt", "ShirtGraphic", "Skin", "ClickDetector", "DragDetector", "Clouds", "CompositeValueCurve", "Configuration", "AlignOrientation", "AlignPosition", "AngularVelocity", "AnimationConstraint", "BallSocketConstraint", "HingeConstraint", "LineForce", "LinearVelocity", "PlaneConstraint", "Plane", "RigidConstraint", "RodConstraint", "RopeConstraint", "CylindricalConstraint", "PrismaticConstraint", "SpringConstraint", "Torque", "TorsionSpringConstraint", "UniversalConstraint", "VectorForce", "HumanoidController", "SkateboardController", "VehicleController", "AirController", "ClimbController", "GroundController", "SwimController", "ControllerManager", "CustomEvent", "CustomEventReceiver", "CustomLog", "BlockMesh", "CylinderMesh", "FileMesh", "SpecialMesh", "DataStoreGetOptions", "DataStoreIncrementOptions", "DataStoreOptions", "DataStoreSetOptions", "DebuggerWatch", "Dialog", "DialogChoice", "DigitsRigDescription", "Dragger", "EulerRotationCurve", "ExperienceInviteOptions", "ExplorerFilter", "Explosion", "FaceControls", "Decal", "Texture", "Hole", "MotorFeature", "Fire", "FloatCurve", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "Folder", "GeneratedFolder", "ForceField", "FunctionalTest", "GetTextBoundsParams", "CanvasGroup", "Frame", "ImageButton", "TextButton", "ImageLabel", "TextLabel", "RelativeGui", "ScrollingFrame", "TextBox", "TextChannelWindow", "VideoDisplay", "VideoFrame", "ViewportFrame", "BillboardGui", "ScreenGui", "GuiMain", "AdGui", "SurfaceGui", "FloorWire", "SelectionBox", "BoxHandleAdornment", "ConeHandleAdornment", "CylinderHandleAdornment", "ImageHandleAdornment", "LineHandleAdornment", "PyramidHandleAdornment", "SphereHandleAdornment", "WireframeHandleAdornment", "ParabolaAdornment", "SelectionSphere", "ArcHandles", "Handles", "SurfaceSelection", "SelectionPartLasso", "SelectionPointLasso", "Path2D", "HapticEffect", "HeightmapImporterService", "HiddenSurfaceRemovalAsset", "Highlight", "Humanoid", "HumanoidDescription", "HumanoidRigDescription", "IKControl", "InputAction", "InputBinding", "InputContext", "InternalSyncItem", "RotateP", "RotateV", "Glue", "ManualGlue", "ManualWeld", "Motor", "Motor6D", "Rotate", "Snap", "VelocityMotor", "Weld", "Keyframe", "KeyframeMarker", "PointLight", "SpotLight", "SurfaceLight", "LocalizationTable", "AuroraScript", "Script", "LocalScript", "ModuleScript", "MakeupDescription", "MarkerCurve", "MaterialVariant", "MemoryStoreService", "Message", "Hint", "NoCollisionConstraint", "Noise", "OperationGraph", "CornerWedgePart", "Part", "FlagStand", "Seat", "SkateboardPlatform", "SpawnLocation", "WedgePart", "MeshPart", "PartOperation", "IntersectOperation", "NegateOperation", "UnionOperation", "TrussPart", "VehicleSeat", "Camera", "Model", "Actor", "HopperBin", "Tool", "Flag", "ProceduralModel", "WorldModel", "PartOperationAsset", "ParticleEmitter", "Path3D", "PathfindingLink", "PathfindingModifier", "Player", "PluginAction", "PluginCapabilities", "NumberPose", "Pose", "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "ColorGradingEffect", "DepthOfFieldEffect", "SunRaysEffect", "ProximityPrompt", "ProximityPromptService", "RTAnimationTracker", "RealtimeMedia", "ReflectionMetadata", "ReflectionMetadataCallbacks", "ReflectionMetadataClasses", "ReflectionMetadataEnums", "ReflectionMetadataEvents", "ReflectionMetadataFunctions", "ReflectionMetadataClass", "ReflectionMetadataEnum", "ReflectionMetadataEnumItem", "ReflectionMetadataMember", "ReflectionMetadataProperties", "ReflectionMetadataYieldFunctions", "RemoteFunction", "RenderingTest", "RotationCurve", "AtmosphereSensor", "BuoyancySensor", "ControllerPartSensor", "FluidForceSensor", "Sky", "Smoke", "Sound", "ChorusSoundEffect", "CompressorSoundEffect", "DistortionSoundEffect", "EchoSoundEffect", "EqualizerSoundEffect", "FlangeSoundEffect", "PitchShiftSoundEffect", "ReverbSoundEffect", "TremoloSoundEffect", "SoundGroup", "Sparkles", "StandalonePluginScripts", "StarterGear", "StudioAttachment", "StudioCallout", "StyleRule", "StyleSheet", "StyleDerive", "StyleLink", "StyleQuery", "SurfaceAppearance", "Team", "TeleportOptions", "TerrainDetail", "TerrainRegion", "TestService", "TextChannel", "TextChatCommand", "TextChatMessageProperties", "BubbleChatMessageProperties", "TextGenerator", "TrackerStreamAnimation", "Trail", "Tween", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIDragDetector", "UIFlexItem", "UIGradient", "UIGridLayout", "UIListLayout", "UIPageLayout", "UITableLayout", "UIPadding", "UIScale", "UIShadow", "UIStroke", "BinaryStringValue", "BoolValue", "BrickColorValue", "CFrameValue", "Color3Value", "DoubleConstrainedValue", "IntConstrainedValue", "IntValue", "NumberValue", "ObjectValue", "RayValue", "StringValue", "Vector3Value", "ValueCurve", "Vector3Curve", "VideoDeviceInput", "VideoPlayer", "VirtualInputManager", "VisualizationMode", "VisualizationModeCategory", "WeldConstraint", "Wire", "WrapTextureTransfer"], "SERVICES": ["AccountService", "AchievementService", "ActivityHistoryEventService", "AdService", "AnalyticsService", "AnimationClipProvider", "AnimationFromVideoCreatorService", "AnimationFromVideoCreatorStudioService", "AnnotationsService", "AppAgeSignalsService", "AppLifecycleObserverService", "AppRatingPromptService", "AppUpdateService", "AssetCounterService", "AssetDeliveryProxy", "AssetImportService", "AssetManagerService", "AssetQualityService", "AssetService", "AudioFocusService", "AuroraScriptService", "AuroraService", "AvatarChatService", "AvatarCreationService", "AvatarEditorService", "AvatarImportService", "AvatarSettings", "BadgeService", "CoreGui", "StarterGui", "BrowserService", "BugReporterService", "BulkImportService", "CacheableContentProvider", "HSRDataContentProvider", "MeshContentProvider", "SlimContentProvider", "SolidModelContentProvider", "CalloutService", "CaptureService", "ChangeHistoryService", "ChangeHistoryStreamingService", "Chat", "ClientStorageService", "CloudCRUDService", "CloudExecutionService", "ClusterPacketCache", "CollaboratorsService", "CollectionService", "CommerceService", "ConfigService", "ConfigureServerService", "ConnectivityService", "ContentProvider", "ContextActionService", "ControllerService", "CookiesService", "CoreGuiConfiguration", "CorePackages", "CoreScriptDebuggingManagerHelper", "CoreScriptSyncService", "CreationDBService", "CreatorStoreService", "CrossDMScriptChangeListener", "DataModelPatchService", "DataStoreService", "Debris", "DebugSettings", "DebuggablePluginWatcher", "DebuggerConnectionManager", "DebuggerManager", "DebuggerUIService", "DeferredAssetManagerService", "DesignFoundationsService", "DeviceDisplayService", "DeviceIdService", "DraftsService", "DraggerService", "EditableService", "EditorSourceService", "EncodingService", "EventIngestService", "ExampleV2Service", "ExperienceAuthService", "ExperienceNotificationService", "ExperienceService", "ExperienceStateCaptureService", "ExperienceStateRecordingService", "ExplorerServiceVisibilityService", "FaceAnimatorService", "FacialAgeEstimationService", "FacialAnimationRecordingService", "FacialAnimationStreamingServiceV2", "FeatureRestrictionManager", "FileManagerService", "FileSyncReplicationService", "FlagStandService", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "FriendService", "GamePassService", "GameSettings", "GamepadService", "GenerationService", "GenericChallengeService", "Geometry", "GeometryService", "GongService", "GroupService", "GuiService", "GuidRegistryService", "HapticService", "HarmonyService", "HeapProfilerService", "HeatmapQueryService", "HeatmapService", "HeightmapImporterService", "Hopper", "HttpRbxApiService", "HttpService", "ILegacyStudioBridge", "LegacyStudioBridge", "IXPService", "ImageScreenCaptureService", "IncrementalPatchBuilder", "InsertService", "InstanceExtensionsService", "InstanceFileSyncService", "InternalMessagingService", "InternalMessagingServiceVerifier", "InternalSyncService", "JointsService", "KeyboardService", "KeyframeSequenceProvider", "LanguageService", "Lighting", "LinkingService", "LiveScriptingService", "LiveSyncService", "LocalStorageService", "AppStorageService", "UserStorageService", "LocalizationService", "LodDataService", "LogReporterService", "LogService", "LoginService", "LuaSettings", "LuaWebService", "LuauExpressionService", "LuauScriptAnalyzerService", "MLModelDeliveryService", "MLService", "MarketplaceService", "MatchmakingService", "MaterialGenerationService", "MaterialService", "MemStorageService", "MemoryStoreService", "MessageBusService", "MessagingService", "MetaBreakpointManager", "MicroProfilerService", "ModerationService", "MouseService", "NetworkClient", "NetworkServer", "NetworkSettings", "NotificationService", "OmniRecommendationsService", "OpenCloudService", "Workspace", "PackageService", "PackageUIService", "Packages", "PartyEmulatorService", "PatchBundlerFileWatch", "PathfindingService", "PerformanceControlService", "PermissionsService", "PhysicsService", "PhysicsSettings", "PinShortcutService", "PlaceAssetIdsService", "PlaceStatsService", "PlacesService", "PlatformCloudStorageService", "PlatformFriendsService", "PlatformLibraries", "PlayerDataService", "PlayerEmulatorService", "PlayerHydrationService", "PlayerViewService", "Players", "PluginConnectionService", "PluginDebugService", "PluginGuiService", "PluginManagementService", "PluginPolicyService", "PointsService", "PolicyService", "PopLatencyService", "Preloaded", "ProceduralBehaviorSchedulerService", "ProcessInstancePhysicsService", "ProximityPromptService", "PublishService", "RbxAnalyticsService", "RecommendationService", "ReflectionService", "RemoteCommandService", "RemoteCursorService", "RemoteDebuggerServer", "RenderSettings", "ReplicatedFirst", "ReplicatedStorage", "RequestOrchestratorService", "RibbonNotificationService", "RobloxPluginGuiService", "RobloxReplicatedStorage", "RobloxServerStorage", "RolloutValidationService", "RomarkRbxAnalyticsService", "RomarkService", "RtMessagingService", "RunService", "RuntimeContentService", "RuntimeScriptService", "SafetyService", "SceneAnalysisService", "ScriptChangeService", "ScriptCloneWatcher", "ScriptCloneWatcherHelper", "ScriptCommitService", "ScriptContext", "ScriptDebuggerService", "ScriptEditorService", "ScriptProfilerService", "ScriptRegistrationService", "ScriptService", "Selection", "SelectionHighlightManager", "SerializationService", "ServerScriptService", "ServerStorage", "ServiceVisibilityService", "SessionCheckService", "SessionService", "SharedTableRegistry", "SlimAnimationReplicationService", "SlimDebugSettings", "SlimReplicationService", "SlimService", "SmoothVoxelsUpgraderService", "SnippetService", "SocialService", "SoundService", "SoundShimService", "SpawnerService", "StartPageService", "StarterPack", "StarterPlayer", "StartupMessageService", "Stats", "StopWatchReporter", "Studio", "StudioAssetService", "StudioCameraService", "StudioCaptureService", "StudioData", "StudioDeviceEmulatorService", "StudioDeviceSimulatorService", "StudioPublishService", "StudioScriptDebugEventListener", "StudioSdkService", "StudioService", "StudioTestService", "StudioUserService", "StudioWidgetsService", "StylingService", "SystemThemeService", "TaskScheduler", "TeamCreateData", "TeamCreatePublishService", "TeamCreateService", "Teams", "TelemetryService", "TeleportService", "TemporaryCageMeshProvider", "TemporaryScriptService", "TestService", "TextBoxService", "TextChatService", "TextService", "TextureGenerationService", "ThirdPartyUserService", "TimerService", "ToastNotificationService", "TouchInputService", "TraceRouteService", "TracerService", "TutorialService", "TweenService", "UGCAvatarService", "UGCValidationService", "UIDragDetectorService", "UniqueIdLookupService", "UnvalidatedAssetService", "UserGameSettings", "UserInputService", "UserService", "VRService", "VRStatusService", "VersionControlService", "VideoCaptureService", "VideoScreenCaptureService", "VideoService", "VirtualInputManager", "VirtualUser", "VisibilityCheckDispatcher", "Visit", "VisualizationModeService", "VoiceChatInternal", "VoiceChatService", "WebSocketService", "WebViewService", "WindowProtocolService", "WrapDeformMeshProvider"]}
+--#METADATA#{"CREATABLE_INSTANCES": ["AccessoryDescription", "Accoutrement", "Accessory", "Hat", "AdPortal", "AdvancedDragger", "Animation", "AnimationGraphDefinition", "CurveAnimation", "KeyframeSequence", "AnimationController", "AnimationNodeDefinition", "AnimationRigData", "Animator", "Annotation", "WorkspaceAnnotation", "Atmosphere", "Attachment", "Bone", "AudioAnalyzer", "AudioChannelMixer", "AudioChannelSplitter", "AudioChorus", "AudioCompressor", "AudioDeviceInput", "AudioDeviceOutput", "AudioDistortion", "AudioEcho", "AudioEmitter", "AudioEqualizer", "AudioFader", "AudioFilter", "AudioFlanger", "AudioGate", "AudioLimiter", "AudioListener", "AudioPitchShifter", "AudioPlayer", "AudioRecorder", "AudioReverb", "AudioSearchParams", "AudioSpeechToText", "AudioTextToSpeech", "AudioTremolo", "AudioWindSynthesizer", "AvatarAbilityRules", "AvatarAccessoryRules", "AvatarAnimationRules", "AvatarBodyRules", "AvatarClothingRules", "AvatarCollisionRules", "AvatarRules", "Backpack", "RemoteEvent", "UnreliableRemoteEvent", "WrapDeformer", "WrapLayer", "WrapTarget", "Beam", "BindableEvent", "BindableFunction", "BodyAngularVelocity", "BodyForce", "BodyGyro", "BodyPosition", "BodyThrust", "BodyVelocity", "RocketPropulsion", "BodyPartDescription", "Breakpoint", "BodyColors", "CharacterMesh", "Pants", "Shirt", "ShirtGraphic", "Skin", "ClickDetector", "DragDetector", "Clouds", "CompositeValueCurve", "Configuration", "AlignOrientation", "AlignPosition", "AngularVelocity", "AnimationConstraint", "BallSocketConstraint", "HingeConstraint", "LineForce", "LinearVelocity", "PlaneConstraint", "Plane", "RigidConstraint", "RodConstraint", "RopeConstraint", "CylindricalConstraint", "PrismaticConstraint", "SpringConstraint", "Torque", "TorsionSpringConstraint", "UniversalConstraint", "VectorForce", "HumanoidController", "SkateboardController", "VehicleController", "AirController", "ClimbController", "GroundController", "SwimController", "ControllerManager", "CustomEvent", "CustomEventReceiver", "CustomLog", "BlockMesh", "CylinderMesh", "FileMesh", "SpecialMesh", "DataStoreGetOptions", "DataStoreIncrementOptions", "DataStoreOptions", "DataStoreSetOptions", "DebuggerWatch", "Dialog", "DialogChoice", "DigitsRigDescription", "Dragger", "EulerRotationCurve", "ExperienceInviteOptions", "ExplorerFilter", "Explosion", "FaceControls", "Decal", "Texture", "Hole", "MotorFeature", "Fire", "FloatCurve", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "Folder", "GeneratedFolder", "ForceField", "FunctionalTest", "GetTextBoundsParams", "CanvasGroup", "Frame", "ImageButton", "TextButton", "ImageLabel", "TextLabel", "InputActionLabel", "RelativeGui", "ScrollingFrame", "TextBox", "TextChannelWindow", "VideoDisplay", "VideoFrame", "ViewportFrame", "BillboardGui", "ScreenGui", "GuiMain", "AdGui", "SurfaceGui", "FloorWire", "SelectionBox", "BoxHandleAdornment", "ConeHandleAdornment", "CylinderHandleAdornment", "ImageHandleAdornment", "LineHandleAdornment", "PyramidHandleAdornment", "SphereHandleAdornment", "WireframeHandleAdornment", "ParabolaAdornment", "SelectionSphere", "ArcHandles", "Handles", "SurfaceSelection", "SelectionPartLasso", "SelectionPointLasso", "Path2D", "HapticEffect", "HeightmapImporterService", "HiddenSurfaceRemovalAsset", "Highlight", "Humanoid", "HumanoidDescription", "HumanoidRigDescription", "IKControl", "InputAction", "InputBinding", "InputContext", "InternalSyncItem", "RotateP", "RotateV", "Glue", "ManualGlue", "ManualWeld", "Motor", "Motor6D", "Rotate", "Snap", "VelocityMotor", "Weld", "Keyframe", "KeyframeMarker", "PointLight", "SpotLight", "SurfaceLight", "LocalizationTable", "AuroraScript", "Script", "LocalScript", "ModuleScript", "MakeupDescription", "MarkerCurve", "MaterialVariant", "MemoryStoreService", "Message", "Hint", "NoCollisionConstraint", "Noise", "OperationGraph", "CornerWedgePart", "Part", "FlagStand", "Seat", "SkateboardPlatform", "SpawnLocation", "WedgePart", "MeshPart", "PartOperation", "IntersectOperation", "NegateOperation", "UnionOperation", "TrussPart", "VehicleSeat", "Camera", "ViewportCamera", "Model", "Actor", "HopperBin", "Tool", "Flag", "ProceduralModel", "WorldModel", "PartOperationAsset", "ParticleEmitter", "Path3D", "PathfindingLink", "PathfindingModifier", "Player", "PluginAction", "PluginCapabilities", "NumberPose", "Pose", "BloomEffect", "BlurEffect", "ColorCorrectionEffect", "ColorGradingEffect", "DepthOfFieldEffect", "SunRaysEffect", "ProximityPrompt", "ProximityPromptService", "RTAnimationTracker", "RealtimeMedia", "ReflectionMetadata", "ReflectionMetadataCallbacks", "ReflectionMetadataClasses", "ReflectionMetadataEnums", "ReflectionMetadataEvents", "ReflectionMetadataFunctions", "ReflectionMetadataClass", "ReflectionMetadataEnum", "ReflectionMetadataEnumItem", "ReflectionMetadataMember", "ReflectionMetadataProperties", "ReflectionMetadataYieldFunctions", "RemoteFunction", "RenderingTest", "RotationCurve", "AtmosphereSensor", "BuoyancySensor", "ControllerPartSensor", "FluidForceSensor", "Sky", "Smoke", "Sound", "ChorusSoundEffect", "CompressorSoundEffect", "DistortionSoundEffect", "EchoSoundEffect", "EqualizerSoundEffect", "FlangeSoundEffect", "PitchShiftSoundEffect", "ReverbSoundEffect", "TremoloSoundEffect", "SoundGroup", "Sparkles", "StandalonePluginScripts", "StarterGear", "StudioAttachment", "StudioCallout", "StyleRule", "StyleSheet", "StyleDerive", "StyleLink", "StyleQuery", "SurfaceAppearance", "Team", "TeleportOptions", "TerrainDetail", "TerrainRegion", "TestService", "TextChannel", "TextChatCommand", "TextChatMessageProperties", "BubbleChatMessageProperties", "TextGenerator", "TrackerStreamAnimation", "Trail", "Tween", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UICorner", "UIDragDetector", "UIFlexItem", "UIGradient", "UIGridLayout", "UIListLayout", "UIPageLayout", "UITableLayout", "UIPadding", "UIScale", "UIShadow", "UIStroke", "BinaryStringValue", "BoolValue", "BrickColorValue", "CFrameValue", "Color3Value", "DoubleConstrainedValue", "IntConstrainedValue", "IntValue", "NumberValue", "ObjectValue", "RayValue", "StringValue", "Vector3Value", "ValueCurve", "Vector3Curve", "VideoDeviceInput", "VideoPlayer", "VirtualInputManager", "VisualizationMode", "VisualizationModeCategory", "WeldConstraint", "Wire", "WrapTextureTransfer"], "SERVICES": ["AccountService", "AchievementService", "ActivityHistoryEventService", "AdService", "AnalyticsService", "AnimationClipProvider", "AnimationFromVideoCreatorService", "AnimationFromVideoCreatorStudioService", "AnnotationsService", "AppAgeSignalsService", "AppLifecycleObserverService", "AppRatingPromptService", "AppUpdateService", "AssetCounterService", "AssetDeliveryProxy", "AssetImportService", "AssetManagerService", "AssetQualityService", "AssetService", "AudioFocusService", "AuroraScriptService", "AuroraService", "AvatarChatService", "AvatarCreationService", "AvatarEditorService", "AvatarImportService", "AvatarSettings", "BadgeService", "CoreGui", "StarterGui", "BrowserService", "BugReporterService", "BulkImportService", "CacheableContentProvider", "HSRDataContentProvider", "MeshContentProvider", "SlimContentProvider", "SolidModelContentProvider", "CalloutService", "CaptureService", "ChangeHistoryService", "ChangeHistoryStreamingService", "Chat", "ClientStorageService", "CloudCRUDService", "CloudExecutionService", "ClusterPacketCache", "CollaboratorsService", "CollectionService", "CommerceService", "ConfigService", "ConfigureServerService", "ConnectivityService", "ContentProvider", "ContextActionService", "ControllerService", "CookiesService", "CoreGuiConfiguration", "CorePackages", "CoreScriptDebuggingManagerHelper", "CoreScriptSyncService", "CreationDBService", "CreatorStoreService", "CrossDMScriptChangeListener", "DataModelPatchService", "DataStoreService", "Debris", "DebugSettings", "DebuggablePluginWatcher", "DebuggerConnectionManager", "DebuggerManager", "DebuggerUIService", "DeferredAssetManagerService", "DesignFoundationsService", "DeviceDisplayService", "DeviceIdService", "DraftsService", "DraggerService", "EditableService", "EditorSourceService", "EncodingService", "EventIngestService", "ExampleV2Service", "ExperienceAuthService", "ExperienceNotificationService", "ExperienceService", "ExperienceStateCaptureService", "ExperienceStateRecordingService", "ExplorerServiceVisibilityService", "FaceAnimatorService", "FacialAgeEstimationService", "FacialAnimationRecordingService", "FacialAnimationStreamingServiceV2", "FeatureRestrictionManager", "FileManagerService", "FileSyncReplicationService", "FlagStandService", "FlyweightService", "CSGDictionaryService", "NonReplicatedCSGDictionaryService", "FriendService", "GamePassService", "GameSettings", "GamepadService", "GenerationService", "GenericChallengeService", "Geometry", "GeometryService", "GongService", "GroupService", "GuiService", "GuidRegistryService", "HapticService", "HarmonyService", "HeapProfilerService", "HeatmapQueryService", "HeatmapService", "HeightmapImporterService", "Hopper", "HttpRbxApiService", "HttpService", "ILegacyStudioBridge", "LegacyStudioBridge", "IXPService", "ImageScreenCaptureService", "IncrementalPatchBuilder", "InsertService", "InstanceExtensionsService", "InstanceFileSyncService", "InternalMessagingService", "InternalMessagingServiceVerifier", "InternalSyncService", "JointsService", "KeyboardService", "KeyframeSequenceProvider", "LanguageService", "Lighting", "LinkingService", "LiveScriptingService", "LiveSyncService", "LocalStorageService", "AppStorageService", "UserStorageService", "LocalizationService", "LodDataService", "LogReporterService", "LogService", "LoginService", "LuaSettings", "LuaWebService", "LuauExpressionService", "LuauScriptAnalyzerService", "MLModelDeliveryService", "MLService", "MarketplaceService", "MatchmakingService", "MaterialGenerationService", "MaterialService", "MemStorageService", "MemoryStoreService", "MessageBusService", "MessagingService", "MetaBreakpointManager", "MicroProfilerService", "ModerationService", "MouseService", "NetworkClient", "NetworkServer", "NetworkSettings", "NotificationService", "OmniRecommendationsService", "OpenCloudService", "Workspace", "PackageService", "PackageUIService", "Packages", "PartyEmulatorService", "PatchBundlerFileWatch", "PathfindingService", "PerformanceControlService", "PermissionsService", "PhysicsService", "PhysicsSettings", "PinShortcutService", "PlaceAssetIdsService", "PlaceStatsService", "PlacesService", "PlatformCloudStorageService", "PlatformFriendsService", "PlatformLibraries", "PlayerDataService", "PlayerEmulatorService", "PlayerHydrationService", "PlayerViewService", "Players", "PluginConnectionService", "PluginDebugService", "PluginGuiService", "PluginManagementService", "PluginPolicyService", "PointsService", "PolicyService", "PopLatencyService", "Preloaded", "ProceduralBehaviorSchedulerService", "ProcessInstancePhysicsService", "ProximityPromptService", "PublishService", "RbxAnalyticsService", "RecommendationService", "ReflectionService", "RemoteCommandService", "RemoteCursorService", "RemoteDebuggerServer", "RenderSettings", "ReplicatedFirst", "ReplicatedStorage", "RequestOrchestratorService", "RibbonNotificationService", "RobloxPluginGuiService", "RobloxReplicatedStorage", "RobloxServerStorage", "RolloutValidationService", "RomarkRbxAnalyticsService", "RomarkService", "RtMessagingService", "RunService", "RuntimeContentService", "RuntimeScriptService", "SafetyService", "SceneAnalysisService", "ScriptChangeService", "ScriptCloneWatcher", "ScriptCloneWatcherHelper", "ScriptCommitService", "ScriptContext", "ScriptDebuggerService", "ScriptEditorService", "ScriptProfilerService", "ScriptRegistrationService", "ScriptService", "Selection", "SelectionHighlightManager", "SerializationService", "ServerScriptService", "ServerStorage", "ServiceVisibilityService", "SessionCheckService", "SessionService", "SharedTableRegistry", "SlimAnimationReplicationService", "SlimDebugSettings", "SlimReplicationService", "SlimService", "SmoothVoxelsUpgraderService", "SnippetService", "SocialService", "SoundService", "SoundShimService", "SpawnerService", "StartPageService", "StarterPack", "StarterPlayer", "StartupMessageService", "Stats", "StopWatchReporter", "Studio", "StudioAssetService", "StudioCameraService", "StudioCaptureService", "StudioData", "StudioDeviceEmulatorService", "StudioDeviceSimulatorService", "StudioPublishService", "StudioScriptDebugEventListener", "StudioSdkService", "StudioService", "StudioTestService", "StudioUserService", "StudioWidgetsService", "StylingService", "SystemThemeService", "TaskScheduler", "TeamCreateData", "TeamCreatePublishService", "TeamCreateService", "Teams", "TelemetryService", "TeleportService", "TemporaryCageMeshProvider", "TemporaryScriptService", "TestService", "TextBoxService", "TextChatService", "TextService", "TextureGenerationService", "ThirdPartyUserService", "TimerService", "ToastNotificationService", "TouchInputService", "TraceRouteService", "TracerService", "TutorialService", "TweenService", "UGCAvatarService", "UGCValidationService", "UIDragDetectorService", "UniqueIdLookupService", "UnvalidatedAssetService", "UserGameSettings", "UserInputService", "UserService", "VRService", "VRStatusService", "VersionControlService", "VideoCaptureService", "VideoScreenCaptureService", "VideoService", "VirtualInputManager", "VirtualUser", "VisibilityCheckDispatcher", "Visit", "VisualizationModeService", "VoiceChatInternal", "VoiceChatService", "WebSocketService", "WebViewService", "WindowProtocolService", "WrapDeformMeshProvider"]}
 
 
 type ContentId = string
@@ -64,6 +64,7 @@ type OpenCloudModel = any
 type ProductIdentifierArray = any
 type RankedItemArray = any
 type ReplicationPV = any
+type ScopedInstanceIdentity = any
 type SharedString = any
 type SystemAddress = any
 type UniqueId = any
@@ -589,6 +590,14 @@ declare extern type EnumAppUpdateStatus_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumAppUpdateStatus?
 	function FromValue(self, Value: number): EnumAppUpdateStatus?
 end
+declare extern type EnumApplyShadowMode extends EnumItem with end
+declare extern type EnumApplyShadowMode_INTERNAL extends Enum with
+	Shape: EnumApplyShadowMode
+	Text: EnumApplyShadowMode
+	function GetEnumItems(self): { EnumApplyShadowMode }
+	function FromName(self, Name: string): EnumApplyShadowMode?
+	function FromValue(self, Value: number): EnumApplyShadowMode?
+end
 declare extern type EnumApplyStrokeMode extends EnumItem with end
 declare extern type EnumApplyStrokeMode_INTERNAL extends Enum with
 	Border: EnumApplyStrokeMode
@@ -696,7 +705,6 @@ declare extern type EnumAssetType_INTERNAL extends Enum with
 	TextDocument: EnumAssetType
 	Torso: EnumAssetType
 	Video: EnumAssetType
-	VoxelFragment: EnumAssetType
 	WaistAccessory: EnumAssetType
 	WalkAnimation: EnumAssetType
 	function GetEnumItems(self): { EnumAssetType }
@@ -757,6 +765,14 @@ declare extern type EnumAudioFilterType_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumAudioFilterType }
 	function FromName(self, Name: string): EnumAudioFilterType?
 	function FromValue(self, Value: number): EnumAudioFilterType?
+end
+declare extern type EnumAudioPositionType extends EnumItem with end
+declare extern type EnumAudioPositionType_INTERNAL extends Enum with
+	Instance: EnumAudioPositionType
+	Parent: EnumAudioPositionType
+	function GetEnumItems(self): { EnumAudioPositionType }
+	function FromName(self, Name: string): EnumAudioPositionType?
+	function FromValue(self, Value: number): EnumAudioPositionType?
 end
 declare extern type EnumAudioSimulationFidelity extends EnumItem with end
 declare extern type EnumAudioSimulationFidelity_INTERNAL extends Enum with
@@ -1873,6 +1889,16 @@ declare extern type EnumCustomCameraMode_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumCustomCameraMode?
 	function FromValue(self, Value: number): EnumCustomCameraMode?
 end
+declare extern type EnumDataModelChangeType extends EnumItem with end
+declare extern type EnumDataModelChangeType_INTERNAL extends Enum with
+	Add: EnumDataModelChangeType
+	AddPackage: EnumDataModelChangeType
+	Modify: EnumDataModelChangeType
+	Remove: EnumDataModelChangeType
+	function GetEnumItems(self): { EnumDataModelChangeType }
+	function FromName(self, Name: string): EnumDataModelChangeType?
+	function FromValue(self, Value: number): EnumDataModelChangeType?
+end
 declare extern type EnumDataModelExtractorFileType extends EnumItem with end
 declare extern type EnumDataModelExtractorFileType_INTERNAL extends Enum with
 	FirstSlice: EnumDataModelExtractorFileType
@@ -2790,6 +2816,16 @@ declare extern type EnumFriendStatus_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumFriendStatus?
 	function FromValue(self, Value: number): EnumFriendStatus?
 end
+declare extern type EnumFrustumStreamingMode extends EnumItem with end
+declare extern type EnumFrustumStreamingMode_INTERNAL extends Enum with
+	Automatic: EnumFrustumStreamingMode
+	Default: EnumFrustumStreamingMode
+	Disabled: EnumFrustumStreamingMode
+	Enabled: EnumFrustumStreamingMode
+	function GetEnumItems(self): { EnumFrustumStreamingMode }
+	function FromName(self, Name: string): EnumFrustumStreamingMode?
+	function FromValue(self, Value: number): EnumFrustumStreamingMode?
+end
 declare extern type EnumFunctionalTestResult extends EnumItem with end
 declare extern type EnumFunctionalTestResult_INTERNAL extends Enum with
 	Error: EnumFunctionalTestResult
@@ -2840,6 +2876,15 @@ declare extern type EnumGearType_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumGearType }
 	function FromName(self, Name: string): EnumGearType?
 	function FromValue(self, Value: number): EnumGearType?
+end
+declare extern type EnumGenerateMomentTextResult extends EnumItem with end
+declare extern type EnumGenerateMomentTextResult_INTERNAL extends Enum with
+	Failed: EnumGenerateMomentTextResult
+	Pending: EnumGenerateMomentTextResult
+	Success: EnumGenerateMomentTextResult
+	function GetEnumItems(self): { EnumGenerateMomentTextResult }
+	function FromName(self, Name: string): EnumGenerateMomentTextResult?
+	function FromValue(self, Value: number): EnumGenerateMomentTextResult?
 end
 declare extern type EnumGenre extends EnumItem with end
 declare extern type EnumGenre_INTERNAL extends Enum with
@@ -3173,6 +3218,7 @@ declare extern type EnumImageCombineType_INTERNAL extends Enum with
 	Multiply: EnumImageCombineType
 	NormalMapBlend: EnumImageCombineType
 	Overwrite: EnumImageCombineType
+	Subtract: EnumImageCombineType
 	function GetEnumItems(self): { EnumImageCombineType }
 	function FromName(self, Name: string): EnumImageCombineType?
 	function FromValue(self, Value: number): EnumImageCombineType?
@@ -3266,6 +3312,7 @@ end
 declare extern type EnumInternalVideoUsage extends EnumItem with end
 declare extern type EnumInternalVideoUsage_INTERNAL extends Enum with
 	Default: EnumInternalVideoUsage
+	FeatureTileAd: EnumInternalVideoUsage
 	HomeCarousel: EnumInternalVideoUsage
 	WatchPage: EnumInternalVideoUsage
 	function GetEnumItems(self): { EnumInternalVideoUsage }
@@ -3933,6 +3980,17 @@ declare extern type EnumMembershipType_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumMembershipType }
 	function FromName(self, Name: string): EnumMembershipType?
 	function FromValue(self, Value: number): EnumMembershipType?
+end
+declare extern type EnumMeshAttribute extends EnumItem with end
+declare extern type EnumMeshAttribute_INTERNAL extends Enum with
+	Color: EnumMeshAttribute
+	Face: EnumMeshAttribute
+	Normal: EnumMeshAttribute
+	UV: EnumMeshAttribute
+	Vertex: EnumMeshAttribute
+	function GetEnumItems(self): { EnumMeshAttribute }
+	function FromName(self, Name: string): EnumMeshAttribute?
+	function FromValue(self, Value: number): EnumMeshAttribute?
 end
 declare extern type EnumMeshPartDetailLevel extends EnumItem with end
 declare extern type EnumMeshPartDetailLevel_INTERNAL extends Enum with
@@ -5594,13 +5652,38 @@ declare extern type EnumSizeConstraint_INTERNAL extends Enum with
 end
 declare extern type EnumSlimTintMode extends EnumItem with end
 declare extern type EnumSlimTintMode_INTERNAL extends Enum with
+	ContentId: EnumSlimTintMode
 	LOD: EnumSlimTintMode
+	MeshResourcePtr: EnumSlimTintMode
 	Meshes: EnumSlimTintMode
 	None: EnumSlimTintMode
+	TranscoderStatus: EnumSlimTintMode
 	Zone: EnumSlimTintMode
 	function GetEnumItems(self): { EnumSlimTintMode }
 	function FromName(self, Name: string): EnumSlimTintMode?
 	function FromValue(self, Value: number): EnumSlimTintMode?
+end
+declare extern type EnumSlimTranscoderStatus extends EnumItem with end
+declare extern type EnumSlimTranscoderStatus_INTERNAL extends Enum with
+	Failed: EnumSlimTranscoderStatus
+	InProgress: EnumSlimTranscoderStatus
+	NoHash: EnumSlimTranscoderStatus
+	NotUploaded: EnumSlimTranscoderStatus
+	Succeeded: EnumSlimTranscoderStatus
+	Unknown: EnumSlimTranscoderStatus
+	Uploaded: EnumSlimTranscoderStatus
+	function GetEnumItems(self): { EnumSlimTranscoderStatus }
+	function FromName(self, Name: string): EnumSlimTranscoderStatus?
+	function FromValue(self, Value: number): EnumSlimTranscoderStatus?
+end
+declare extern type EnumSlimViewContext extends EnumItem with end
+declare extern type EnumSlimViewContext_INTERNAL extends Enum with
+	Editor: EnumSlimViewContext
+	ImGui: EnumSlimViewContext
+	Player: EnumSlimViewContext
+	function GetEnumItems(self): { EnumSlimViewContext }
+	function FromName(self, Name: string): EnumSlimViewContext?
+	function FromValue(self, Value: number): EnumSlimViewContext?
 end
 declare extern type EnumSolidPrimitiveType extends EnumItem with end
 declare extern type EnumSolidPrimitiveType_INTERNAL extends Enum with
@@ -6807,6 +6890,15 @@ declare extern type EnumUserInputType_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumUserInputType?
 	function FromValue(self, Value: number): EnumUserInputType?
 end
+declare extern type EnumUserNewReturningStatus extends EnumItem with end
+declare extern type EnumUserNewReturningStatus_INTERNAL extends Enum with
+	New: EnumUserNewReturningStatus
+	Returning: EnumUserNewReturningStatus
+	Unknown: EnumUserNewReturningStatus
+	function GetEnumItems(self): { EnumUserNewReturningStatus }
+	function FromName(self, Name: string): EnumUserNewReturningStatus?
+	function FromValue(self, Value: number): EnumUserNewReturningStatus?
+end
 declare extern type EnumUserReturnStatus extends EnumItem with end
 declare extern type EnumUserReturnStatus_INTERNAL extends Enum with
 	New: EnumUserReturnStatus
@@ -6907,6 +6999,14 @@ declare extern type EnumVelocityConstraintMode_INTERNAL extends Enum with
 	function GetEnumItems(self): { EnumVelocityConstraintMode }
 	function FromName(self, Name: string): EnumVelocityConstraintMode?
 	function FromValue(self, Value: number): EnumVelocityConstraintMode?
+end
+declare extern type EnumVerifiedLevel extends EnumItem with end
+declare extern type EnumVerifiedLevel_INTERNAL extends Enum with
+	High: EnumVerifiedLevel
+	Low: EnumVerifiedLevel
+	function GetEnumItems(self): { EnumVerifiedLevel }
+	function FromName(self, Name: string): EnumVerifiedLevel?
+	function FromValue(self, Value: number): EnumVerifiedLevel?
 end
 declare extern type EnumVerticalAlignment extends EnumItem with end
 declare extern type EnumVerticalAlignment_INTERNAL extends Enum with
@@ -7177,6 +7277,15 @@ declare extern type EnumWhisperChatPrivacyMode_INTERNAL extends Enum with
 	function FromName(self, Name: string): EnumWhisperChatPrivacyMode?
 	function FromValue(self, Value: number): EnumWhisperChatPrivacyMode?
 end
+declare extern type EnumWindSoundProfile extends EnumItem with end
+declare extern type EnumWindSoundProfile_INTERNAL extends Enum with
+	Foliage: EnumWindSoundProfile
+	Turbulence: EnumWindSoundProfile
+	Whistle: EnumWindSoundProfile
+	function GetEnumItems(self): { EnumWindSoundProfile }
+	function FromName(self, Name: string): EnumWindSoundProfile?
+	function FromValue(self, Value: number): EnumWindSoundProfile?
+end
 declare extern type EnumWindowState extends EnumItem with end
 declare extern type EnumWindowState_INTERNAL extends Enum with
 	Maximized: EnumWindowState
@@ -7292,6 +7401,7 @@ type ENUM_LIST = {
 	AppShellActionType: EnumAppShellActionType_INTERNAL,
 	AppShellFeature: EnumAppShellFeature_INTERNAL,
 	AppUpdateStatus: EnumAppUpdateStatus_INTERNAL,
+	ApplyShadowMode: EnumApplyShadowMode_INTERNAL,
 	ApplyStrokeMode: EnumApplyStrokeMode_INTERNAL,
 	AspectType: EnumAspectType_INTERNAL,
 	AssetCreatorType: EnumAssetCreatorType_INTERNAL,
@@ -7303,6 +7413,7 @@ type ENUM_LIST = {
 	AudioCaptureMode: EnumAudioCaptureMode_INTERNAL,
 	AudioChannelLayout: EnumAudioChannelLayout_INTERNAL,
 	AudioFilterType: EnumAudioFilterType_INTERNAL,
+	AudioPositionType: EnumAudioPositionType_INTERNAL,
 	AudioSimulationFidelity: EnumAudioSimulationFidelity_INTERNAL,
 	AudioSubType: EnumAudioSubType_INTERNAL,
 	AudioWindowSize: EnumAudioWindowSize_INTERNAL,
@@ -7399,6 +7510,7 @@ type ENUM_LIST = {
 	CreatorTypeFilter: EnumCreatorTypeFilter_INTERNAL,
 	CurrencyType: EnumCurrencyType_INTERNAL,
 	CustomCameraMode: EnumCustomCameraMode_INTERNAL,
+	DataModelChangeType: EnumDataModelChangeType_INTERNAL,
 	DataModelExtractorFileType: EnumDataModelExtractorFileType_INTERNAL,
 	DataStoreRequestType: EnumDataStoreRequestType_INTERNAL,
 	DebugBreakModeType: EnumDebugBreakModeType_INTERNAL,
@@ -7478,11 +7590,13 @@ type ENUM_LIST = {
 	FramerateManagerMode: EnumFramerateManagerMode_INTERNAL,
 	FriendRequestEvent: EnumFriendRequestEvent_INTERNAL,
 	FriendStatus: EnumFriendStatus_INTERNAL,
+	FrustumStreamingMode: EnumFrustumStreamingMode_INTERNAL,
 	FunctionalTestResult: EnumFunctionalTestResult_INTERNAL,
 	GameAvatarType: EnumGameAvatarType_INTERNAL,
 	GamepadType: EnumGamepadType_INTERNAL,
 	GearGenreSetting: EnumGearGenreSetting_INTERNAL,
 	GearType: EnumGearType_INTERNAL,
+	GenerateMomentTextResult: EnumGenerateMomentTextResult_INTERNAL,
 	Genre: EnumGenre_INTERNAL,
 	GradientTileMode: EnumGradientTileMode_INTERNAL,
 	GradientType: EnumGradientType_INTERNAL,
@@ -7558,6 +7672,7 @@ type ENUM_LIST = {
 	Material: EnumMaterial_INTERNAL,
 	MaterialPattern: EnumMaterialPattern_INTERNAL,
 	MembershipType: EnumMembershipType_INTERNAL,
+	MeshAttribute: EnumMeshAttribute_INTERNAL,
 	MeshPartDetailLevel: EnumMeshPartDetailLevel_INTERNAL,
 	MeshPartHeadsAndAccessories: EnumMeshPartHeadsAndAccessories_INTERNAL,
 	MeshScaleUnit: EnumMeshScaleUnit_INTERNAL,
@@ -7712,6 +7827,8 @@ type ENUM_LIST = {
 	SimulationMode: EnumSimulationMode_INTERNAL,
 	SizeConstraint: EnumSizeConstraint_INTERNAL,
 	SlimTintMode: EnumSlimTintMode_INTERNAL,
+	SlimTranscoderStatus: EnumSlimTranscoderStatus_INTERNAL,
+	SlimViewContext: EnumSlimViewContext_INTERNAL,
 	SolidPrimitiveType: EnumSolidPrimitiveType_INTERNAL,
 	SolverConvergenceMetricType: EnumSolverConvergenceMetricType_INTERNAL,
 	SolverConvergenceVisualizationMode: EnumSolverConvergenceVisualizationMode_INTERNAL,
@@ -7810,6 +7927,7 @@ type ENUM_LIST = {
 	UserIdMode: EnumUserIdMode_INTERNAL,
 	UserInputState: EnumUserInputState_INTERNAL,
 	UserInputType: EnumUserInputType_INTERNAL,
+	UserNewReturningStatus: EnumUserNewReturningStatus_INTERNAL,
 	UserReturnStatus: EnumUserReturnStatus_INTERNAL,
 	VRComfortSetting: EnumVRComfortSetting_INTERNAL,
 	VRControllerModelMode: EnumVRControllerModelMode_INTERNAL,
@@ -7821,6 +7939,7 @@ type ENUM_LIST = {
 	VRTouchpad: EnumVRTouchpad_INTERNAL,
 	VRTouchpadMode: EnumVRTouchpadMode_INTERNAL,
 	VelocityConstraintMode: EnumVelocityConstraintMode_INTERNAL,
+	VerifiedLevel: EnumVerifiedLevel_INTERNAL,
 	VerticalAlignment: EnumVerticalAlignment_INTERNAL,
 	VerticalScrollBarPosition: EnumVerticalScrollBarPosition_INTERNAL,
 	VibrationMotor: EnumVibrationMotor_INTERNAL,
@@ -7846,6 +7965,7 @@ type ENUM_LIST = {
 	WeldConstraintPreserve: EnumWeldConstraintPreserve_INTERNAL,
 	WhenUserFirstPlayed: EnumWhenUserFirstPlayed_INTERNAL,
 	WhisperChatPrivacyMode: EnumWhisperChatPrivacyMode_INTERNAL,
+	WindSoundProfile: EnumWindSoundProfile_INTERNAL,
 	WindowState: EnumWindowState_INTERNAL,
 	WrapLayerAutoSkin: EnumWrapLayerAutoSkin_INTERNAL,
 	WrapLayerDebugMode: EnumWrapLayerDebugMode_INTERNAL,
@@ -8397,6 +8517,12 @@ type BrushConfig = {
     Decal : EditableImage
 }
 
+type SampleImageProjectedBrushConfig = {
+    AlphaBlendType : EnumImageAlphaType,
+    ColorBlendType : EnumImageCombineType,
+    FadeAngle : number
+}
+
 type BanConfigType = {
     Duration: number,
     DisplayReason: string,
@@ -8902,6 +9028,12 @@ type VirtualInputPointerAction = {
 
 type BatchDataStoreGetOptions = { }
 
+type CameraState = {
+    CFrame: CFrame,
+    FieldOfView: number,
+    ViewportSize: Vector2,
+}
+
 
 type ReflectedClassOrNil = ReflectedClass?
 type ReflectedClasses = { ReflectedClass }
@@ -8945,6 +9077,12 @@ declare extern type ConfigSnapshot extends Object with
 	function Refresh(self): nil
 end
 
+declare extern type DataModelDiff extends Object with
+	function GetChangeType(self, identity: ScopedInstanceIdentity): EnumDataModelChangeType?
+	function GetIdentities(self): { any }
+	function GetPropertyNames(self, identity: ScopedInstanceIdentity): { any }
+end
+
 declare extern type EditableImage extends Object with
 	Size: Vector2
 	function Destroy(self): nil
@@ -8956,6 +9094,7 @@ declare extern type EditableImage extends Object with
 	function DrawRectangle(self, position: Vector2, size: Vector2, color: Color3, transparency: number, combineType: EnumImageCombineType): nil
 	function DrawTriangle(self, p1: Vector2, p2: Vector2, p3: Vector2, color: Color3, transparency: number): nil
 	function ReadPixelsBuffer(self, position: Vector2, size: Vector2): buffer
+	function SampleImageProjected(self, sourceMesh: EditableMesh, sourceTexture: EditableImage, projectionConfig: { [string]: any }, brushConfig: { [string]: any }): nil
 	function WritePixelsBuffer(self, position: Vector2, size: Vector2, buffer: buffer): nil
 end
 
@@ -8972,6 +9111,15 @@ declare extern type EditableMesh extends Object with
 	function AddTriangle(self, vertexId0: number, vertexId1: number, vertexId2: number): number
 	function AddUV(self, uv: Vector2): number
 	function AddVertex(self, p: Vector3): number
+	function BatchAdd(self, attr: EnumMeshAttribute, data: { any }): { any }
+	function BatchGetFaceAttributes(self, attr: EnumMeshAttribute, faceIds: { any }): { any }
+	function BatchGetValues(self, ids: { any }): ...any
+	function BatchGetVertexAttributes(self, attr: EnumMeshAttribute, vertexIds: { any }): { any }
+	function BatchGetVertexFaceAttributes(self, attr: EnumMeshAttribute, vertexIds: { any }, faceIds: { any }): { any }
+	function BatchRemove(self, ids: { any }): nil
+	function BatchSetFaceAttributes(self, faceIds: { any }, attrIdArrays: { any }): nil
+	function BatchSetValues(self, ids: { any }, values: { any }): nil
+	function BatchSetVertexFaceAttributes(self, vertexIds: { any }, faceIds: { any }, attrIds: { any }): nil
 	function Clear(self): nil
 	function Destroy(self): nil
 	function FindClosestPointOnSurface(self, point: Vector3): ...any
@@ -9198,6 +9346,7 @@ declare extern type AdService extends Instance with
 	function GetUniversalAppAdsEligibility(self): { [string]: any }
 	function HandleWhyThisAdClicked(self, advertiserName: string, payerName: string): nil
 	function HideEudsaDisclosure(self): nil
+	function IsAdLoaded(self, adFormat: EnumAdFormat): boolean
 	function OnDemandVideoCompleteFromUI(self, result: EnumShowAdResult, encryptedAdTrackingData: string, encryptionMetadata: string, rewardDetails: string): nil
 	function RegisterAdOpportunityAsync(self, instance: Instance, placementId: number?): nil
 	function RegisterDisclosureButton(self, disclosureButton: GuiButton, adIntegrationPlacementId: string): nil
@@ -9310,6 +9459,7 @@ declare extern type AnimationNodeDefinition extends Instance with
 end
 
 declare extern type AnimationRigData extends Instance with
+	function Dump(self): string
 	function GetLabels(self): { any }
 	function GetNames(self): { any }
 	function GetParents(self): { any }
@@ -9494,7 +9644,7 @@ declare extern type AssetImportService extends Instance with
 	@[deprecated {use = "AssetImportService:UploadVersionedAssetFromPathAsync"}]
 		function UploadAssetFromPathAsync(self, filepath: string, createAssetRequest: { [string]: any }): ...any
 	SingleFileChanged: RBXScriptSignal<string>
-	StartSingleMeshImport: RBXScriptSignal<string>
+	StartSingleMeshImport: RBXScriptSignal<(string, number)>
 	function GetAllPresets(self): { [string]: any }
 	function GetFilesInDirAsync(self, path: string): { any }
 	function GetPreset(self, name: string): { [string]: any }
@@ -9551,6 +9701,7 @@ declare extern type AssetQualityService extends Instance with
 	function FetchAssetQualitySummaryFromGltfAsync(self, gltfData: string, desiredQualityChecks: { any }): { [string]: any }
 	function FetchAssetQualitySummaryFromJobIdAsync(self, jobId: string, desiredQualityChecks: { any }): { [string]: any }
 	function FetchAssetQualityValidationEntriesFromModelsAsync(self, models: { any }, assetTypeIds: { any }, settings: { [string]: any }): { [string]: any }
+	function FetchAssetQualityValidationRawFromModelsAsync(self, models: { any }, assetTypeIds: { any }, settings: { [string]: any }): { [string]: any }
 	function FetchAssetQualityVisualizationDataFromUrlAsync(self, visualizationUrl: string): { [string]: any }
 	function GenerateAssetQualityGltfFromInstanceAsync(self, uploadModel: Model): string
 end
@@ -9576,6 +9727,7 @@ declare extern type AssetService extends Instance with
 	function CreateDataModelContentAsync(self, content: Content, options: { [string]: any }?): ...any
 	function CreateEditableImage(self, editableImageOptions: { [string]: any }?): EditableImage
 	function CreateEditableImageAsync(self, content: Content, editableImageOptions: { [string]: any }?): EditableImage
+	function CreateEditableImageFromDownloadAsync(self, url: string): EditableImage
 	function CreateEditableMesh(self, editableMeshOptions: { [string]: any }?): EditableMesh
 	function CreateEditableMeshAsync(self, content: Content, editableMeshOptions: { [string]: any }?): EditableMesh
 	function CreateMeshPartAsync(self, meshContent: Content, options: { [string]: any }?): MeshPart
@@ -9947,9 +10099,12 @@ end
 
 declare extern type AudioSpeechToText extends Instance with
 	DictationEnabled: boolean
+	DisableVoiceDetection: boolean
+	EnableVolumeCheck: boolean
 	Enabled: boolean
 	Text: string
 	VoiceDetected: boolean
+	VoiceDetectedOverride: boolean
 	WiringChanged: RBXScriptSignal<(boolean, string, Wire, Instance)>
 	function GetConnectedWires(self, pin: string): { Instance }
 	function GetInputPins(self): { any }
@@ -9976,6 +10131,7 @@ declare extern type AudioTextToSpeech extends Instance with
 	function GetOutputPins(self): { any }
 	function GetWaveformAsync(self, timeRange: NumberRange, samples: number): { any }
 	function LoadAsync(self): EnumAssetFetchStatus
+	function LoadPlatformAsync(self): EnumAssetFetchStatus
 	function Pause(self): nil
 	function Play(self): nil
 	function Unload(self): nil
@@ -9995,6 +10151,18 @@ declare extern type AudioTremolo extends Instance with
 	function GetOutputPins(self): { any }
 end
 
+declare extern type AudioWindSynthesizer extends Instance with
+	Enabled: boolean
+	PositionInstance: Instance
+	PositionType: EnumAudioPositionType
+	Profile: EnumWindSoundProfile
+	Volume: number
+	WiringChanged: RBXScriptSignal<(boolean, string, Wire, Instance)>
+	function GetConnectedWires(self, pin: string): { Instance }
+	function GetInputPins(self): { any }
+	function GetOutputPins(self): { any }
+end
+
 declare extern type AuroraScriptObject extends Instance with
 	FrameId: number
 	LODLevel: number
@@ -10004,7 +10172,6 @@ declare extern type AuroraScriptObject extends Instance with
 end
 
 declare extern type AuroraScriptService extends Instance with
-	function CreateCollection(self, query: string, root: Instance?): CollectionHandle
 	function FindBinding(self, instance: Instance, scriptName: string): Object
 	function FindBindings(self, instance: Instance): { [string]: any }
 	function GetAllCollections(self): { any }
@@ -10198,6 +10365,7 @@ end
 declare extern type AvatarCreationService extends Instance with
 	AvatarAssetModerationCompleted: RBXScriptSignal<(number, EnumModerationStatus)>
 	AvatarModerationCompleted: RBXScriptSignal<(number, EnumModerationStatus)>
+	AvatarOutfitModerationCompleted: RBXScriptSignal<(number, EnumModerationStatus, EnumOutfitType)>
 	OpenSelfieConsent: RBXScriptSignal<()>
 	OpenSelfieQRCode: RBXScriptSignal<(string, string)>
 	UgcValidationFailure: RBXScriptSignal<(string, string)>
@@ -10403,11 +10571,16 @@ end
 
 declare extern type MaterialImportData extends BaseImportData with
 	DiffuseFilePath: string
+	DiffuseVersionedAssetId: number
 	EmissiveFilePath: string
+	EmissiveVersionedAssetId: number
 	IsPbr: boolean
 	MetalnessFilePath: string
+	MetalnessVersionedAssetId: number
 	NormalFilePath: string
+	NormalVersionedAssetId: number
 	RoughnessFilePath: string
+	RoughnessVersionedAssetId: number
 end
 
 declare extern type MeshImportData extends BaseImportData with
@@ -10431,6 +10604,7 @@ declare extern type MeshImportData extends BaseImportData with
 	OuterCageFarExtendedFromMeshPreview: boolean
 	PolygonCount: number
 	UseImportedPivot: boolean
+	VersionedAssetId: number
 end
 
 declare extern type RootImportData extends BaseImportData with
@@ -10457,7 +10631,6 @@ declare extern type RootImportData extends BaseImportData with
 	ScaleUnit: EnumMeshScaleUnit
 	UseSceneOriginAsPivot: boolean
 	UsesCages: boolean
-	ValidateUgcBody: boolean
 	VersionedAssetId: number
 	WorldForward: EnumNormalId
 	WorldUp: EnumNormalId
@@ -10746,12 +10919,14 @@ declare extern type CaptureService extends Instance with
 	VideoCaptureInProgress: RBXScriptSignal<(boolean, string)>
 	function CanCaptureVideo(self): boolean
 	function CaptureScreenshot(self, onCaptureReady: ((...any) -> ...any)): nil
+	function CheckMomentTextStatusAsync(self, token: string): ...any
 	function CheckUploadCaptureStatusAsync(self, token: string): ...any
 	function CreatePostAsync(self, pathArr: { any }, caption: string): { [string]: any }
 	function DeleteCapture(self, capturePath: string): nil
 	function DeleteCapturesAsync(self, pathArr: { any }): number
 	function DeleteVideoCapture(self, videoCapture: VideoCapture): nil
 	function DeleteVideoCaptureAsync(self, videoCapture: VideoCapture): boolean
+	function GenerateMomentTextAsync(self, capture: Capture): ...any
 	function GetCaptureFilePathAsync(self, captureContent: Content): string
 	function GetCaptureSizeAsync(self, captureContent: Content): Vector2
 	function GetCaptureStorageSizeAsync(self, pathArr: { any }): number
@@ -10782,6 +10957,7 @@ declare extern type CaptureService extends Instance with
 	function SaveScreenshotCapture(self, additionalInfo: string?): nil
 	function SaveVideoCaptureToExternalStorage(self, videoCapture: VideoCapture): nil
 	function StartUploadCaptureAsync(self, capture: Capture): ...any
+	function StartUploadCaptureForSupportTicketAsync(self, capture: Capture): ...any
 	function StartVideoCaptureAsync(self, onCaptureReady: (capture: VideoCapture) -> (), params: CaptureParams): EnumVideoCaptureStartedResult
 	function StartVideoCaptureInternalAsync(self): EnumVideoCaptureStartedResult
 	function StopVideoCapture(self): nil
@@ -10790,6 +10966,7 @@ declare extern type CaptureService extends Instance with
 	function TakeScreenshotCaptureAsync(self, onCaptureReady: ((...any) -> ...any), captureParams: { [string]: any }?): nil
 	function UploadCaptureAndPostMoment(self, capture: Capture, momentMetadata: { [string]: any }?, feedRegistrationInfo: { [string]: any }?): nil
 	function UploadCaptureAsync(self, capture: Capture): ...any
+	function UploadPostAsync(self, capture: Capture, postMetadata: { [string]: any }?): { [string]: any }
 end
 
 declare extern type ChangeHistoryService extends Instance with
@@ -11001,9 +11178,12 @@ declare extern type CollectionService extends Instance with
 	TagAdded: RBXScriptSignal<string>
 	TagRemoved: RBXScriptSignal<string>
 	function AddTag(self, instance: Instance, tag: string): nil
+	function CreateCollection(self, query: string, root: Instance?): CollectionHandle
 	function GetAllTags(self): { string }
 	function GetInstanceAddedSignal(self, tag: string): RBXScriptSignal<Instance>
 	function GetInstanceRemovedSignal(self, tag: string): RBXScriptSignal<Instance>
+	function GetTagAddedSignal(self, instance: Instance): RBXScriptSignal
+	function GetTagRemovedSignal(self, instance: Instance): RBXScriptSignal
 	function GetTagged(self, tag: string): { Instance }
 	function GetTags(self, instance: Instance): { string }
 	function HasTag(self, instance: Instance, tag: string): boolean
@@ -11700,7 +11880,11 @@ declare extern type DebuggerWatch extends Instance with
 end
 
 declare extern type DeferredAssetManagerService extends Instance with
+	JoiningPlaceId: number
+	JoiningUniverseId: number
 	PrefetchDownloadStatusChanged: RBXScriptSignal<EnumPrefetchDownloadStatus>
+	PregameLoadingScreenOnly: boolean
+	function CancelPrefetch(self): nil
 	function GetPrefetchDownloadStatus(self): EnumPrefetchDownloadStatus
 end
 
@@ -11843,6 +12027,7 @@ declare extern type DraggerService extends Instance with
 	PivotSnapToGeometry: boolean
 	ShowHover: boolean
 	ShowPivotIndicator: boolean
+	UseBoundingBoxes: boolean
 end
 
 declare extern type EditableService extends Instance with
@@ -12432,6 +12617,7 @@ declare extern type ImageButton extends GuiButton with
 	ImageRectSize: Vector2
 	ImageTransparency: number
 	IsLoaded: boolean
+	LocalizedImageContent: Content
 	PressedImage: ContentId
 	PressedImageContent: Content
 	ResampleMode: EnumResamplerMode
@@ -12483,6 +12669,7 @@ declare extern type ImageLabel extends GuiLabel with
 	ImageRectSize: Vector2
 	ImageTransparency: number
 	IsLoaded: boolean
+	LocalizedImageContent: Content
 	ResampleMode: EnumResamplerMode
 	ScaleType: EnumScaleType
 	SliceCenter: Rect
@@ -12518,6 +12705,21 @@ declare extern type TextLabel extends GuiLabel with
 	TextXAlignment: EnumTextXAlignment
 	TextYAlignment: EnumTextYAlignment
 	function SetTextFromInput(self, text: string): nil
+end
+
+declare extern type InputActionLabel extends GuiObject with
+	FontFace: Font
+	ImageColor3: Color3
+	ImageTransparency: number
+	InputAction: InputAction
+	ResolvedImageContent: Content
+	ResolvedText: string
+	TextColor3: Color3
+	TextSize: number
+	TextTransparency: number
+	TextWrapped: boolean
+	TextXAlignment: EnumTextXAlignment
+	TextYAlignment: EnumTextYAlignment
 end
 
 declare extern type RelativeGui extends GuiObject with
@@ -12725,6 +12927,7 @@ declare extern type ScreenGui extends LayerCollector with
 	ClipToDeviceSafeArea: boolean
 	DisplayOrder: number
 	IgnoreGuiInset: boolean
+	IgnoresTitleBarReservation: boolean
 	OnTopOfCoreBlur: boolean
 	SafeAreaCompatibility: EnumSafeAreaCompatibility
 	ScreenInsets: EnumScreenInsets
@@ -12744,7 +12947,6 @@ declare extern type AdGui extends SurfaceGuiBase with
 	EnableVideoAds: boolean
 	FallbackImage: ContentId
 	FallbackImageContent: Content
-	OnAdEvent: (eventInfo: { [string]: any }) -> boolean
 	Status: EnumAdUnitStatus
 	adGuiStateChanged: RBXScriptSignal<any>
 	function GetSingleReportAdInfo(self): { [any]: any }
@@ -13023,6 +13225,7 @@ declare extern type GuiService extends Instance with
 	function GetResolutionScale(self): number
 	function GetSafeZoneOffsets(self): { [string]: any }
 	function GetScreenResolution(self): Vector2
+	function GetUIScaleMultiplier(self): number
 	function GetUiMessage(self): string
 	function InspectPlayerFromHumanoidDescription(self, humanoidDescription: HumanoidDescription, name: string): nil
 	function InspectPlayerFromUserId(self, userId: (User | number)): nil
@@ -13046,6 +13249,7 @@ declare extern type GuiService extends Instance with
 	function SetPurchasePromptIsShown(self, isShown: boolean): nil
 	function SetSafeZoneOffsets(self, top: number, bottom: number, left: number, right: number): nil
 	function SetTopbarInset(self, topbarInset: Rect): nil
+	function SetUIScaleMultiplier(self, multiplierHundredths: number): nil
 	function SetUiMessage(self, msgType: EnumUiMessageType, uiMessage: string?): nil
 	function ShowStatsBasedOnInputString(self, input: string): boolean
 	function ToggleFullscreen(self): nil
@@ -13530,6 +13734,7 @@ declare extern type AssetImportSession extends ImportSession with
 	function GetKeyframeSequences(self): { Instance }
 	function GetKeyframeSequencesForSelectedRestPose(self, modelInstance: Instance, restPoseSource: EnumRestPoseModel): { Instance }
 	function GetKeyframeSequencesForSelectedRestPoseWithClip(self, modelInstance: Instance, restPoseSource: EnumRestPoseModel, animationIndex: number): { Instance }
+	function GetPlaceholderInstanceTree(self): Instance
 	function GetRigVisualization(self, importDataInstance: Instance): Instance
 	function GetUploadStatus(self): { [string]: any }
 	function HasAnimation(self): boolean
@@ -13954,6 +14159,7 @@ declare extern type LogService extends Instance with
 	function ExecuteScript(self, source: string): nil
 	function GetHttpResultHistory(self): { any }
 	function GetLogHistory(self): { any }
+	function GetLogger(self, name: string): Logger
 	function Info(self, message: string, context: { [string]: any }?): nil
 	function Log(self, messageType: EnumMessageType, message: string, context: { [string]: any }?): nil
 	function Output(self, message: string, context: { [string]: any }?): nil
@@ -14220,6 +14426,11 @@ declare extern type MemStorageService extends Instance with
 	function SetItem(self, key: string, value: string?): nil
 end
 
+declare extern type MemoryStoreDistributedCounter extends Instance with
+	function GetAsync(self): number
+	function IncrementAsync(self, delta: number, expiration: number): number
+end
+
 declare extern type MemoryStoreHashMap extends Instance with
 	function GetAsync(self, key: string): any
 	function ListItemsAsync(self, count: number): MemoryStoreHashMapPages
@@ -14236,6 +14447,7 @@ declare extern type MemoryStoreQueue extends Instance with
 end
 
 declare extern type MemoryStoreService extends Instance with
+	function GetDistributedCounter(self, name: string): MemoryStoreDistributedCounter
 	function GetHashMap(self, name: string): MemoryStoreHashMap
 	function GetQueue(self, name: string, invisibilityTimeout: number?): MemoryStoreQueue
 	function GetSortedMap(self, name: string): MemoryStoreSortedMap
@@ -14559,6 +14771,7 @@ declare extern type BasePart extends PVInstance with
 	function ApplyAngularImpulse(self, impulse: Vector3): nil
 	function ApplyImpulse(self, impulse: Vector3): nil
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): nil
+	function BindToCollisionSummaries(self, callback: ((...any) -> ...any)): RBXScriptConnection
 	function CanCollideWith(self, part: BasePart): boolean
 	function CanSetNetworkOwnership(self): (boolean, string)
 	function GetClosestPointOnSurface(self, position: Vector3): Vector3
@@ -14803,6 +15016,9 @@ declare extern type Camera extends PVInstance with
 	function ZoomToExtents(self, boundingBoxCFrame: CFrame, boundingBoxSize: Vector3): nil
 end
 
+declare extern type ViewportCamera extends Camera with
+end
+
 declare extern type Model extends PVInstance with
 	@[deprecated {use = "Model:BreakJoints"}]
 		function breakJoints(self): nil
@@ -14925,20 +15141,28 @@ declare extern type WorldRoot extends Model with
 	function BulkMoveTo(self, partList: { BasePart }, cframeList: { CFrame }, eventMode: EnumBulkMoveMode?): nil
 	function CacheCurrentTerrain(self, id: string, center: Vector3, radius: number): string
 	function ClearCachedTerrain(self, id: string): boolean
+	function CollisionGroupSetCollidable(self, name1: string, name2: string, collidable: boolean): nil
+	function CollisionGroupsAreCollidable(self, name1: string, name2: string): boolean
 	function GetAwakeContactNormals(self): { any }
 	function GetAwakeContactParts(self): { any }
 	function GetAwakeContactPositions(self): { any }
 	function GetAwakeRootParts(self): { Instance }
+	function GetMaxCollisionGroups(self): number
 	function GetPartBoundsInBox(self, cframe: CFrame, size: Vector3, overlapParams: OverlapParams?): { BasePart }
 	function GetPartBoundsInRadius(self, position: Vector3, radius: number, overlapParams: OverlapParams?): { BasePart }
 	function GetPartsInPart(self, part: BasePart, overlapParams: OverlapParams?): { BasePart }
+	function GetRegisteredCollisionGroups(self): { any }
 	function IKMoveTo(self, part: BasePart, target: CFrame, translateStiffness: number?, rotateStiffness: number?, collisionsMode: EnumIKCollisionsMode?): nil
+	function IsCollisionGroupRegistered(self, name: string): boolean
 	function Raycast(self, origin: Vector3, direction: Vector3, raycastParams: RaycastParams?): RaycastResult?
 	function RaycastCachedTerrain(self, id: string, origin: Vector3, direction: Vector3, ignoreWater: boolean): RaycastResult?
+	function RegisterCollisionGroup(self, name: string): nil
+	function RenameCollisionGroup(self, from: string, to: string): nil
 	function SetInsertPoint(self, point: Vector3): nil
 	function Shapecast(self, part: BasePart, direction: Vector3, params: RaycastParams?): RaycastResult?
 	function Spherecast(self, position: Vector3, radius: number, direction: Vector3, params: RaycastParams?): RaycastResult?
 	function StepPhysics(self, dt: number, parts: { Instance }?): nil
+	function UnregisterCollisionGroup(self, name: string): nil
 end
 
 declare extern type Workspace extends WorldRoot with
@@ -14982,6 +15206,7 @@ declare extern type Workspace extends WorldRoot with
 end
 
 declare extern type WorldModel extends WorldRoot with
+	UseWorkspaceCollisionGroups: boolean
 end
 
 declare extern type PackageLink extends Instance with
@@ -14994,9 +15219,13 @@ declare extern type PackageLink extends Instance with
 	SerializedDefaultAttributes: BinaryString
 	Status: string
 	VersionNumber: number
+	function getOverrides(self): DataModelDiff
 end
 
 declare extern type PackageService extends Instance with
+	OverrideStateChanged: RBXScriptSignal<(Instance, ScopedInstanceIdentity, EnumDataModelChangeType, { any })>
+	OverridesCleared: RBXScriptSignal<(Instance, ScopedInstanceIdentity)>
+	function GetOverrides(self, scopeRoot: Instance): DataModelDiff
 	function UpdateAsync(self, packageRoot: Instance, version: number?): Instance
 end
 
@@ -15265,6 +15494,13 @@ declare extern type PhysicsSettings extends Instance with
 	AreTimestepsShown: boolean
 	AreUnalignedPartsShown: boolean
 	AreWorldCoordsShown: boolean
+	CollisionGeomDrawOriginalParts: boolean
+	CollisionGeomMatchPartTransparency: boolean
+	CollisionGeomOverlayTransparency: number
+	CollisionGeomShowCollidableParts: boolean
+	CollisionGeomShowCollisionGroup: string
+	CollisionGeomShowQueryableParts: boolean
+	CollisionGeomShowTouchableParts: boolean
 	DisableCSGv2: boolean
 	DisableCSGv3ForPlugins: boolean
 	DrawConstraintsNetForce: boolean
@@ -15413,6 +15649,7 @@ declare extern type Player extends Instance with
 	DisplayName: string
 	FollowUserId: number
 	FriendStatusChanged: RBXScriptSignal<(Player, EnumFriendStatus)>
+	FrustumStreaming: EnumFrustumStreamingMode
 	GameplayPaused: boolean
 	Guest: boolean
 	HasRobloxSubscription: boolean
@@ -15463,6 +15700,7 @@ declare extern type Player extends Instance with
 	function GetFriendStatus(self, player: Player): EnumFriendStatus
 	function GetFriendsOnlineAsync(self, maxFriends: number?): { any }
 	function GetFriendsWhoPlayedAsync(self): { any }
+	function GetGlobalUserId(self): number
 	function GetJoinData(self): { LaunchData: string?, Members: {number}?, SourceGameId: number?, SourcePlaceId: number?, TeleportData: TeleportData? }
 	function GetMouse(self): Mouse
 	function GetNetworkPing(self): number
@@ -15473,7 +15711,7 @@ declare extern type Player extends Instance with
 	function HasBlockedPlayer(self, fromPlayer: number): boolean
 	function IsFriendsWithAsync(self, userId: (User | number)): boolean
 	function IsInGroupAsync(self, groupId: number): boolean
-	function IsVerified(self): boolean
+	function IsVerified(self, level: EnumVerifiedLevel?): boolean
 	function Kick(self, message: string?): nil
 	function LoadCharacterAsync(self): nil
 	function LoadCharacterBlocking(self): nil
@@ -16168,6 +16406,14 @@ declare extern type RequestOrchestratorService extends Instance with
 	JitterStarted: RBXScriptSignal<{ [string]: any }>
 	OperationCoalesced: RBXScriptSignal<{ [string]: any }>
 	OperationEnqueued: RBXScriptSignal<{ [string]: any }>
+	function ClearCache(self, name: string): nil
+	function GetBatchWindowDelayMax(self, name: string): number
+	function GetBatchWindowDelayMin(self, name: string): number
+	function GetRegisteredOrchestrators(self): { any }
+	function GetResponseDelayMax(self, name: string): number
+	function GetResponseDelayMin(self, name: string): number
+	function SetBatchWindowDelay(self, name: string, minMs: number, maxMs: number): nil
+	function SetResponseDelay(self, name: string, minMs: number, maxMs: number): nil
 end
 
 declare extern type RibbonNotificationService extends Instance with
@@ -16417,6 +16663,7 @@ declare extern type ScriptEditorService extends Instance with
 	TextDocumentDidChange: RBXScriptSignal<(ScriptDocument, any)>
 	TextDocumentDidClose: RBXScriptSignal<ScriptDocument>
 	TextDocumentDidOpen: RBXScriptSignal<ScriptDocument>
+	function ClearUriScript(self, uri: string): nil
 	function DeregisterAutocompleteCallback(self, name: string): nil
 	function DeregisterScriptAnalysisCallback(self, name: string): nil
 	function EditSourceAsyncWithRanges(self, script: LuaSourceContainer, newText: string, startLine: number, startCharacter: number, endLine: number, endCharacter: number): ...any
@@ -16429,6 +16676,7 @@ declare extern type ScriptEditorService extends Instance with
 	function OpenScriptDocumentAsync(self, script: LuaSourceContainer, options: { [string]: any }?): ...any
 	function RegisterAutocompleteCallback(self, name: string, priority: number, callbackFunction: ((...any) -> ...any)): nil
 	function RegisterScriptAnalysisCallback(self, name: string, priority: number, callbackFunction: ((...any) -> ...any)): nil
+	function SetUriScript(self, uri: string, source: string): nil
 	function StripComments(self, code: string): string
 	function UpdateSourceAsync(self, script: LuaSourceContainer, callback: ((...any) -> ...any)): nil
 end
@@ -16682,6 +16930,7 @@ declare extern type SlimAnimationReplicationService extends Instance with
 end
 
 declare extern type SlimDebugSettings extends Instance with
+	function GetAvailableTintModes(self, context: EnumSlimViewContext, isRunning: boolean): { any }
 	function GetTintMode(self): EnumSlimTintMode
 	function SetTintMode(self, mode: EnumSlimTintMode): nil
 end
@@ -17103,10 +17352,12 @@ declare extern type Studio extends Instance with
 	AutocompleteAcceptanceBehavior: EnumCompletionAcceptanceBehavior
 	CameraAdaptiveSpeed: boolean
 	CameraAltLeftMouseToRotate: boolean
+	CameraKeyMoveSmoothing: boolean
 	CameraMouseMultiplier: number
 	CameraNavigationModel: EnumCameraNavigationModel
 	CameraOrbitSensitivity: number
 	CameraPanSensitivity: number
+	CameraRotateShiftFactor: number
 	CameraShiftFactor: number
 	CameraTweenFocus: boolean
 	CameraZoomSpeed: number
@@ -17125,6 +17376,7 @@ declare extern type Studio extends Instance with
 	DraggerPassiveColor: Color3
 	DraggerScaleFactor: number
 	DraggerShowAxisTicks: boolean
+	DraggerShowDraggedPoint: boolean
 	DraggerShowHoverRuler: boolean
 	DraggerShowMeasurement: boolean
 	DraggerShowNegativeAxes: boolean
@@ -17350,6 +17602,7 @@ end
 
 declare extern type StudioCaptureService extends Instance with
 	function CanCaptureScreenshot(self): boolean
+	function CapturePluginGui(self, pluginGui: PluginGui): StudioScreenshotCapture
 	function CaptureScreenshot(self, screenshotOptions: { [string]: any }): StudioScreenshotCapture
 	function RequestScreenshotPermissionAsync(self): boolean
 end
@@ -17360,19 +17613,10 @@ end
 
 declare extern type StudioDeviceEmulatorService extends Instance with
 	CurrentDeviceIdChanged: RBXScriptSignal<()>
-	HasMultiTouchStarted: boolean
-	IsMultiTouchEmulationOn: boolean
-	IsMultiTouchEnabled: boolean
 	OrientationChanged: RBXScriptSignal<()>
-	PivotPosition: Vector2
-	TouchInBoundsChanged: RBXScriptSignal<()>
-	TouchPositionsChanged: RBXScriptSignal<()>
 	function EmulatePCDeviceWithResolution(self, deviceId: string, resolution: Vector2): boolean
 	function GetCurrentDeviceId(self): string
 	function GetCurrentOrientation(self): EnumScreenOrientation
-	function GetMaxNumTouches(self): number
-	function GetTouchInBounds(self, index: number): boolean
-	function GetTouchPosition(self, index: number): Vector2
 	function HasDeviceWithId(self, deviceId: string): boolean
 	function SetCurrentDeviceId(self, deviceId: string): nil
 	function SetCurrentOrientation(self, orientation: EnumScreenOrientation): nil
@@ -17406,6 +17650,7 @@ declare extern type StudioObjectBase extends Instance with
 end
 
 declare extern type StudioWidget extends StudioObjectBase with
+	function Resize(self, width: number, height: number): nil
 	function SetFixedSize(self, width: number, height: number): nil
 end
 
@@ -17767,12 +18012,13 @@ declare extern type TestService extends Instance with
 	function Error(self, description: string, source: Instance?, line: number?): nil
 	function Fail(self, description: string, source: Instance?, line: number?): nil
 	function FetchExtraAssets(self, extraAssetsFileName: string): string
+	function FetchTestControlsAsync(self, category: string): ...any
 	function GetTestControlSchema(self, providerName: string): { [string]: any }
 	function GetTestControls(self, providerName: string): { [string]: any }
 	function Message(self, text: string, source: Instance?, line: number?): nil
 	function RegisterTest(self, testOptions: { [string]: any }): TestCase
 	function RegisterTestLegacy(self, testOptions: { [string]: any }): TestCase
-	function RequestValidationAsync(self, artifactType: string, artifactName: string): ...any
+	function RequestValidationAsync(self, artifactType: string, artifactName: string, timeoutSeconds: number?): ...any
 	function Require(self, condition: boolean, description: string, source: Instance?, line: number?): nil
 	function ResetTestControl(self, providerName: string, controlName: string): nil
 	function RunAsync(self): nil
@@ -17958,7 +18204,6 @@ declare extern type TextChatService extends Instance with
 	ChatWindowConfiguration: ChatWindowConfiguration
 	CreateDefaultCommands: boolean
 	CreateDefaultTextChannels: boolean
-	EnableProtectedChat: EnumRolloutState
 	ExpChatFeatureValueChanged: RBXScriptSignal<(number, string, string)>
 	HasSeenDeprecationDialog: boolean
 	IsLegacyChatDisabled: boolean
@@ -17967,6 +18212,7 @@ declare extern type TextChatService extends Instance with
 	OnChatWindowAdded: (message: TextChatMessage) -> ...any
 	OnIncomingMessage: (message: TextChatMessage) -> ...any
 	OnIncomingMessageEvent: RBXScriptSignal<TextChatMessage>
+	PlatformIntegratedChat: EnumRolloutState
 	SendingMessage: RBXScriptSignal<TextChatMessage>
 	SendingUniverseChatMessage: RBXScriptSignal<TextChatMessage>
 	TextChannelWindowAdded: RBXScriptSignal<TextChannelWindow>
@@ -17993,6 +18239,7 @@ declare extern type TextChatService extends Instance with
 	function SendExpChatMessageClientRendered(self, textChatMessage: TextChatMessage, messageRenderedSurface: string?, selectedChannelTab: number?, textChannelWindowName: string?): nil
 	function SendExpChatWindowScroll(self, chatWindowType: string?, textChannelWindowName: string?): nil
 	function SendExpChatWindowStatusChange(self, timeClosed: number, timeOpen: number, timeBackgroundIdle: number, timeTextIdle: number, chatWindowType: string?, textChannelWindowName: string?): nil
+	function SendTextChatCommandClientSent(self, textChatCommandName: string, chatWindowType: string?, textChannelWindowName: string?): nil
 	function SendUniverseChatMessageAsync(self, text: string, metadata: string): TextChatMessage
 	function SendUniverseChatPresetAsync(self, presetId: string): TextChatMessage
 	function setModerationModeEnabled(self, userId: number, enabled: boolean): boolean
@@ -18069,7 +18316,6 @@ declare extern type ThirdPartyUserService extends Instance with
 	function IsAccountSwitchingSupported(self): boolean
 	function IsChatRestrictionSupported(self): boolean
 	function IsSingleSignOnSupported(self): boolean
-	function RegisterActiveUser(self, gamepadId: EnumUserInputType): number
 	function ShowAccountPicker(self): nil
 end
 
@@ -18406,7 +18652,10 @@ declare extern type UIShadow extends UIComponent with
 	BlurRadius: UDim
 	Color: Color3
 	Enabled: boolean
+	Inset: boolean
+	Mode: EnumApplyShadowMode
 	Offset: UDim2
+	ShowBehindParent: boolean
 	Spread: UDim2
 	Transparency: number
 	ZIndex: number
@@ -18495,6 +18744,7 @@ declare extern type UserGameSettings extends Instance with
 	StudioPreferredTextSize: EnumPreferredTextSize
 	TouchCameraMovementMode: EnumTouchCameraMovementMode
 	TouchMovementMode: EnumTouchMovementMode
+	UIScaleMultiplierHundredths: number
 	UiNavigationKeyBindEnabled: boolean
 	UsedCoreGuiIsVisibleToggle: boolean
 	UsedCustomGuiIsVisibleToggle: boolean
@@ -18986,6 +19236,7 @@ declare extern type WindowProtocolService extends Instance with
 	function IsAvailable(self): boolean
 	function Maximize(self, windowId: number): nil
 	function Minimize(self, windowId: number): nil
+	function OnDragAreaDoubleClicked(self, windowId: number): nil
 	function Restore(self, windowId: number): nil
 	function SetCustomTitleBarHeight(self, windowId: number, height: number): nil
 	function SetTitleBarMode(self, windowId: number, mode: EnumTitleBarMode): nil
@@ -19010,8 +19261,20 @@ declare extern type WrapTextureTransfer extends Instance with
 	UVMinBound: Vector2
 end
 
+declare extern type Logger extends Object with
+	FullPath: string
+	MessageOut: RBXScriptSignal<(string, EnumMessageType, { [string]: any })>
+	Name: string
+	function Error(self, message: string, context: { [string]: any }?): nil
+	function GetLogger(self, name: string): Logger
+	function Info(self, message: string, context: { [string]: any }?): nil
+	function Log(self, messageType: EnumMessageType, message: string, context: { [string]: any }?): nil
+	function Output(self, message: string, context: { [string]: any }?): nil
+	function Warn(self, message: string, context: { [string]: any }?): nil
+end
+
 declare extern type LuauExpression extends Object with
-	function Evaluate(self, args: { [string]: any }): ...any
+	function Evaluate(self, args: { [string]: any }): { [string]: any }
 end
 
 declare extern type MLSession extends Object with
@@ -19345,16 +19608,14 @@ declare function PluginManager(): PluginManager
 @[deprecated {use = 'game:GetService("DebuggerManager")'}]
 declare function DebuggerManager(): DebuggerManager
 
--- BEGIN merged executor environment types
--- Source: typesToMerge.d.luau
---#region Helper types
+-- BEGIN merged executor environment types--#region Helper types
 type GenericFunction<A..., R...> = (A...) -> R...
 type GenericScript = LocalScript | ModuleScript
 type AnyFunction = <A..., R...>(A...) -> R...
 type AnyTable = { [any]: any }
 type AnyArray = { any }
 type BuiltIn = nil | string | number | boolean
-type BooleanNumber = number 
+type BooleanNumber = number
 type Metamethods =
     "__index" |
     "__newindex" |
@@ -19378,7 +19639,48 @@ type Metamethods =
     "__iter" |
     "__namecall"
 --#endregion
-    
+
+--#region Bit
+--[[
+    Bitwise operations library.
+]]
+type bit = {
+    -- Adds numbers using bitwise arithmetic.
+    badd: (...number) -> number,
+    -- Subtracts numbers using bitwise arithmetic.
+    bsub: (...number) -> number,
+    -- Multiplies numbers using bitwise arithmetic.
+    bmul: (...number) -> number,
+    -- Divides numbers using bitwise arithmetic.
+    bdiv: (...number) -> number,
+    -- Bitwise AND of all arguments.
+    band: (...number) -> number,
+    -- Bitwise OR of all arguments.
+    bor: (...number) -> number,
+    -- Bitwise XOR of all arguments.
+    bxor: (...number) -> number,
+    -- Bitwise NOT of the given value.
+    bnot: (value: number) -> number,
+    -- Swaps the byte order of the given value.
+    bswap: (value: number) -> number,
+    -- Rotates bits to the right.
+    ror: (value: number, count: number) -> number,
+    -- Rotates bits to the left.
+    rol: (value: number, count: number) -> number,
+    -- Logical left shift.
+    lshift: (value: number, count: number) -> number,
+    -- Logical right shift.
+    rshift: (value: number, count: number) -> number,
+    -- Arithmetic right shift.
+    arshift: (value: number, count: number) -> number,
+    -- Converts a number to a hexadecimal string.
+    tohex: (value: number) -> string,
+    -- Normalizes a number to a 32-bit integer.
+    tobit: (value: number) -> number,
+}
+declare bit: bit
+--#endregion
+
 --#region Cache
 type cache = {
     -- Checks whether an object is currently cached.
@@ -19389,6 +19691,204 @@ type cache = {
     replace: (object: Instance, newObject: Instance) -> (),
 }
 declare cache: cache
+--#endregion
+
+--#region Filter
+--[[
+    Base class for hook filters used with hookfunction, hookmetamethod, and getfilter.
+    See: https://actualmasteroogway.github.io/synapse-x-documentation/reference/class/FilterBase.html
+]]
+declare extern type FilterBase with
+end
+
+--[[
+    Alias for FilterBase.
+]]
+type Filter = FilterBase
+
+--[[
+    Inverts another filter. Matches when the target filter does not match.
+]]
+declare extern type NotFilter extends FilterBase with
+    -- The filter to invert.
+    Target: FilterBase
+end
+declare NotFilter: {
+    --[[
+        Creates a filter that matches when `target` does not match.
+        @param target FilterBase -- The filter to invert.
+        @return NotFilter -- The inverted filter.
+    ]]
+    new: (target: FilterBase) -> NotFilter,
+}
+
+--[[
+    Matches when any of the contained filters match.
+]]
+declare extern type AnyFilter extends FilterBase with
+    -- A list of filters.
+    Filters: { FilterBase }
+end
+declare AnyFilter: {
+    --[[
+        Creates a filter that matches if any of the given filters match.
+        @param filters { FilterBase }? -- Filters to combine with OR.
+        @return AnyFilter -- The combined filter.
+    ]]
+    new: (filters: { FilterBase }?) -> AnyFilter,
+}
+
+--[[
+    Matches when all of the contained filters match.
+]]
+declare extern type AllFilter extends FilterBase with
+    -- A list of filters.
+    Filters: { FilterBase }
+end
+declare AllFilter: {
+    --[[
+        Creates a filter that matches only if every given filter matches.
+        @param filters { FilterBase }? -- Filters to combine with AND.
+        @return AllFilter -- The combined filter.
+    ]]
+    new: (filters: { FilterBase }?) -> AllFilter,
+}
+
+--[[
+    Matches when the argument at `index` has the given Luau type.
+]]
+declare extern type TypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected type name (e.g. "string", "number", "table").
+    ArgumentType: string
+end
+declare TypeFilter: {
+    --[[
+        Creates a filter that matches an argument's Luau type.
+        @param index number -- 1-based argument index.
+        @param type string -- Expected type name.
+        @return TypeFilter -- The type filter.
+    ]]
+    new: (index: number, type: string) -> TypeFilter,
+}
+
+--[[
+    Matches when the current namecall method equals the given method name.
+]]
+declare extern type NamecallFilter extends FilterBase with
+    -- The namecall method to match (e.g. "FireServer").
+    NamecallMethod: string
+end
+declare NamecallFilter: {
+    --[[
+        Creates a filter that matches a __namecall method.
+        @param method string -- The method name to match.
+        @return NamecallFilter -- The namecall filter.
+    ]]
+    new: (method: string) -> NamecallFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` is an Instance of the given class.
+]]
+declare extern type InstanceTypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected Instance class name.
+    InstanceType: string
+end
+declare InstanceTypeFilter: {
+    --[[
+        Creates a filter that matches an Instance argument's class.
+        @param argument_index number -- 1-based argument index.
+        @param instance_type string -- Expected Instance class name.
+        @return InstanceTypeFilter -- The instance type filter.
+    ]]
+    new: (argument_index: number, instance_type: string) -> InstanceTypeFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` is a userdata of the given type.
+]]
+declare extern type UserdataTypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected userdata type (write-only).
+    UserdataType: any
+end
+declare UserdataTypeFilter: {
+    --[[
+        Creates a filter that matches a userdata argument's type.
+        @param argument_index number -- 1-based argument index.
+        @param userdata_type any -- Expected userdata type.
+        @return UserdataTypeFilter -- The userdata type filter.
+    ]]
+    new: (argument_index: number, userdata_type: any) -> UserdataTypeFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` equals the given value.
+]]
+declare extern type ArgumentFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected argument value.
+    Argument: any
+    -- Whether nil arguments should be stripped before comparing.
+    StripNull: boolean
+end
+declare ArgumentFilter: {
+    --[[
+        Creates a filter that matches a specific argument value.
+        @param argument_index number -- 1-based argument index.
+        @param argument any -- Expected argument value.
+        @return ArgumentFilter -- The argument filter.
+    ]]
+    new: (argument_index: number, argument: any) -> ArgumentFilter,
+}
+
+--[[
+    Matches when the call has the given number of arguments.
+]]
+declare extern type ArgCountFilter extends FilterBase with
+    -- Expected argument count.
+    ArgumentCount: number
+end
+declare ArgCountFilter: {
+    --[[
+        Creates a filter that matches a specific argument count.
+        @param argument_count number -- Expected number of arguments.
+        @return ArgCountFilter -- The argument count filter.
+    ]]
+    new: (argument_count: number) -> ArgCountFilter,
+}
+
+--[[
+    Matches based on whether the caller is an executor thread.
+]]
+declare extern type CallerFilter extends FilterBase with
+    -- If true, matches when the caller is not an executor thread.
+    Invert: boolean
+end
+declare CallerFilter: {
+    --[[
+        Creates a filter that matches based on the calling thread.
+        @param invert boolean -- If true, inverts the caller check.
+        @return CallerFilter -- The caller filter.
+    ]]
+    new: (invert: boolean) -> CallerFilter,
+}
+
+--[[
+    Wraps a function so it only runs the filter_function when the filter matches;
+    otherwise the original_function is called.
+    @param filter FilterBase -- The filter to evaluate.
+    @param original_function AnyFunction -- Function to call when the filter does not match.
+    @param filter_function AnyFunction -- Function to call when the filter matches.
+    @return AnyFunction -- The filtered wrapper function.
+]]
+declare function getfilter<A..., R...>(filter: FilterBase, original_function: GenericFunction<A..., R...>, filter_function: GenericFunction<A..., R...>): GenericFunction<A..., R...>
 --#endregion
 
 --#region Closures
@@ -19424,9 +19924,30 @@ declare function getfunctionhash(function_to_hash: AnyFunction): string
 
     @param function_to_hook GenericFunction<A..., R...> -- The function that will be hooked.
     @param hook GenericFunction<A..., R...> -- The function that will be used as a hook.
+    @param filter FilterBase? -- Optional filter; the hook only runs when the filter matches.
     @return GenericFunction<A..., R...> -- The original unhooked function.
 ]]
-declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hookclosure<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hookfunc<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hook_func<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hook_function<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
 
 --[[
     Hooks a metamethod on an object. Internally uses hookfunction to hook specific metamethods.
@@ -19435,9 +19956,38 @@ declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A...
     @param object AnyTable | Instance -- The object which has a metatable.
     @param metamethod_name string -- The name of the metamethod to hook.
     @param hook GenericFunction<A..., R...> -- The function that will be used as a hook.
+    @param arg_guard boolean? -- If true, validates argument count before running the hook (default: true).
+    @param filter FilterBase? -- Optional filter; the hook only runs when the filter matches.
     @return GenericFunction<A..., R...> -- The original unhooked metamethod.
 ]]
-declare function hookmetamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function hookmetamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>, arg_guard: boolean?, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookmetamethod.
+]]
+declare function hook_metamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>, arg_guard: boolean?, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Checks whether a metamethod on an object is currently hooked.
+
+    @param object AnyTable | Instance -- The object which has a metatable.
+    @param metamethod_name string -- The name of the metamethod to check.
+    @return boolean -- Whether the metamethod is hooked.
+]]
+declare function ismetamethodhooked(object: AnyTable | Instance, metamethod_name: string): boolean
+
+--[[
+    Checks whether a given function is currently hooked.
+
+    @param func AnyFunction -- The function to check.
+    @return boolean -- Whether the function is hooked.
+]]
+declare function is_function_hooked(func: AnyFunction): boolean
+
+--[[
+    Alias for is_function_hooked.
+]]
+declare function isfunctionhooked(func: AnyFunction): boolean
 
 --[[
     Checks whether a given function is a C closure or not.
@@ -19457,6 +20007,14 @@ declare function iscclosure(func: AnyFunction): boolean
 declare function isexecutorclosure(func: AnyFunction): boolean
 
 --[[
+    Alias for isexecutorclosure.
+
+    @param func AnyFunction -- The function to check.
+    @return boolean -- Whether the function is an executor closure.
+]]
+declare function isourclosure(func: AnyFunction): boolean
+
+--[[
     Checks whether a given function is a Luau closure or not.
 
     @param func AnyFunction -- The function to check.
@@ -19470,9 +20028,10 @@ declare function islclosure(func: AnyFunction): boolean
     The wrapped function must be yieldable. The returned function must have no upvalues.
 
     @param function_to_wrap GenericFunction<A..., R...> -- A function to be wrapped.
+    @param name string? -- Optional name for the wrapped C closure.
     @return GenericFunction<A..., R...> -- The wrapped C closure.
 ]]
-declare function newcclosure<A..., R...>(function_to_wrap: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function newcclosure<A..., R...>(function_to_wrap: GenericFunction<A..., R...>, name: string?): GenericFunction<A..., R...>
 
 --[[
     Creates a new Luau closure from a function. Similar to newcclosure but wraps into a Luau closure instead.
@@ -19489,6 +20048,16 @@ declare function newlclosure<A..., R...>(function_to_wrap: GenericFunction<A...,
     @param functionToRestore AnyFunction -- The hooked function that you want to restore.
 ]]
 declare function restorefunction(functionToRestore: AnyFunction): ()
+
+--[[
+    Alias for restorefunction.
+]]
+declare function unhookfunction(functionToRestore: AnyFunction): ()
+
+--[[
+    Alias for restorefunction.
+]]
+declare function unhook_function(functionToRestore: AnyFunction): ()
 
 --[[
     Sets whether a function's stack is hidden from debug functions.
@@ -19528,21 +20097,41 @@ type oth = {
     ]]
     hook: <A..., R...>(cfunctionToHook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
     --[[
+        Wraps a function for use with the oth hooking library.
+        @param func AnyFunction -- The function to wrap.
+        @return AnyFunction -- The wrapped function.
+    ]]
+    wrap: (func: AnyFunction) -> AnyFunction,
+    --[[
         Un-hooks a function hooked with oth.hook. The second parameter is not required if the function has only been hooked once.
         @param functionToRestore AnyFunction -- The function to un-hook.
         @return boolean -- Whether the un-hook succeeded.
     ]]
     unhook: (functionToRestore: AnyFunction) -> (),
+    -- Alias for unhook.
+    un_hook: (functionToRestore: AnyFunction) -> (),
     --[[
         Returns the original thread this hook comes from, or nil if the current thread is not a hook.
         @return thread? -- The original thread.
     ]]
-    get_original_thread: () -> thread,
+    get_original_thread: () -> thread?,
+    -- Alias for get_original_thread.
+    getoriginalthread: () -> thread?,
     --[[
         Returns true if the current thread is a hook thread.
         @return boolean -- Whether this is a hook thread.
     ]]
     is_hook_thread: () -> boolean,
+    -- Alias for is_hook_thread.
+    ishookthread: () -> boolean,
+    --[[
+        Returns whether a function is currently hooked with oth.
+        @param func AnyFunction -- The function to check.
+        @return boolean -- Whether the function is hooked.
+    ]]
+    is_hooked: (func: AnyFunction) -> boolean,
+    -- Alias for is_hooked.
+    ishooked: (func: AnyFunction) -> boolean,
     --[[
         Returns a function that can be used to call the original function in the context of a hook thread.
         Useful when a function is hooked multiple times and the callback from oth.hook executes the next
@@ -19551,6 +20140,8 @@ type oth = {
         @return GenericFunction<A..., R...> -- The root callback.
     ]]
     get_root_callback: <A..., R...>(cfunctionToGetRootCallback: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
+    -- Alias for get_root_callback.
+    getrootcallback: <A..., R...>(cfunctionToGetRootCallback: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
 }
 declare oth: oth
 --#endregion
@@ -19591,6 +20182,56 @@ declare function rconsoleprint(text: string): ()
     @param title string -- The title to set.
 ]]
 declare function rconsolesettitle(title: string): ()
+
+--[[
+    Shows the console window.
+]]
+declare function rconsoleshow(): ()
+
+--[[
+    Hides the console window.
+]]
+declare function rconsolehide(): ()
+
+--[[
+    Toggles the console window visibility.
+]]
+declare function rconsoletoggle(): ()
+
+--[[
+    Returns whether the console window is currently hidden.
+    @return boolean -- Whether the console is hidden.
+]]
+declare function rconsolehidden(): boolean
+
+--[[
+    Brings the console window to the top.
+]]
+declare function rconsoletop(): ()
+
+--[[
+    Alias for rconsolesettitle.
+    @param title string -- The title to set.
+]]
+declare function rconsolename(title: string): ()
+
+--[[
+    Prints an error message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsoleerr(message: any): ()
+
+--[[
+    Prints an info message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsoleinfo(message: any): ()
+
+--[[
+    Prints a warning message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsolewarn(message: any): ()
 --#endregion
 
 --#region Cryptography
@@ -19602,22 +20243,12 @@ type CryptCipherMode = "CBC" | "ECB" | "CTR" | "CFB" | "OFB" | "GCM"
 --[[
     Hash algorithms supported by crypt.hash.
 ]]
-type CryptHashAlgorithm = "sha384" | "sha512" | "md5" | "sha256" | "sha3-224" | "sha3-256" | "sha3-512"
+type CryptHashAlgorithm = "shA" | "sha384" | "sha512" | "md5" | "sha256" | "sha3-224" | "sha3-256" | "sha3-512"
+type cryptUser = {
+    encrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+}
 type crypt = {
-    --[[
-        Decodes a Base64-encoded string back into its original form.
-        Alias for the global base64decode function.
-        @param data string -- The Base64-encoded string to decode.
-        @return string -- The decoded string.
-    ]]
-    base64decode: (data: string) -> string,
-    --[[
-        Encodes a string with Base64 encoding.
-        Alias for the global base64encode function.
-        @param data string -- The string to encode.
-        @return string -- The Base64-encoded string.
-    ]]
-    base64encode: (data: string) -> string,
     --[[
         Encrypts data using the specified cipher mode.
         @param data string -- The data to encrypt.
@@ -19636,17 +20267,117 @@ type crypt = {
         @return string -- The decrypted data.
     ]]
     decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+
+    -- Encrypts data with a user-derived key.
+    userencrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    -- Alias for userencrypt.
+    user_encrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    -- Decrypts data with a user-derived key.
+    userdecrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+    -- Alias for userdecrypt.
+    user_decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+    user: cryptUser,
+
+    -- Seals data with a public key.
+    sealencrypt: (data: string, key: string) -> string,
+    -- Alias for sealencrypt.
+    seal_encrypt: (data: string, key: string) -> string,
+    -- Opens sealed data with a private key.
+    sealdecrypt: (data: string, key: string) -> string,
+    -- Alias for sealdecrypt.
+    seal_decrypt: (data: string, key: string) -> string,
+    -- Alias for sealencrypt.
+    seal: (data: string, key: string) -> string,
+    -- Generates a public/private key pair for sealing.
+    sealkeygen: () -> (string, string),
+    -- Alias for sealkeygen.
+    seal_keygen: () -> (string, string),
+
+    -- Signs data with a private key.
+    sign: (data: string, key: string) -> string,
+    -- Verifies a signed message with a public key.
+    signopen: (data: string, key: string) -> string,
+    -- Alias for signopen.
+    sign_open: (data: string, key: string) -> string,
+    -- Generates a public/private key pair for signing.
+    signkeygen: () -> (string, string),
+    -- Alias for signkeygen.
+    sign_keygen: () -> (string, string),
+    -- Alias for signkeygen.
+    signcreate: () -> (string, string),
+    -- Alias for signkeygen.
+    sign_create: () -> (string, string),
+
+    -- Compresses data with LZ4.
+    lz4: (data: string) -> string,
+    -- Compresses data with LZ4.
+    lz4compress: (data: string) -> string,
+    -- Alias for lz4compress.
+    lz4_compress: (data: string) -> string,
+    -- Decompresses LZ4-compressed data.
+    lz4decompress: (data: string) -> string,
+    -- Alias for lz4decompress.
+    lz4_decompress: (data: string) -> string,
+
+    -- Encodes data as hexadecimal.
+    hex: (data: string) -> string,
+    -- Encodes data as hexadecimal.
+    hexencode: (data: string) -> string,
+    -- Alias for hexencode.
+    hex_encode: (data: string) -> string,
+    -- Decodes hexadecimal data.
+    hexdecode: (data: string) -> string,
+    -- Alias for hexdecode.
+    hex_decode: (data: string) -> string,
+
+    -- Encodes a string with Base64 encoding.
+    base64: (data: string) -> string,
+    --[[
+        Encodes a string with Base64 encoding.
+        Alias for the global base64encode function.
+        @param data string -- The string to encode.
+        @return string -- The Base64-encoded string.
+    ]]
+    base64encode: (data: string) -> string,
+    -- Alias for base64encode.
+    base64_encode: (data: string) -> string,
+    --[[
+        Decodes a Base64-encoded string back into its original form.
+        Alias for the global base64decode function.
+        @param data string -- The Base64-encoded string to decode.
+        @return string -- The decoded string.
+    ]]
+    base64decode: (data: string) -> string,
+    -- Alias for base64decode.
+    base64_decode: (data: string) -> string,
+
+    --[[
+        Generates a secure random key for encryption.
+        @return string -- The generated key.
+    ]]
+    generatekey: () -> string,
+    -- Alias for generatekey.
+    generate_key: () -> string,
     --[[
         Generates a secure random byte string of the specified size.
         @param size number -- The number of bytes to generate.
         @return string -- The random bytes.
     ]]
     generatebytes: (size: number) -> string,
-    --[[
-        Generates a secure random key for encryption.
-        @return string -- The generated key.
-    ]]
-    generatekey: () -> string,
+    -- Alias for generatebytes.
+    generate_bytes: (size: number) -> string,
+    -- Generates a secure random byte string of the specified size.
+    random: (size: number) -> string,
+
+    -- Derives a key from a password using PBKDF.
+    derivekey: (password: string, salt: string, iterations: number, keyLength: number) -> string,
+    -- Alias for derivekey.
+    derive_key: (password: string, salt: string, iterations: number, keyLength: number) -> string,
+    -- Derives a password hash from a password and salt.
+    derivepassword: (password: string, salt: string) -> string,
+    -- Alias for derivepassword.
+    derive_password: (password: string, salt: string) -> string,
+
     --[[
         Computes a cryptographic hash of the input data using the specified algorithm.
         @param data string -- The data to hash.
@@ -19677,15 +20408,58 @@ declare function base64encode(data: string): string
     Information about a function returned by debug.getinfo.
 ]]
 type DebugInfo = {
+    -- Function source definition.
     source: string,
+    -- Truncated source path.
     short_src: string,
+    -- Line where the function was defined.
+    linedefined: number,
+    -- The function itself.
     func: AnyFunction,
-    what: "Lua" | "C",
+    -- Whether the function is Lua, C, or the main chunk.
+    what: "Lua" | "C" | "main",
+    -- Current line of execution.
     currentline: number,
+    -- Function name.
     name: string,
+    -- Name scope (e.g. global, local, method).
+    namewhat: string,
+    -- Number of upvalues.
     nups: number,
+    -- Number of parameters.
     numparams: number,
+    -- Whether the function is variadic.
     is_vararg: BooleanNumber,
+}
+
+--[[
+    Fields accepted by debug.setinfo to spoof a function's debug identity.
+]]
+type DebugSetInfo = {
+    -- Function name to spoof.
+    name: string?,
+    -- Source definition to spoof.
+    source: string?,
+    -- Truncated source path to spoof.
+    short_src: string?,
+    -- Current line to spoof.
+    currentline: number?,
+}
+
+--[[
+    A single frame returned by debug.getcallstack.
+]]
+type DebugCallStackEntry = {
+    -- Function source definition.
+    source: string,
+    -- Start line of the frame.
+    line: number,
+    -- Whether the frame is Lua or C.
+    what: "Lua" | "C",
+    -- Function name.
+    name: string,
+    -- The function itself.
+    func: AnyFunction,
 }
 type debug = {
     --[[
@@ -19779,9 +20553,158 @@ type debug = {
     ]]
     setmetatable: (object: any, metatable: AnyTable) -> (),
 
-    getinfo: (func_or_level: AnyFunction | number) -> DebugInfo,
+    --[[
+        Returns information about a function or stack frame.
+        @param func_or_level AnyFunction | number -- The function or stack level.
+        @param what string? -- Optional filter: "n" (name), "s" (source), "l" (currentline), "f" (func).
+        @return DebugInfo -- The function information.
+    ]]
+    getinfo: (func_or_level: AnyFunction | number, what: string?) -> DebugInfo,
+
+    --[[
+        Sets debug info on a function (name, source, short_src, currentline).
+        @param func AnyFunction -- The function whose info to change.
+        @param info DebugSetInfo -- The fields to overwrite.
+    ]]
+    setinfo: (func: AnyFunction, info: DebugSetInfo) -> (),
+
+    --[[
+        Returns whether a stack level is valid.
+        @param level number -- The stack level to check.
+        @return boolean -- Whether the level exists on the stack.
+    ]]
+    isvalidlevel: (level: number) -> boolean,
+    --[[
+        Alias for isvalidlevel.
+        @param level number -- The stack level to check.
+        @return boolean -- Whether the level exists on the stack.
+    ]]
+    validlevel: (level: number) -> boolean,
+
+    --[[
+        Returns the entire call stack's information, optionally starting at an offset.
+        @param offset number? -- The frame index to begin at.
+        @return { DebugCallStackEntry } -- Stack frames.
+    ]]
+    getcallstack: (offset: number?) -> { DebugCallStackEntry },
+
+    --[[
+        Sets the debug name of a function or stack frame.
+        @param target AnyFunction | number -- The function or stack level.
+        @param name string -- The name to assign.
+    ]]
+    setname: (target: AnyFunction | number, name: string) -> (),
+    --[[
+        Returns the Luau registry table.
+        @return AnyTable -- The registry table.
+    ]]
+    getregistry: () -> AnyTable,
+    --[[
+        Returns whether an object is in a safe environment.
+        @param object (AnyFunction | AnyTable | thread)? -- The object to check.
+        @return boolean? -- Whether the object is in a safe environment.
+    ]]
+    getsafeenv: (object: (AnyFunction | AnyTable | thread)?) -> boolean?,
+    --[[
+        Sets whether an object is in a safe environment.
+        @param object AnyFunction | AnyTable | thread | boolean -- The object to modify.
+        @param safe boolean? -- Whether the environment should be safe.
+    ]]
+    setsafeenv: (object: AnyFunction | AnyTable | thread | boolean, safe: boolean?) -> (),
 }
 declare debug: debug & typeof(debug)
+
+--[[
+    Alias for debug.getconstant.
+]]
+declare function getconstant(func_or_level: AnyFunction | number, index: number): BuiltIn
+
+--[[
+    Alias for debug.getconstants.
+]]
+declare function getconstants(func_or_level: AnyFunction | number): { BuiltIn }
+
+--[[
+    Alias for debug.getproto.
+]]
+declare getproto:
+    ((func_or_level: AnyFunction | number, index: number, activated: true) -> { AnyFunction })
+    & ((func_or_level: AnyFunction | number, index: number, activated: false?) -> AnyFunction)
+
+--[[
+    Alias for debug.getprotos.
+]]
+declare function getprotos(func_or_level: AnyFunction | number): { AnyFunction }
+
+--[[
+    Alias for debug.getstack.
+]]
+declare function getstack(level: number, index: number?): any | AnyArray
+
+--[[
+    Alias for debug.getupvalue.
+]]
+declare function getupvalue(func_or_level: AnyFunction | number, index: number): any
+
+--[[
+    Alias for debug.getupvalues.
+]]
+declare function getupvalues(func_or_level: AnyFunction | number): AnyArray?
+
+--[[
+    Alias for debug.setconstant.
+]]
+declare function setconstant(func_or_level: AnyFunction | number, index: number, value: BuiltIn): ()
+
+--[[
+    Alias for debug.setstack.
+]]
+declare function setstack(level: number, index: number, value: any): ()
+
+--[[
+    Alias for debug.setupvalue.
+]]
+declare function setupvalue(func_or_level: AnyFunction | number, index: number, value: any): ()
+
+--[[
+    Alias for debug.setname.
+]]
+declare function setname(target: AnyFunction | number, name: string): ()
+
+--[[
+    Alias for debug.getregistry.
+]]
+declare function getregistry(): AnyTable
+
+--[[
+    Alias for debug.getsafeenv.
+]]
+declare function getsafeenv(object: (AnyFunction | AnyTable | thread)?): boolean?
+
+--[[
+    Alias for debug.setsafeenv.
+]]
+declare function setsafeenv(object: AnyFunction | AnyTable | thread | boolean, safe: boolean?): ()
+
+--[[
+    Alias for debug.getinfo.
+]]
+declare function getinfo(func_or_level: AnyFunction | number, what: string?): DebugInfo
+
+--[[
+    Alias for debug.setinfo.
+]]
+declare function setinfo(func: AnyFunction, info: DebugSetInfo): ()
+
+--[[
+    Alias for debug.getcallstack.
+]]
+declare function getcallstack(offset: number?): { DebugCallStackEntry }
+
+--[[
+    Alias for debug.isvalidlevel.
+]]
+declare function isvalidlevel(level: number): boolean
 --#endregion
 
 --#region Drawing
@@ -19823,18 +20746,26 @@ end
 declare extern type DrawingText extends DrawingObject with
     -- The text content to render.
     Text: string
+    -- Computed text size (read-only).
+    TextBounds: Vector2
+    -- Font used to render the text.
+    Font: DrawFont | number
     -- Size of the text.
     Size: number
     -- Whether to horizontally center the text.
     Center: boolean
+    -- Alias for Center.
+    Centered: boolean
     -- Whether to draw an outline.
     Outline: boolean
+    -- Alias for Outline.
+    Outlined: boolean
     -- Outline color.
     OutlineColor: Color3
+    -- Outline opacity.
+    OutlineOpacity: number
     -- Top-left corner position.
     Position: Vector2
-    -- Computed text size (read-only).
-    TextBounds: Vector2 
 end
 
 --[[
@@ -19842,13 +20773,15 @@ end
 ]]
 declare extern type DrawingImage extends DrawingObject with
     -- Raw image byte string (e.g. from readfile).
-    Data: string 
+    Data: string
     -- Size of the rendered image.
     Size: Vector2
     -- Top-left corner position.
     Position: Vector2
     -- Amount of corner rounding.
     Rounding: number
+    -- Whether the image data has finished loading.
+    Loaded: boolean
 end
 
 --[[
@@ -19980,6 +20913,264 @@ declare function isrenderobj(object: any): boolean
     @param value any -- The value to assign.
 ]]
 declare function setrenderproperty(drawing: DrawingObject, property: string, value: any): ()
+--#endregion
+
+--#region CustomConnection
+--[[
+    A connection returned by CustomConnection:Connect / :Once.
+]]
+type CustomConnectionSignal = {
+    -- Whether the connection is still active.
+    Connected: boolean,
+    --[[
+        Disconnects this connection from the signal.
+        @param self CustomConnectionSignal -- The connection to disconnect.
+    ]]
+    Disconnect: (self: CustomConnectionSignal) -> (),
+}
+
+--[[
+    A custom signal used by DrawingImmediate.GetPaint and actor state events.
+]]
+type CustomConnection = {
+    --[[
+        Connects a callback that runs every time the signal fires.
+        @param self CustomConnection -- The signal.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    Connect: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    --[[
+        Connects a callback that runs once, then disconnects.
+        @param self CustomConnection -- The signal.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    Once: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    --[[
+        Yields until the signal fires, then returns the fired arguments.
+        @param self CustomConnection -- The signal.
+        @return T... -- The fired arguments.
+    ]]
+    Wait: <T...>(self: CustomConnection) -> T...,
+    --[[
+        Fires the signal with the given arguments.
+        @param self CustomConnection -- The signal.
+        @param ...any -- Arguments to fire with.
+    ]]
+    Fire: <T...>(self: CustomConnection, ...any) -> (),
+}
+type CustomConnectionLibrary = {
+    -- Creates a new CustomConnection.
+    new: () -> CustomConnection,
+}
+
+--[[
+    Alias for CustomConnectionSignal.
+]]
+type PsmConnection = CustomConnectionSignal
+--[[
+    Alias for CustomConnection.
+]]
+type VoltSignal = CustomConnection
+--[[
+    Alias for CustomConnection.
+]]
+type PsmSignal = CustomConnection
+--[[
+    Alias for CustomConnectionLibrary.
+]]
+type VoltSignalLibrary = CustomConnectionLibrary
+--[[
+    Alias for CustomConnectionLibrary.
+]]
+type PsmSignalLibrary = CustomConnectionLibrary
+
+--[[
+    Volt's Custom Signal Library.
+]]
+declare VoltSignal: CustomConnectionLibrary
+--[[
+    Standard Signal Library.
+]]
+declare Signal: CustomConnectionLibrary
+--[[
+    Potassium's Custom Signal Library.
+]]
+declare PsmSignal: CustomConnectionLibrary
+
+--[[
+    Synapse Z's Custom Signal Library.
+]]
+declare SynSignal: CustomConnectionLibrary
+--#endregion
+
+--#region DrawFont / DrawingImmediate
+--[[
+    Options for registering a custom DrawFont.
+]]
+type DrawFontOptions = {
+    -- Pixel size of the font atlas.
+    PixelSize: number,
+    -- Optional glyph ranges to include.
+    Glyphs: { { number } }?,
+}
+
+--[[
+    A custom font usable with Drawing text objects and DrawingImmediate.
+]]
+type DrawFont = {
+    --[[
+        Measures the rendered size of text at the given font size.
+        @param self DrawFont -- The font.
+        @param size number -- The font size.
+        @param text string -- The text to measure.
+        @return Vector2 -- The text bounds.
+    ]]
+    GetTextBounds: (self: DrawFont, size: number, text: string) -> Vector2,
+}
+
+--[[
+    Library for registering custom drawing fonts.
+]]
+type DrawFontLibrary = {
+    --[[
+        Registers font data and returns a DrawFont that can be used with Drawing APIs.
+        @param data string -- Raw font file bytes.
+        @param options DrawFontOptions -- Registration options.
+        @return DrawFont? -- The registered font, or nil on failure.
+    ]]
+    Register: (data: string, options: DrawFontOptions) -> DrawFont?,
+}
+declare DrawFont: DrawFontLibrary
+
+--[[
+    Immediate-mode drawing API. Primitives only persist for the current paint callback.
+    DrawingImmediate.* APIs can only be called from a GetPaint event.
+]]
+type DrawingImmediate = {
+    -- Font identifiers available for immediate-mode text.
+    Fonts: DrawingFonts,
+    --[[
+        Returns a signal that fires every render step for a specific zIndex.
+        Lower zIndex events fire before higher ones. DrawingImmediate APIs can only be called inside these callbacks.
+        @param zIndex number? -- The z-index the event will fire on.
+        @return CustomConnection -- The paint signal.
+    ]]
+    GetPaint: (zIndex: number?) -> CustomConnection,
+    --[[
+        Renders a line between two points.
+        @param p1 Vector2 -- Start point.
+        @param p2 Vector2 -- End point.
+        @param color Color3 -- Line color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Line thickness.
+    ]]
+    Line: (p1: Vector2, p2: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a circle outline at the given center.
+        @param center Vector2 -- Center of the circle.
+        @param radius number -- Circle radius.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param numSides number -- Number of sides used to approximate the circle.
+        @param thickness number -- Outline thickness.
+    ]]
+    Circle: (center: Vector2, radius: number, color: Color3, opacity: number, numSides: number, thickness: number) -> (),
+    --[[
+        Renders a filled circle at the given center.
+        @param center Vector2 -- Center of the circle.
+        @param radius number -- Circle radius.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param numSides number -- Number of sides used to approximate the circle.
+    ]]
+    FilledCircle: (center: Vector2, radius: number, color: Color3, opacity: number, numSides: number) -> (),
+    --[[
+        Renders a triangle outline between three points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Outline thickness.
+    ]]
+    Triangle: (p1: Vector2, p2: Vector2, p3: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a filled triangle between three points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+    ]]
+    FilledTriangle: (p1: Vector2, p2: Vector2, p3: Vector2, color: Color3, opacity: number) -> (),
+    --[[
+        Renders a rectangle outline at the given top-left corner.
+        @param topLeft Vector2 -- Top-left corner.
+        @param size Vector2 -- Width and height.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param rounding number -- Corner rounding.
+        @param thickness number -- Outline thickness.
+    ]]
+    Rectangle: (topLeft: Vector2, size: Vector2, color: Color3, opacity: number, rounding: number, thickness: number) -> (),
+    --[[
+        Renders a filled rectangle at the given top-left corner.
+        @param topLeft Vector2 -- Top-left corner.
+        @param size Vector2 -- Width and height.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param rounding number -- Corner rounding.
+    ]]
+    FilledRectangle: (topLeft: Vector2, size: Vector2, color: Color3, opacity: number, rounding: number) -> (),
+    --[[
+        Renders a quad outline between four points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param p4 Vector2 -- Fourth point.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Outline thickness.
+    ]]
+    Quad: (p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a filled quad between four points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param p4 Vector2 -- Fourth point.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+    ]]
+    FilledQuad: (p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, color: Color3, opacity: number) -> (),
+    --[[
+        Renders text at a specified position.
+        @param position Vector2 -- Text position.
+        @param font DrawFont | number -- Font or Drawing.Fonts id.
+        @param fontSize number -- Font size.
+        @param color Color3 -- Text color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param text string -- The text to render.
+        @param center boolean -- Whether to center the text on position.
+    ]]
+    Text: (position: Vector2, font: DrawFont | number, fontSize: number, color: Color3, opacity: number, text: string, center: boolean) -> (),
+    --[[
+        Renders outlined text at a specified position.
+        @param position Vector2 -- Text position.
+        @param font DrawFont | number -- Font or Drawing.Fonts id.
+        @param fontSize number -- Font size.
+        @param color Color3 -- Text color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param outlineColor Color3 -- Outline color.
+        @param outlineOpacity number -- Outline opacity from 0 to 1.
+        @param text string -- The text to render.
+        @param center boolean -- Whether to center the text on position.
+    ]]
+    OutlinedText: (position: Vector2, font: DrawFont | number, fontSize: number, color: Color3, opacity: number, outlineColor: Color3, outlineOpacity: number, text: string, center: boolean) -> (),
+}
+declare DrawingImmediate: DrawingImmediate
 --#endregion
 
 --#region Environment
@@ -20285,20 +21476,81 @@ declare function isscriptable(object: Instance, property: string): boolean
 declare function setrbxclipboard(data: string): boolean
 --#endregion
 
+--#region LuaStateProxy
+--[[
+    A proxy for a Luau VM state (the main game state or an Actor state).
+]]
+type LuaStateProxy = {
+    -- Identifier for this Lua state (read-only).
+    Id: number,
+    -- Whether this state was created for use by Actors (read-only).
+    IsActorState: boolean,
+    -- Generic event for communication between Lua states.
+    Event: CustomConnection,
+    --[[
+        Returns Actor instances associated with this Lua state.
+        @param self LuaStateProxy -- The Lua state.
+        @return { Actor } -- Actors using this state.
+    ]]
+    GetActors: (self: LuaStateProxy) -> { Actor },
+    --[[
+        Schedules source code to run on this Lua state.
+        @param self LuaStateProxy -- The Lua state.
+        @param source string -- Source code to execute.
+        @param ...any -- Arguments forwarded to the executed code.
+    ]]
+    Execute: (self: LuaStateProxy, source: string, ...any) -> (),
+}
+
+--[[
+    Constructor for LuaStateProxy. Returns a proxy for the current Lua state.
+]]
+type LuaStateProxyLibrary = {
+    --[[
+        Creates a LuaStateProxy for the current Lua state.
+        @return LuaStateProxy? -- The current Lua state proxy, or nil.
+    ]]
+    new: () -> LuaStateProxy?,
+}
+declare LuaStateProxy: LuaStateProxyLibrary
+--#endregion
+
 --#region Actors
 --[[
-    Runs a string of source code on a specific Actor's parallel Luau state.
-    @param actor Actor -- The Actor to run code on.
-    @param source string -- The source code to execute.
-    @param ...any -- Arguments to pass to the executed code.
+    A receiver for actor communication channels created by create_comm_channel.
 ]]
-declare function run_on_actor(actor: Actor, source: string, ...: any): ()
+type ChannelReceiver = {
+    -- Signal fired when a message is received on this channel.
+    Event: RBXScriptSignal<any>,
+    --[[
+        Connects a callback to this channel.
+        @param self ChannelReceiver -- The channel receiver.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    connect: <T...>(self: ChannelReceiver, f: (T...) -> ()) -> CustomConnectionSignal,
+    -- Underlying BindableEvent used by the channel.
+    Internal: BindableEvent,
+}
 
 --[[
     Creates a communication channel between the main Luau state and Actor states.
-    @return (number, BindableEvent) -- The channel ID and associated BindableEvent.
+    @return (number, ChannelReceiver) -- The channel ID and associated receiver.
 ]]
-declare function create_comm_channel(): (number, BindableEvent)
+declare function create_comm_channel(): (number, ChannelReceiver)
+
+--[[
+    Retrieves the BindableEvent for a communication channel.
+    @param id number -- The channel ID.
+    @return BindableEvent -- The communication channel's event.
+]]
+declare function get_comm_channel(id: number): BindableEvent
+
+--[[
+    Returns the Actor associated with the current Luau state, if any.
+    @return Actor? -- The current actor, or nil.
+]]
+declare function get_current_actor(): Actor?
 
 --[[
     Returns all Actor instances in the game.
@@ -20307,17 +21559,67 @@ declare function create_comm_channel(): (number, BindableEvent)
 declare function getactors(): { Actor }
 
 --[[
-    Retrieves the BindableEvent for a communication channel.
-    @param channel any -- The channel ID.
-    @return BindableEvent -- The communication channel's event.
+    Returns LuaStateProxy objects for all actor states.
+    @return { LuaStateProxy } -- All actor Lua states.
 ]]
-declare function get_comm_channel(channel: any): BindableEvent
+declare function getactorstates(): { LuaStateProxy }
+
+--[[
+    Returns the LuaStateProxy for the main game state.
+    @return LuaStateProxy? -- The game Lua state.
+]]
+declare function getgamestate(): LuaStateProxy?
+
+--[[
+    Returns the LuaStateProxy for an actor or script.
+    @param actor_or_script (Actor | GenericScript | Script)? -- The actor or script to inspect.
+    @return LuaStateProxy? -- The associated Lua state.
+]]
+declare function getluastate(actor_or_script: (Actor | GenericScript | Script)?): LuaStateProxy?
 
 --[[
     Checks whether the current execution context is running in parallel (on an Actor).
     @return boolean -- Whether running in parallel.
 ]]
 declare function isparallel(): boolean
+
+--[[
+    Alias for isparallel.
+]]
+declare function is_parallel(): boolean
+
+--[[
+    Runs a string of source code on a specific Actor's parallel Luau state.
+    @param actor Actor -- The Actor to run code on.
+    @param script string -- The source code to execute.
+    @param ...any -- Arguments to pass to the executed code.
+]]
+declare function run_on_actor(actor: Actor, script: string, ...: any): ()
+
+--[[
+    Runs a string of source code on a specific thread.
+    @param thread thread -- The thread to run code on.
+    @param script string -- The source code to execute.
+    @param ...any -- Arguments to pass to the executed code.
+]]
+declare function run_on_thread(thread: thread, script: string, ...: any): ()
+
+--[[
+    Returns threads associated with actors.
+    @return { thread } -- Actor threads.
+]]
+declare function getactorthreads(): { thread }
+
+--[[
+    Returns Actor instances that have been deleted but are still in memory.
+    @return { Actor } -- Deleted actors.
+]]
+declare function getdeletedactors(): { Actor }
+
+--[[
+    Fired when a new actor Lua state is created. The callback receives the new LuaStateProxy.
+]]
+declare on_actor_state_created: CustomConnection
 --#endregion
 
 --#region Metatable
@@ -20390,6 +21692,12 @@ type Response = {
 type ExtraDataModel = {
     -- Synchronous HTTP GET request.
     HttpGet: (self: typeof(game), url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string,
+    -- Synchronous HTTP POST request.
+    HttpPost: (self: typeof(game), url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string,
+    -- Asynchronous HTTP GET request.
+    HttpGetAsync: (self: typeof(game), url: string, httpRequestType: typeof(Enum.HttpRequestType)?) -> string,
+    -- Asynchronous HTTP POST request.
+    HttpPostAsync: (self: typeof(game), url: string, data: string, httpRequestType: typeof(Enum.HttpRequestType)?) -> string,
 }
 
 --[[
@@ -20432,7 +21740,164 @@ declare function setfflag(fflagName: string, value: any): ()
 ]]
 declare function getfflag(fflagName: string): (string)
 
+--[[
+    Alias for getfflag.
+    @param fflag string -- The name of the FFlag.
+    @return string -- The FFlag value.
+]]
+declare function getfastflag(fflag: string): string
+
+--[[
+    Returns the type of a Roblox FFlag.
+    @param fflag string -- The name of the FFlag.
+    @return string -- The FFlag type.
+]]
+declare function getfflagtype(fflag: string): string
+
+--[[
+    Alias for getfflagtype.
+]]
+declare function getfastflagtype(fflag: string): string
+
+--[[
+    Alias for setfflag.
+]]
+declare function setfastflag(fflag: string, value: any): ()
+
+--[[
+    Returns the current process identifier.
+    @return number -- The process identifier.
+]]
+declare function get_process_identifier(): number
+
+--[[
+    Returns the current FPS cap.
+    @return number -- The FPS cap.
+]]
+declare function getfpscap(): number
+
+--[[
+    Returns the hardware identifier of the current machine.
+    @return string -- The hardware ID.
+]]
+declare function gethwid(): string
+
+--[[
+    Performs an HTTP GET request.
+]]
+declare httpget:
+    ((url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string)
+    & ((self: any?, url: string) -> string)
+
+--[[
+    Alias for httpget.
+]]
+declare http_get:
+    ((url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string)
+    & ((self: any?, url: string) -> string)
+
+--[[
+    Performs an HTTP POST request.
+    @param url string -- The URL to post to.
+    @param data string -- The request body.
+    @return string -- The response body.
+]]
+declare function httppost(url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?): string
+
+--[[
+    Alias for httppost.
+]]
+declare function http_post(url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?): string
+
+--[[
+    Loads assets by content ID, returning the resulting instances.
+    @param self any? -- Optional DataModel self argument.
+    @param asset string -- The asset ID or URL.
+    @return { Instance } -- The loaded instances.
+]]
+declare function getobjects(self: any?, asset: string): { Instance }
+
+--[[
+    Options for saveinstance / saveplace.
+]]
+type SaveInstanceOptions = {
+    FilePath: string,
+    IgnoreArchivable: boolean,
+    SavePlayerCharacters: boolean,
+    SavePlayers: boolean,
+    DisableCompression: boolean,
+    DecompileScripts: boolean,
+    SaveNonCreatable: boolean,
+    SaveNilInstances: boolean,
+    CopyToClipboard: boolean,
+    IgnoreList: { Instance },
+    DecompilerOptions: any,
+}
+type SaveInstanceOptionsLibrary = {
+    new: () -> SaveInstanceOptions,
+}
+declare SaveInstanceOptions: SaveInstanceOptionsLibrary
+
+--[[
+    Saves an instance (or list of instances) to a file.
+    @param root Instance | { Instance } -- The instance(s) to save.
+    @param options SaveInstanceOptions? -- Optional save options.
+]]
+declare function saveinstance(root: Instance | { Instance }, options: SaveInstanceOptions?): ()
+
+--[[
+    Saves the current place using saveinstance options.
+    @param options SaveInstanceOptions? -- Optional save options.
+]]
+declare function saveplace(options: SaveInstanceOptions?): ()
+
 declare game: DataModel & ExtraDataModel
+--#endregion
+
+--#region Http
+--[[
+    HTTP helpers for sending requests and reading the host IP.
+]]
+type http = {
+    --[[
+        Sends an HTTP request with the given options.
+        @param options Request -- The request configuration.
+        @return Response -- The response object.
+    ]]
+    request: (options: Request) -> Response,
+    --[[
+        Returns the host IP address.
+        @return string -- The host IP.
+    ]]
+    gethostip: () -> string,
+    --[[
+        Alias for gethostip.
+        @return string -- The host IP.
+    ]]
+    gethost_ip: () -> string,
+}
+declare http: http
+
+--[[
+    Returns the host IP address.
+    @return string -- The host IP.
+]]
+declare function gethostip(): string
+
+--[[
+    Alias for gethostip.
+]]
+declare function gethost_ip(): string
+
+--[[
+    Alias for request.
+]]
+declare function httprequest(options: Request): Response
+
+--[[
+    Alias for request.
+]]
+declare function http_request(options: Request): Response
 --#endregion
 
 --#region Reflection
@@ -20490,10 +21955,58 @@ declare function setscriptable(object: Instance, property: string, state: boolea
 declare function setthreadidentity(id: number): ()
 
 --[[
+    Alias for setthreadidentity.
+    @param id number -- The identity level to set.
+]]
+declare function setthreadcontext(id: number): ()
+
+--[[
     Alias for setidentity.
     @return number -- The current thread identity.
 ]]
 declare function setidentity(): number
+
+--[[
+    Retrieves a binary string property value from an Instance.
+    @param instance Instance -- The Instance that owns the property.
+    @param property string -- The property name.
+    @param base64 boolean? -- Whether to return the value as Base64.
+    @return string -- The property value.
+]]
+declare function getbspval(instance: Instance, property: string, base64: boolean?): string
+
+--[[
+    Retrieves physical collision data from a TriangleMeshPart.
+    @param trianglemeshpart Instance -- The mesh part to inspect.
+    @return (string, string) -- Collision data.
+]]
+declare function getpcd(trianglemeshpart: Instance): (string, string)
+
+--[[
+    Returns the hold duration of a ProximityPrompt.
+    @param proximityprompt ProximityPrompt -- The prompt to inspect.
+    @return number -- The hold duration.
+]]
+declare function getproximitypromptduration(proximityprompt: ProximityPrompt): number
+
+--[[
+    Sets the hold duration of a ProximityPrompt.
+    @param proximityprompt ProximityPrompt -- The prompt to modify.
+    @param duration number -- The hold duration to set.
+]]
+declare function setproximitypromptduration(proximityprompt: ProximityPrompt, duration: number): ()
+
+--[[
+    Returns the current simulation radius.
+    @return number -- The simulation radius.
+]]
+declare function getsimulationradius(): number
+
+--[[
+    Sets the current simulation radius.
+    @param simulationradius number -- The simulation radius to set.
+]]
+declare function setsimulationradius(simulationradius: number): ()
 --#endregion
 
 --#region Scripts
@@ -20628,6 +22141,20 @@ declare function firesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
 declare function getconnections<T...>(signal: RBXScriptSignal<T...>): { Connection }
 
 --[[
+    Checks whether a given signal can be replicated.
+    @param signal RBXScriptSignal<T...> -- The signal to check.
+    @return boolean -- Whether the signal can be replicated.
+]]
+declare function cansignalreplicate<T...>(signal: RBXScriptSignal<T...>): boolean
+
+--[[
+    Enables or disables a Connection.
+    @param connection Connection -- The connection to modify.
+    @param enabled boolean -- Whether the connection should be enabled.
+]]
+declare function setconnectionenabled(connection: Connection, enabled: boolean): ()
+
+--[[
     Compresses a string with the LZ4 compression algorithm.
     @param data string -- The string to compress.
     @return string -- The compressed string.
@@ -20652,10 +22179,25 @@ declare function lz4decompress(data: string, size: number): string
 declare function messagebox(text: string, caption: string, flags: number): number
 
 --[[
-    Queues code to be executed on the server after a teleport.
+    Queues code to be executed after a teleport.
     @param code string -- The code to execute after teleport.
 ]]
 declare function queue_on_teleport(code: string): ()
+
+--[[
+    Clears queued teleport scripts.
+]]
+declare function clearteleportqueue(): ()
+
+--[[
+    Alias for clearteleportqueue.
+]]
+declare function clear_teleport_queue(): ()
+
+--[[
+    Alias for clearteleportqueue.
+]]
+declare function clearqueueonteleport(): ()
 
 --[[
     Replicates a signal to the server with the provided arguments.
@@ -20663,13 +22205,6 @@ declare function queue_on_teleport(code: string): ()
     @param ... T... -- Arguments to pass to the signal.
 ]]
 declare function replicatesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
-
---[[
-    Checks whether a given signal can be replicated.
-    @param signal RBXScriptSignal -- The signal to check.
-    @return boolean -- Whether the signal can be replicated.
-]]
-declare function cansignalreplicate(signal: RBXScriptSignal): boolean
 --#endregion
 
 --#region WebSocket
@@ -20692,6 +22227,8 @@ type WebSocketConnection = {
         @param self WebSocketConnection -- The connection.
     ]]
     Close: (self: WebSocketConnection) -> (),
+    -- Whether the WebSocket connection is closed.
+    IsClosed: boolean,
 }
 
 --[[
@@ -20702,5 +22239,969 @@ type WebSocket = {
     connect: (url: string) -> WebSocketConnection
 }
 declare WebSocket: WebSocket
+--#endregion
+
+--#region RakNet
+--[[
+    A RakNet packet intercepted by send/receive hooks.
+]]
+type RakNetPacket = {
+    -- Packet payload as a buffer.
+    AsBuffer: buffer,
+    -- Packet payload as a string.
+    AsString: string,
+    -- Packet payload as an array of bytes.
+    AsArray: { number },
+    -- The ID of the packet.
+    PacketId: number,
+    -- The priority of the packet.
+    Priority: number,
+    -- The reliability mode of the packet.
+    Reliability: number,
+    -- Ordering channel used for ordered traffic.
+    OrderingChannel: number,
+    -- Size of the packet data.
+    Size: number,
+    --[[
+        Sets the packet's payload.
+        @param self RakNetPacket -- The packet.
+        @param data buffer | string | { number } -- The new payload.
+    ]]
+    SetData: (self: RakNetPacket, data: buffer | string | { number }) -> (),
+    --[[
+        Blocks the packet from being sent or received.
+        @param self RakNetPacket -- The packet to block.
+    ]]
+    Block: (self: RakNetPacket) -> (),
+}
+type raknet = {
+    --[[
+        Registers a callback that runs before a RakNetPacket is sent.
+        @param hook (packet: RakNetPacket) -> () -- The send hook.
+    ]]
+    add_send_hook: (hook: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Removes a previously registered send hook.
+        @param hook (packet: RakNetPacket) -> () -- The hook to remove.
+    ]]
+    remove_send_hook: (hook: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Registers a callback that runs before a RakNetPacket is received.
+        @param callback (packet: RakNetPacket) -> () -- The receive hook.
+    ]]
+    add_receive_hook: (callback: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Removes a previously registered receive hook.
+        @param callback (packet: RakNetPacket) -> () -- The hook to remove.
+    ]]
+    remove_receive_hook: (callback: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Sends a packet with a payload, priority, reliability, and ordering channel.
+        @param data buffer | string | { number } -- The packet payload.
+        @param priority number? -- Packet priority.
+        @param reliability number? -- Reliability mode.
+        @param ordering_channel number? -- Ordering channel.
+    ]]
+    send: (data: buffer | string | { number }, priority: number?, reliability: number?, ordering_channel: number?) -> (),
+    --[[
+        Returns whether RakNet hooks are currently enabled.
+        @return boolean -- Whether raknet is enabled.
+    ]]
+    is_enabled: () -> boolean,
+}
+declare raknet: raknet
+--#endregion
+
+--#region Regex
+--[[
+    A match result returned by Regex:Match / :MatchMany.
+]]
+type RegexMatch = { [any]: any }
+type Regex = {
+    --[[
+        Matches contents against the pattern and returns the first match.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @return RegexMatch? -- The first match, or nil.
+    ]]
+    Match: (self: Regex, contents: string) -> RegexMatch?,
+    --[[
+        Matches contents against the pattern and returns all matches.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @return { RegexMatch } -- All matches.
+    ]]
+    MatchMany: (self: Regex, contents: string) -> { RegexMatch },
+    --[[
+        Replaces the first match in contents with the replacement string.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @param replacement string -- The replacement text.
+        @return string -- The resulting string.
+    ]]
+    Replace: (self: Regex, contents: string, replacement: string) -> string,
+}
+type RegexLibrary = {
+    --[[
+        Constructs a new Regex object using the specified pattern.
+        @param pattern string -- The regular expression pattern.
+        @return Regex -- The compiled regex.
+    ]]
+    new: (pattern: string) -> Regex,
+    --[[
+        Escapes a string for use in a regular expression.
+        @param contents string -- The string to escape.
+        @return string -- The escaped string.
+    ]]
+    Escape: (contents: string) -> string,
+}
+declare Regex: RegexLibrary
+--#endregion
+
+--#region Syn
+--[[
+    Toast notification types for syn.toast_notification.
+]]
+type SynToastType = "Success" | "Error" | "Warning" | "Info" | "Question"
+
+--[[
+    A single spoofed call-stack frame for syn.trampoline_call.
+    These values do not need to match debug.getinfo; they are fully customizable.
+    If `func` is set, it overrides all other fields except `currentline`.
+]]
+type TrampolineCallStackEntry = {
+    -- The currently executing line of code.
+    currentline: number?,
+    -- The function's environment.
+    env: AnyTable?,
+    -- The 'source' field returned by debug.getinfo.
+    source: string?,
+    -- The function's name.
+    name: string?,
+    -- The number of parameters in the function.
+    numparams: number?,
+    -- Whether this function takes variadic arguments.
+    is_vararg: BooleanNumber?,
+    -- A function to copy all information from (overrides other fields except currentline).
+    func: AnyFunction?,
+}
+
+--[[
+    Thread options for syn.trampoline_call.
+    The `thread` field presets script, identity, and env from that thread; those can still be overridden.
+]]
+type TrampolineCallThreadOptions = {
+    -- The script attached to the thread.
+    script: GenericScript?,
+    -- The identity of the new state.
+    identity: number?,
+    -- The global environment of the new thread.
+    env: AnyTable?,
+    -- A thread used as the parent.
+    thread: thread?,
+}
+
+--[[
+    Options for syn.toast_notification.
+]]
+type ToastNotificationOptions = {
+    -- Toast type (required).
+    Type: SynToastType,
+    -- How long the notification should last, in seconds (default: 5).
+    Duration: number?,
+    -- The notification's title (required).
+    Title: string,
+    -- The notification's content (required).
+    Content: string,
+    -- Overrides the icon color (varies by Type).
+    IconColor: Color3?,
+}
+
+type syn = {
+    --[[
+        Alias for trampoline_call.
+        Proxies a call to a Lua function with the given call stack and thread options.
+
+        @param target AnyFunction -- The function to call.
+        @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+        @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+        @param ...any -- Arguments forwarded to target.
+        @return (boolean, ...any) -- Success flag and return values, or an error string.
+    ]]
+    trampoline_call: (target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...any) -> (boolean, ...any),
+
+    --[[
+        Alias for trampoline_call.
+        Proxies a call to a Lua function with the given call stack and thread options.
+
+        @param target AnyFunction -- The function to call.
+        @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+        @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+        @param ...any -- Arguments forwarded to target.
+        @return (boolean, ...any) -- Success flag and return values, or an error string.
+    ]]
+    trampolinecall: (target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...any) -> (boolean, ...any),
+
+    --[[
+        Schedules source to run on an Actor's Lua state.
+        @param actor Actor -- The actor to run on.
+        @param source string -- Source code to execute.
+        @param ...any -- Arguments forwarded to the executed code.
+        @return boolean -- Whether the run was scheduled.
+    ]]
+    run_on_actor: (actor: Actor, source: string, ...any) -> boolean,
+    -- Alias for run_on_actor.
+    runonactor: (actor: Actor, source: string, ...any) -> boolean,
+
+    --[[
+        Returns the current thread identity.
+        @return number -- The thread identity.
+    ]]
+    get_thread_identity: () -> number,
+    -- Alias for get_thread_identity.
+    getthreadidentity: () -> number,
+    --[[
+        Sets the current thread identity.
+        @param identity number -- The identity to set.
+    ]]
+    set_thread_identity: (identity: number) -> (),
+    -- Alias for set_thread_identity.
+    setthreadidentity: (identity: number) -> (),
+
+    --[[
+        Displays a toast notification in the internal UI.
+        @param options ToastNotificationOptions -- Notification title, content, type, and optional duration/color.
+    ]]
+    toast_notification: (options: ToastNotificationOptions) -> (),
+    -- Alias for toast_notification.
+    toastnotification: (options: ToastNotificationOptions) -> (),
+
+    --[[
+        Terminates the current process.
+    ]]
+    kill_process: () -> (),
+    -- Alias for kill_process.
+    killprocess: () -> (),
+
+    --[[
+        Queues source to execute after a teleport completes.
+        @param script string -- The code to run after teleport.
+    ]]
+    queue_on_teleport: (script: string) -> (),
+    -- Alias for queue_on_teleport.
+    queueonteleport: (script: string) -> (),
+    --[[
+        Clears scripts queued by queue_on_teleport.
+    ]]
+    clear_teleport_queue: () -> (),
+    -- Alias for clear_teleport_queue.
+    clearteleportqueue: () -> (),
+
+    --[[
+        Protects a GUI instance from game scripts (deprecated; parents into gethui()).
+        @param target Instance -- The GUI to protect.
+    ]]
+    protect_gui: (target: Instance) -> (),
+    -- Alias for protect_gui.
+    protectgui: (target: Instance) -> (),
+    --[[
+        Disables parent-redirection previously applied by protect_gui.
+        @param target Instance -- The GUI to unprotect.
+    ]]
+    unprotect_gui: (target: Instance) -> (),
+    -- Alias for unprotect_gui.
+    unprotectgui: (target: Instance) -> (),
+
+    --[[
+        Returns the AuroraService instance.
+        @return Instance -- AuroraService.
+    ]]
+    get_auroraservice: () -> Instance,
+    -- Alias for get_auroraservice.
+    getauroraservice: () -> Instance,
+
+    --[[
+        Sends an HTTP request.
+        @param options Request -- The request configuration.
+        @return Response -- The response object.
+    ]]
+    request: (options: Request) -> Response,
+    -- Secure off-thread hooking library (same as the global `oth`).
+    oth: typeof(oth),
+    -- Cryptography library (same as the global `crypt`).
+    crypt: typeof(crypt),
+    -- Fired when a new actor Lua state is created.
+    on_actor_state_created: CustomConnection,
+}
+declare syn: syn
+
+--[[
+    Proxies a call to a Lua function with the given call stack and thread options.
+
+    @param target AnyFunction -- The function to call.
+    @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+    @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+    @param ...any -- Arguments forwarded to target.
+    @return (boolean, ...any) -- Success flag and return values, or an error string.
+]]
+declare function trampoline_call(target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...: any): (boolean, ...any)
+
+--[[
+    Alias for trampoline_call / syn.trampoline_call.
+]]
+declare function trampolinecall(target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...: any): (boolean, ...any)
+--#endregion
+
+--#region ImGui
+--[[
+    A mutable string buffer used by ImGui text inputs.
+]]
+type ImGuiStringBuffer = {
+    -- Current buffer contents.
+    Text: string,
+    --[[
+        Replaces the buffer contents.
+        @param self ImGuiStringBuffer -- The buffer.
+        @param text string -- The new text.
+    ]]
+    SetText: (self: ImGuiStringBuffer, text: string) -> (),
+    --[[
+        Returns the current buffer contents.
+        @param self ImGuiStringBuffer -- The buffer.
+        @return string -- The current text.
+    ]]
+    GetText: (self: ImGuiStringBuffer) -> string,
+    --[[
+        Clears the buffer to an empty string.
+        @param self ImGuiStringBuffer -- The buffer.
+    ]]
+    Clear: (self: ImGuiStringBuffer) -> (),
+}
+type ImGuiStringBufferConstructor = {
+    --[[
+        Creates a new string buffer.
+        @param initial_text string? -- Optional starting text.
+        @return ImGuiStringBuffer -- The new buffer.
+    ]]
+    new: (initial_text: string?) -> ImGuiStringBuffer,
+}
+
+--[[
+    An ImGui font object.
+]]
+type ImGuiFont = {
+    --[[
+        Returns the font scale.
+        @param self ImGuiFont -- The font.
+        @return number -- The current scale.
+    ]]
+    GetScale: (self: ImGuiFont) -> number,
+    --[[
+        Sets the font scale.
+        @param self ImGuiFont -- The font.
+        @param scale number -- The scale to apply.
+    ]]
+    SetScale: (self: ImGuiFont, scale: number) -> (),
+    --[[
+        Returns whether the font atlas is loaded.
+        @param self ImGuiFont -- The font.
+        @return boolean -- Whether the font is loaded.
+    ]]
+    IsLoaded: (self: ImGuiFont) -> boolean,
+    --[[
+        Returns whether the font atlas needs to be rebuilt.
+        @param self ImGuiFont -- The font.
+        @return boolean -- Whether the font is dirty.
+    ]]
+    IsDirty: (self: ImGuiFont) -> boolean,
+}
+
+--[[
+    An image loaded for use with ImGui.Image / ImGui.ImageButton.
+]]
+type ImGuiImage = {
+    -- Image width in pixels.
+    Width: number,
+    -- Image height in pixels.
+    Height: number,
+    --[[
+        Returns whether the image has finished loading.
+        @param self ImGuiImage -- The image.
+        @return boolean -- Whether the image is loaded.
+    ]]
+    IsLoaded: (self: ImGuiImage) -> boolean,
+}
+
+--[[
+    A texture accepted by ImGui.Image / ImGui.ImageButton.
+]]
+type ImGuiTexture = ImGuiImage | number
+
+--[[
+    Window flags passed to ImGui.Begin.
+]]
+type ImGuiWindowFlags = number
+--[[
+    Child window flags passed to ImGui.BeginChild.
+]]
+type ImGuiChildFlags = number
+--[[
+    Condition flags for SetNextWindowPos / SetNextWindowSize (Always, Once, FirstUseEver, Appearing).
+]]
+type ImGuiCond = number
+--[[
+    Flags for color widgets (ColorButton, ColorPicker3).
+]]
+type ImGuiColorEditFlags = number
+--[[
+    Flags for InputText / InputTextMultiline / InputTextWithHint.
+]]
+type ImGuiInputTextFlags = number
+--[[
+    Flags for Selectable.
+]]
+type ImGuiSelectableFlags = number
+--[[
+    Flags for BeginCombo / Combo.
+]]
+type ImGuiComboFlags = number
+--[[
+    Flags for TreeNode / CollapsingHeader.
+]]
+type ImGuiTreeNodeFlags = number
+--[[
+    Flags for BeginPopup / OpenPopup.
+]]
+type ImGuiPopupFlags = number
+--[[
+    Flags for TabItemButton.
+]]
+type ImGuiTabItemFlags = number
+--[[
+    Flags for ButtonEx / InvisibleButton / ArrowButtonEx.
+]]
+type ImGuiButtonFlags = number
+--[[
+    Flags for SliderFloat / SliderInt / SliderAngle.
+]]
+type ImGuiSliderFlags = number
+--[[
+    Color style index used with PushStyleColor.
+]]
+type ImGuiCol = number
+
+--[[
+    Immediate-mode ImGui bindings. Widgets must be submitted from an OnRender callback.
+]]
+type ImGui = {
+    --[[
+        Square button with an arrow.
+        @param id string -- Widget id.
+        @param dir number -- Arrow direction.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ArrowButton: (id: string, dir: number) -> boolean,
+    --[[
+        Arrow button with explicit size and button flags.
+        @param id string -- Widget id.
+        @param dir number -- Arrow direction.
+        @param size Vector2 -- Button size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ArrowButtonEx: (id: string, dir: number, size: Vector2, flags: ImGuiButtonFlags?) -> boolean,
+    --[[
+        Begins a window. Call End after submitting contents. If `open` is passed, a close button is shown.
+        @param name string -- Window title / id.
+        @param open boolean? -- Optional open state; a close widget is shown when provided.
+        @param flags ImGuiWindowFlags? -- Optional window flags.
+        @return (boolean, boolean?) -- Whether to draw contents, and the updated open state if provided.
+    ]]
+    Begin: (name: string, open: boolean?, flags: ImGuiWindowFlags?) -> (boolean, boolean?),
+    --[[
+        Begins a scrolling child region. Call EndChild after submitting contents.
+        @param id string -- Child id.
+        @param size Vector2? -- Child size (0 uses remaining space).
+        @param flags ImGuiChildFlags? -- Optional child flags.
+        @return boolean -- Whether to draw contents.
+    ]]
+    BeginChild: (id: string, size: Vector2?, flags: ImGuiChildFlags?) -> boolean,
+    --[[
+        Begins a combo box popup. Call EndCombo if this returns true.
+        @param label string -- Combo label.
+        @param preview_value string -- Preview text shown when closed.
+        @param flags ImGuiComboFlags? -- Optional combo flags.
+        @return boolean -- Whether the combo is open.
+    ]]
+    BeginCombo: (label: string, preview_value: string, flags: ImGuiComboFlags?) -> boolean,
+    --[[
+        Begins a tooltip only if the last item is hovered.
+        @param id string? -- Optional tooltip id.
+        @param flags number? -- Optional flags.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginItemTooltip: (id: string?, flags: number?) -> boolean,
+    --[[
+        Begins a list box. Call EndListBox if this returns true.
+        @param label string -- List box label.
+        @param size Vector2? -- Optional size.
+        @return boolean -- Whether the list box was begun.
+    ]]
+    BeginListBox: (label: string, size: Vector2?) -> boolean,
+    --[[
+        Begins a menu in a menu bar. Call EndMenu if this returns true.
+        @param label string -- Menu label.
+        @param enabled boolean? -- Whether the menu is enabled (default: true).
+        @return boolean -- Whether the menu is open.
+    ]]
+    BeginMenu: (label: string, enabled: boolean?) -> boolean,
+    --[[
+        Begins a menu bar at the top of the current window. Call EndMenuBar if this returns true.
+        @return boolean -- Whether the menu bar was begun.
+    ]]
+    BeginMenuBar: () -> boolean,
+    --[[
+        Begins a popup identified by id. Call EndPopup if this returns true.
+        @param id string -- Popup id.
+        @param flags ImGuiPopupFlags? -- Optional popup flags.
+        @return boolean -- Whether the popup is open.
+    ]]
+    BeginPopup: (id: string, flags: ImGuiPopupFlags?) -> boolean,
+    --[[
+        Begins a tooltip window. Call EndTooltip if this returns true.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltip: () -> boolean,
+    --[[
+        Begins a tooltip with extra flags.
+        @param flags number? -- Optional tooltip flags.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltipEx: (flags: number?) -> boolean,
+    --[[
+        Begins a hidden tooltip (used for measurement / internal layout).
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltipHidden: () -> boolean,
+    --[[
+        Clickable button. Returns true when pressed.
+        @param label string -- Button label.
+        @param size Vector2? -- Optional size (zero uses label size).
+        @return boolean -- Whether the button was pressed.
+    ]]
+    Button: (label: string, size: Vector2?) -> boolean,
+    --[[
+        Button with explicit flags.
+        @param label string -- Button label.
+        @param size Vector2? -- Optional size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ButtonEx: (label: string, size: Vector2?, flags: ImGuiButtonFlags?) -> boolean,
+    --[[
+        Calculates the size of text at the given font size.
+        @param size number -- Unused/legacy size argument.
+        @param font_size number -- Font size used for measurement.
+        @param text string -- Text to measure.
+        @param wrap_width number? -- Optional wrap width.
+        @return Vector2 -- The text size.
+    ]]
+    CalcTextSize: (size: number, font_size: number, text: string, wrap_width: number?) -> Vector2,
+    --[[
+        Checkbox widget.
+        @param label string -- Checkbox label.
+        @param v boolean -- Current checked state.
+        @return (boolean, boolean) -- Whether the value changed, and the new value.
+    ]]
+    Checkbox: (label: string, v: boolean) -> (boolean, boolean),
+    --[[
+        Collapsible header. Does not require TreePop.
+        @param label string -- Header label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the header is open.
+    ]]
+    CollapsingHeader: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Colored square that can be clicked to open a picker.
+        @param label string -- Widget id / label.
+        @param col Color3 -- Display color.
+        @param flags ImGuiColorEditFlags? -- Optional color flags.
+        @param size Vector2? -- Optional button size.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ColorButton: (label: string, col: Color3, flags: ImGuiColorEditFlags?, size: Vector2?) -> boolean,
+    --[[
+        RGB color picker.
+        @param label string -- Widget label.
+        @param col Color3 -- Current color.
+        @param flags ImGuiColorEditFlags? -- Optional color flags.
+        @return Color3 -- The updated color.
+    ]]
+    ColorPicker3: (label: string, col: Color3, flags: ImGuiColorEditFlags?) -> Color3,
+    --[[
+        Combo box from a list of strings.
+        @param label string -- Combo label.
+        @param current_item number -- Currently selected index.
+        @param items { string } -- Selectable items.
+        @param popup_max_height_in_items number? -- Max visible items in the popup.
+        @return (boolean, number) -- Whether the selection changed, and the new index.
+    ]]
+    Combo: (label: string, current_item: number, items: { string }, popup_max_height_in_items: number?) -> (boolean, number),
+    --[[
+        Ends a window started with Begin.
+    ]]
+    End: () -> (),
+    --[[
+        Ends a child region started with BeginChild.
+    ]]
+    EndChild: () -> (),
+    --[[
+        Ends a combo started with BeginCombo.
+    ]]
+    EndCombo: () -> (),
+    --[[
+        Ends a list box started with BeginListBox.
+    ]]
+    EndListBox: () -> (),
+    --[[
+        Ends a menu started with BeginMenu.
+    ]]
+    EndMenu: () -> (),
+    --[[
+        Ends a menu bar started with BeginMenuBar.
+    ]]
+    EndMenuBar: () -> (),
+    --[[
+        Ends a popup started with BeginPopup.
+    ]]
+    EndPopup: () -> (),
+    --[[
+        Ends a tooltip started with BeginTooltip.
+    ]]
+    EndTooltip: () -> (),
+    --[[
+        Packs a Color3 (and optional alpha multiplier) into an ImGui U32 color.
+        @param col Color3 -- Color to pack.
+        @param alpha_mul number? -- Optional alpha multiplier.
+        @return number -- Packed color.
+    ]]
+    GetColorU32: (col: Color3, alpha_mul: number?) -> number,
+    --[[
+        Returns the current cursor position in window coordinates.
+        @return Vector2 -- Cursor position.
+    ]]
+    GetCursorPos: () -> Vector2,
+    --[[
+        Returns the current font.
+        @return ImGuiFont -- The active font.
+    ]]
+    GetFont: () -> ImGuiFont,
+    --[[
+        Returns the current window position in screen coordinates.
+        @return Vector2 -- Window position.
+    ]]
+    GetWindowPos: () -> Vector2,
+    --[[
+        Returns the current window size.
+        @return Vector2 -- Window size.
+    ]]
+    GetWindowSize: () -> Vector2,
+    --[[
+        Draws an image.
+        @param texture ImGuiTexture -- Image or texture id.
+        @param size Vector2 -- Display size.
+        @param uv0 Vector2? -- UV min (default: 0, 0).
+        @param uv1 Vector2? -- UV max (default: 1, 1).
+        @param bg_col Color3? -- Optional background color.
+        @param tint_col Color3? -- Optional tint color.
+    ]]
+    Image: (texture: ImGuiTexture, size: Vector2, uv0: Vector2?, uv1: Vector2?, bg_col: Color3?, tint_col: Color3?) -> (),
+    --[[
+        Clickable image button.
+        @param texture ImGuiTexture -- Image or texture id.
+        @param size Vector2 -- Display size.
+        @param uv0 Vector2? -- UV min (default: 0, 0).
+        @param uv1 Vector2? -- UV max (default: 1, 1).
+        @param bg_col Color3? -- Optional background color.
+        @param tint_col Color3? -- Optional tint color.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ImageButton: (texture: ImGuiTexture, size: Vector2, uv0: Vector2?, uv1: Vector2?, bg_col: Color3?, tint_col: Color3?) -> boolean,
+    --[[
+        Moves the cursor to the right by indent_w (or the current indent spacing).
+        @param indent_w number? -- Optional indent width.
+    ]]
+    Indent: (indent_w: number?) -> (),
+    --[[
+        Single-line text input.
+        @param label string -- Widget label.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputText: (label: string, buf: string | ImGuiStringBuffer, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Multi-line text input.
+        @param label string -- Widget label.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param size Vector2? -- Optional input size.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputTextMultiline: (label: string, buf: string | ImGuiStringBuffer, size: Vector2?, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Single-line text input with placeholder hint text.
+        @param label string -- Widget label.
+        @param hint string -- Placeholder shown when empty.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputTextWithHint: (label: string, hint: string, buf: string | ImGuiStringBuffer, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Invisible hit-box button.
+        @param label string -- Widget id.
+        @param size Vector2 -- Hit-box size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return (boolean, boolean) -- Whether pressed, and whether hovered/held as applicable.
+    ]]
+    InvisibleButton: (label: string, size: Vector2, flags: ImGuiButtonFlags?) -> (boolean, boolean),
+    --[[
+        Returns whether the last item was clicked.
+        @param mouse_button number? -- Mouse button index (default: left).
+        @return boolean -- Whether the item was clicked.
+    ]]
+    IsItemClicked: (mouse_button: number?) -> boolean,
+    --[[
+        Loads image bytes into an ImGuiImage.
+        @param data string -- Raw image bytes.
+        @return ImGuiImage? -- The loaded image, or nil on failure.
+    ]]
+    LoadImage: (data: string) -> ImGuiImage?,
+    --[[
+        Menu item inside a BeginMenu.
+        @param label string -- Item label.
+        @param shortcut string? -- Optional shortcut hint.
+        @param selected boolean? -- Optional selected state.
+        @param enabled boolean? -- Whether the item is enabled (default: true).
+        @return (boolean, boolean) -- Whether activated, and the updated selected state.
+    ]]
+    MenuItem: (label: string, shortcut: string?, selected: boolean?, enabled: boolean?) -> (boolean, boolean),
+    --[[
+        Registers a callback that runs every ImGui frame. Submit widgets from this callback.
+        @param callback () -> () -- Render callback.
+    ]]
+    OnRender: (callback: () -> ()) -> (),
+    --[[
+        Marks a popup to open on the next frame.
+        @param id string -- Popup id (must match BeginPopup).
+        @param flags ImGuiPopupFlags? -- Optional popup flags.
+    ]]
+    OpenPopup: (id: string, flags: ImGuiPopupFlags?) -> (),
+    --[[
+        Pops the last id pushed with PushId.
+    ]]
+    PopId: () -> (),
+    --[[
+        Pops the last item width pushed with PushItemWidth.
+    ]]
+    PopItemWidth: () -> (),
+    --[[
+        Pops style colors pushed with PushStyleColor.
+        @param count number? -- Number of colors to pop (default: 1).
+    ]]
+    PopStyleColor: (count: number?) -> (),
+    --[[
+        Pushes an id onto the id stack for unique widget ids.
+        @param id string | number -- Id to push.
+    ]]
+    PushId: (id: string | number) -> (),
+    --[[
+        Pushes the width of subsequent items.
+        @param item_width number -- Width in pixels (negative values align from the right).
+    ]]
+    PushItemWidth: (item_width: number) -> (),
+    --[[
+        Pushes a style color onto the stack.
+        @param idx ImGuiCol | number -- Color style index.
+        @param col Color3 -- Color to apply.
+    ]]
+    PushStyleColor: (idx: ImGuiCol | number, col: Color3) -> (),
+    --[[
+        Radio button. `active` is true when this option is selected.
+        @param label string -- Radio label.
+        @param active boolean -- Whether this radio is the active one.
+        @return (boolean, boolean) -- Whether clicked, and the updated active state.
+    ]]
+    RadioButton: (label: string, active: boolean) -> (boolean, boolean),
+    --[[
+        Places the next widget on the same line as the previous one.
+        @param offset number? -- Optional X offset from the line start.
+        @param spacing number? -- Optional spacing from the previous widget.
+    ]]
+    SameLine: (offset: number?, spacing: number?) -> (),
+    --[[
+        Selectable text item.
+        @param label string -- Item label.
+        @param selected boolean -- Current selected state.
+        @param flags ImGuiSelectableFlags? -- Optional selectable flags.
+        @param size Vector2? -- Optional size.
+        @return (boolean, boolean) -- Whether clicked, and the updated selected state.
+    ]]
+    Selectable: (label: string, selected: boolean, flags: ImGuiSelectableFlags?, size: Vector2?) -> (boolean, boolean),
+    --[[
+        Horizontal separator line.
+    ]]
+    Separator: () -> (),
+    --[[
+        Sets the cursor position in window coordinates.
+        @param local_pos Vector2 -- New cursor position.
+    ]]
+    SetCursorPos: (local_pos: Vector2) -> (),
+    --[[
+        Allows the last item to overlap subsequent items (legacy overlap helper).
+    ]]
+    SetItemAllowOverlap: () -> (),
+    --[[
+        Makes the last item the default focused item when a window appears.
+    ]]
+    SetItemDefaultFocus: () -> (),
+    --[[
+        Focuses keyboard on the next widget, optionally offset into a multi-component widget.
+        @param offset number? -- Component offset (default: 0).
+    ]]
+    SetKeyboardFocusHere: (offset: number?) -> (),
+    --[[
+        Sets the position of the next window.
+        @param pos Vector2 -- Window position.
+        @param cond ImGuiCond? -- When to apply the position.
+        @param pivot Vector2? -- Pivot in 0–1 (0,0 = top-left).
+    ]]
+    SetNextWindowPos: (pos: Vector2, cond: ImGuiCond?, pivot: Vector2?) -> (),
+    --[[
+        Sets the size of the next window.
+        @param size Vector2 -- Window size.
+        @param cond ImGuiCond? -- When to apply the size.
+    ]]
+    SetNextWindowSize: (size: Vector2, cond: ImGuiCond?) -> (),
+    --[[
+        Sets min/max size constraints for the next window.
+        @param min Vector2 -- Minimum size.
+        @param max Vector2 -- Maximum size.
+        @param custom_callback ((size: Vector2, min: Vector2, max: Vector2) -> Vector2)? -- Optional size callback.
+        @param custom_callback_data any? -- Optional data forwarded to the callback.
+    ]]
+    SetNextWindowSizeConstraints: (min: Vector2, max: Vector2, custom_callback: ((size: Vector2, min: Vector2, max: Vector2) -> Vector2)?, custom_callback_data: any?) -> (),
+    --[[
+        Adjusts horizontal scroll so the current item is visible.
+        @param center_x_ratio number? -- 0 = left, 0.5 = center, 1 = right.
+    ]]
+    SetScrollHereX: (center_x_ratio: number?) -> (),
+    --[[
+        Adjusts vertical scroll so the current item is visible.
+        @param center_y_ratio number? -- 0 = top, 0.5 = center, 1 = bottom.
+    ]]
+    SetScrollHereY: (center_y_ratio: number?) -> (),
+    --[[
+        Angle slider in radians, displayed in degrees.
+        @param label string -- Widget label.
+        @param value number -- Current angle in radians.
+        @param v_degrees_min number? -- Minimum degrees.
+        @param v_degrees_max number? -- Maximum degrees.
+        @param format string? -- Optional display format.
+        @param flags number? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new angle in radians.
+    ]]
+    SliderAngle: (label: string, value: number, v_degrees_min: number?, v_degrees_max: number?, format: string?, flags: number?) -> (boolean, number),
+    --[[
+        Float slider.
+        @param label string -- Widget label.
+        @param value number -- Current value.
+        @param min number -- Minimum value.
+        @param max number -- Maximum value.
+        @param format string? -- Optional display format.
+        @param flags ImGuiSliderFlags? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new value.
+    ]]
+    SliderFloat: (label: string, value: number, min: number, max: number, format: string?, flags: ImGuiSliderFlags?) -> (boolean, number),
+    --[[
+        Integer slider.
+        @param label string -- Widget label.
+        @param value number -- Current value.
+        @param min number -- Minimum value.
+        @param max number -- Maximum value.
+        @param format string? -- Optional display format.
+        @param flags ImGuiSliderFlags? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new value.
+    ]]
+    SliderInt: (label: string, value: number, min: number, max: number, format: string?, flags: ImGuiSliderFlags?) -> (boolean, number),
+    --[[
+        Compact button using the current line height.
+        @param label string -- Button label.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    SmallButton: (label: string) -> boolean,
+    -- Constructor for ImGuiStringBuffer (`ImGui.StringBuffer.new()`).
+    StringBuffer: ImGuiStringBufferConstructor,
+    --[[
+        Button that behaves like a tab item.
+        @param label string -- Tab label.
+        @param flags ImGuiTabItemFlags? -- Optional tab flags.
+        @return boolean -- Whether the tab was selected.
+    ]]
+    TabItemButton: (label: string, flags: ImGuiTabItemFlags?) -> boolean,
+    --[[
+        Draws unformatted text.
+        @param text string -- Text to display.
+    ]]
+    Text: (text: string) -> (),
+    --[[
+        Draws text in the given color.
+        @param col Color3 -- Text color.
+        @param text string -- Text to display.
+    ]]
+    TextColored: (col: Color3, text: string) -> (),
+    --[[
+        Draws text using the disabled text color.
+        @param text string -- Text to display.
+    ]]
+    TextDisabled: (text: string) -> (),
+    --[[
+        Draws text with an optional end marker and flags.
+        @param text string -- Text to display.
+        @param text_end string? -- Optional end marker.
+        @param flags number? -- Optional text flags.
+    ]]
+    TextEx: (text: string, text_end: string?, flags: number?) -> (),
+    --[[
+        Draws text wrapped to the current window width.
+        @param text string -- Text to display.
+    ]]
+    TextWrapped: (text: string) -> (),
+    --[[
+        Pops a tree node started with TreeNode / TreeNodeEx.
+    ]]
+    TreePop: () -> (),
+    --[[
+        Tree node. Call TreePop if this returns true.
+        @param label string -- Node label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the node is open.
+    ]]
+    TreeNode: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Tree node with extra flags (same as TreeNode with flags).
+        @param label string -- Node label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the node is open.
+    ]]
+    TreeNodeEx: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Moves the cursor back to the left by indent_w (or the current indent spacing).
+        @param indent_w number? -- Optional unindent width.
+    ]]
+    Unindent: (indent_w: number?) -> (),
+}
+declare ImGui: ImGui
 --#endregion
 -- END merged executor environment types

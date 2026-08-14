@@ -91,9 +91,23 @@ struct PluginNode
 /// Nested :has() selectors do not change the returned subject type.
 std::vector<std::string> parseClassNamesFromSelector(const std::string& selector);
 
+struct RemoteTypeRequest
+{
+    std::string id;
+    std::string url;
+    std::string method = "GET";
+    std::optional<std::string> body;
+    std::unordered_map<std::string, std::string> headers;
+};
+
 class RobloxPlatform : public LSPPlatform
 {
 private:
+    bool remoteTypesEnabled = false;
+    std::unordered_map<std::string, RemoteTypeRequest> remoteTypeRequests{};
+    std::unordered_map<std::string, Luau::ModuleName> remoteTypeModules{};
+    std::unordered_set<std::string> requestedRemoteTypes{};
+
     // Plugin-provided DataModel information
     PluginNode* pluginInfo = nullptr;
     bool pluginInfoIsOverlay = false;
@@ -153,6 +167,12 @@ public:
     bool hydrateSourcemapWithPluginInfo();
 
     void mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata) override;
+
+    std::optional<RemoteTypeRequest> parseRemoteTypeRequest(const Luau::Module& module, Luau::AstExpr* expression);
+    std::optional<Luau::ModuleName> getRemoteTypeModule(const RemoteTypeRequest& request) const;
+    bool isRemoteTypeModule(const Luau::ModuleName& moduleName) const;
+    void requestRemoteType(const RemoteTypeRequest& request);
+    void activateRemoteType(const std::string& id);
 
     void onDidChangeWatchedFiles(const lsp::FileEvent& change) override;
 

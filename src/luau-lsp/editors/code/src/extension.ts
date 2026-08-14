@@ -24,6 +24,11 @@ import {
 } from "./bytecode";
 
 import { onTypeFormattingMiddleware } from "./onTypeFormattingMiddleware";
+import { provideAutoCheckCompletions } from "./autoCheck";
+import {
+  registerRemoteTypes,
+  remoteTypeHoverMiddleware,
+} from "./remoteTypes";
 
 import { registerRequireGraph } from "./requireGraph";
 
@@ -525,6 +530,8 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
     },
     errorHandler: new ClientErrorHandler(context, 4),
     middleware: {
+      provideCompletionItem: provideAutoCheckCompletions,
+      provideHover: remoteTypeHoverMiddleware(),
       provideOnTypeFormattingEdits: onTypeFormattingMiddleware,
     },
   };
@@ -566,6 +573,7 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
   clientDisposables.push(...registerComputeCodeGen(context, client));
   clientDisposables.push(...registerRequireGraph(context, client));
   clientDisposables.push(...registerViewInternalSource(context, client));
+  clientDisposables.push(...registerRemoteTypes(context, client));
   clientDisposables.push(
     vscode.commands.registerCommand("luau-lsp.openWalkthrough", () => {
       return vscode.commands.executeCommand(
@@ -619,7 +627,9 @@ const cleanupDeadTempDirectories = () => {
             const dirPath = path.join(tempBase, entry.name);
             try {
               fs.rmSync(dirPath, { recursive: true, force: true });
-              console.log(`[roblox-lsp] Cleaned up dead temp directory: ${dirPath}`);
+              console.log(
+                `[roblox-lsp] Cleaned up dead temp directory: ${dirPath}`,
+              );
             } catch (_) {}
           }
         }

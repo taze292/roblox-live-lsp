@@ -42,14 +42,17 @@ lsp::DocumentDiagnosticReport WorkspaceFolder::documentDiagnostics(
     if (!textDocument)
         return report; // Bail early with empty report - file was likely closed
 
+    auto config = client->getConfiguration(rootUri);
+
     // Check the module
     // In the new solver, we end up calling `checkStrict` (retain type graphs), because documentation diagnostics is typically
     // on the file a user is working on. So, we will end up having to call checkStrict later for Hover etc. i.e., calling 2 typechecks
     // for no reason.
-    // In the old solver, it doesn't really matter, because there is a differnce between module + moduleForAutocomplete. So we prefer
-    // using checkSimple as we won't use the type graphs
-    Luau::CheckResult cr =
-        FFlag::LuauSolverV2 ? checkStrict(moduleName, cancellationToken, /* forAutocomplete= */ false) : checkSimple(moduleName, cancellationToken);
+    // In the old solver, remote inferred types only exist in the autocomplete module, so remote type diagnostics must retain that graph.
+    // Otherwise prefer checkSimple because diagnostics do not use the retained graph.
+    Luau::CheckResult cr = FFlag::LuauSolverV2 || config.remoteTypes.enabled
+                               ? checkStrict(moduleName, cancellationToken, /* forAutocomplete= */ true)
+                               : checkSimple(moduleName, cancellationToken);
 
     throwIfCancelled(cancellationToken);
 
@@ -57,8 +60,6 @@ lsp::DocumentDiagnosticReport WorkspaceFolder::documentDiagnostics(
     // Bail early with an empty report - it is likely that the file was closed
     if (!frontend.getSourceModule(moduleName))
         return report;
-
-    auto config = client->getConfiguration(rootUri);
 
     // If the file is a definitions file, then don't display any diagnostics
     if (isDefinitionFile(params.textDocument.uri, config))

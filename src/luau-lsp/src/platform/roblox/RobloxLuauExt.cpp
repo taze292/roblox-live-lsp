@@ -3,6 +3,273 @@
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/ConstraintSolver.h"
 #include "Luau/TypeInfer.h"
+#include "LSP/Workspace.hpp"
+
+namespace
+{
+struct LocalInitializerFinder final : Luau::AstVisitor
+{
+    Luau::AstLocal* target;
+    Luau::AstExpr* value = nullptr;
+
+    explicit LocalInitializerFinder(Luau::AstLocal* target)
+        : target(target)
+    {
+    }
+
+    bool visit(Luau::AstStatLocal* stat) override
+    {
+        for (size_t i = 0; i < stat->vars.size && i < stat->values.size; ++i)
+            if (stat->vars.data[i] == target)
+                value = stat->values.data[i];
+        return value == nullptr;
+    }
+};
+
+static Luau::AstExpr* unwrap(Luau::AstExpr* expression)
+{
+    while (true)
+    {
+        if (auto group = expression->as<Luau::AstExprGroup>())
+            expression = group->expr;
+        else if (auto assertion = expression->as<Luau::AstExprTypeAssertion>())
+            expression = assertion->expr;
+        else
+            return expression;
+    }
+}
+
+static std::optional<std::string> constantString(
+    const Luau::Module& module, Luau::AstExpr* expression, std::unordered_set<Luau::AstLocal*>& visiting)
+{
+    expression = unwrap(expression);
+    if (auto string = expression->as<Luau::AstExprConstantString>())
+        return std::string(string->value.data, string->value.size);
+
+    if (auto binary = expression->as<Luau::AstExprBinary>(); binary && binary->op == Luau::AstExprBinary::Concat)
+    {
+        auto left = constantString(module, binary->left, visiting);
+        auto right = constantString(module, binary->right, visiting);
+        if (left && right)
+            return *left + *right;
+    }
+
+    if (auto local = expression->as<Luau::AstExprLocal>(); local && visiting.insert(local->local).second)
+    {
+        LocalInitializerFinder finder(local->local);
+        module.root->visit(&finder);
+        auto result = finder.value ? constantString(module, finder.value, visiting) : std::nullopt;
+        visiting.erase(local->local);
+        return result;
+    }
+    return std::nullopt;
+}
+
+static std::optional<std::string> constantString(const Luau::Module& module, Luau::AstExpr* expression)
+{
+    std::unordered_set<Luau::AstLocal*> visiting;
+    return constantString(module, expression, visiting);
+}
+
+static bool isRequestFunction(Luau::AstExpr* expression)
+{
+    expression = unwrap(expression);
+    if (auto global = expression->as<Luau::AstExprGlobal>())
+        return global->name == "request" || global->name == "http_request" || global->name == "httprequest";
+    if (auto index = expression->as<Luau::AstExprIndexName>())
+        return index->index == "request";
+    return false;
+}
+
+static std::string remoteTypeId(const RemoteTypeRequest& request)
+{
+    std::string key = request.method + "\n" + request.url + "\n" + request.body.value_or("");
+    std::vector<std::pair<std::string, std::string>> headers(request.headers.begin(), request.headers.end());
+    std::sort(headers.begin(), headers.end());
+    for (const auto& [name, value] : headers)
+        key += "\n" + name + ":" + value;
+
+    uint64_t hash = 1469598103934665603ull;
+    for (unsigned char byte : key)
+    {
+        hash ^= byte;
+        hash *= 1099511628211ull;
+    }
+    return std::to_string(hash);
+}
+
+static Luau::TypeId makeDeferredRemoteType(Luau::TypeArena& arena, Luau::BuiltinTypes& builtinTypes, const std::string& id)
+{
+    Luau::TypeId type = arena.addType(Luau::TableType{{}, Luau::TableIndexer{builtinTypes.stringType, builtinTypes.anyType}, Luau::TypeLevel{},
+        Luau::TableState::Sealed});
+    Luau::getMutable<Luau::TableType>(type)->name = "any";
+    Luau::attachTag(type, "RemoteType:" + id);
+    return type;
+}
+
+static Luau::TypeId makeLoaderType(Luau::TypeArena& arena, Luau::TypeId result)
+{
+    return arena.addType(Luau::FunctionType{arena.addTypePack(std::vector<Luau::TypeId>{}), arena.addTypePack({result})});
+}
+
+struct MagicRemoteLoadstring final : Luau::MagicFunction
+{
+    RobloxPlatform* platform;
+
+    explicit MagicRemoteLoadstring(RobloxPlatform* platform)
+        : platform(platform)
+    {
+    }
+
+    std::optional<Luau::WithPredicate<Luau::TypePackId>> handleOldSolver(Luau::TypeChecker& typeChecker, const Luau::ScopePtr& scope,
+        const Luau::AstExprCall& call, Luau::WithPredicate<Luau::TypePackId>) override
+    {
+        if (call.args.size < 1)
+            return std::nullopt;
+        auto request = platform->parseRemoteTypeRequest(*typeChecker.currentModule, call.args.data[0]);
+        if (!request)
+            return std::nullopt;
+
+        Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+        Luau::TypeId result;
+        if (auto moduleName = platform->getRemoteTypeModule(*request))
+            result = typeChecker.checkRequire(scope, Luau::ModuleInfo{*moduleName}, call.location);
+        else
+        {
+            result = makeDeferredRemoteType(arena, *typeChecker.builtinTypes, request->id);
+            if (!platform->isRemoteTypeModule(typeChecker.currentModule->name))
+                platform->requestRemoteType(*request);
+        }
+        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({makeLoaderType(arena, result)})};
+    }
+
+    bool infer(const Luau::MagicFunctionCallContext& context) override
+    {
+        if (context.callSite->args.size < 1)
+            return false;
+        auto request = platform->parseRemoteTypeRequest(*context.solver->module, context.callSite->args.data[0]);
+        if (!request)
+            return false;
+
+        Luau::TypeId result;
+        if (auto moduleName = platform->getRemoteTypeModule(*request))
+            result = context.solver->resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location);
+        else
+        {
+            result = makeDeferredRemoteType(*context.solver->arena, *context.solver->builtinTypes, request->id);
+            if (!platform->isRemoteTypeModule(context.solver->module->name))
+                platform->requestRemoteType(*request);
+        }
+        asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(
+            context.solver->arena->addTypePack({makeLoaderType(*context.solver->arena, result)}));
+        return true;
+    }
+};
+} // namespace
+
+std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Luau::Module& module, Luau::AstExpr* expression)
+{
+    if (!remoteTypesEnabled)
+        return std::nullopt;
+    expression = unwrap(expression);
+    RemoteTypeRequest request;
+
+    if (auto call = expression->as<Luau::AstExprCall>())
+    {
+        auto index = unwrap(call->func)->as<Luau::AstExprIndexName>();
+        if (index && (index->index == "HttpGet" || index->index == "HttpGetAsync" || index->index == "HttpPost" ||
+                         index->index == "HttpPostAsync") &&
+            call->args.size >= 1)
+        {
+            auto url = constantString(module, call->args.data[0]);
+            if (!url)
+                return std::nullopt;
+            request.url = *url;
+            if (index->index == "HttpPost" || index->index == "HttpPostAsync")
+            {
+                request.method = "POST";
+                if (call->args.size >= 2)
+                    request.body = constantString(module, call->args.data[1]);
+            }
+        }
+    }
+
+    Luau::AstExprCall* requestCall = nullptr;
+    if (auto body = expression->as<Luau::AstExprIndexName>(); body && body->index == "Body")
+        requestCall = unwrap(body->expr)->as<Luau::AstExprCall>();
+    else if (auto body = expression->as<Luau::AstExprIndexExpr>())
+    {
+        auto key = constantString(module, body->index);
+        if (key && *key == "Body")
+            requestCall = unwrap(body->expr)->as<Luau::AstExprCall>();
+    }
+
+    if (request.url.empty() && requestCall && isRequestFunction(requestCall->func) && requestCall->args.size >= 1)
+    {
+        auto options = unwrap(requestCall->args.data[0])->as<Luau::AstExprTable>();
+        if (!options)
+            return std::nullopt;
+        auto urlExpr = options->getRecord("Url");
+        if (!urlExpr)
+            urlExpr = options->getRecord("URL");
+        auto url = urlExpr ? constantString(module, *urlExpr) : std::nullopt;
+        if (!url)
+            return std::nullopt;
+        request.url = *url;
+        if (auto method = options->getRecord("Method"))
+            request.method = constantString(module, *method).value_or("GET");
+        if (auto body = options->getRecord("Body"))
+            request.body = constantString(module, *body);
+        if (auto headers = options->getRecord("Headers"))
+            if (auto table = unwrap(*headers)->as<Luau::AstExprTable>())
+                for (const auto& item : table->items)
+                    if (item.key)
+                    {
+                        auto name = constantString(module, item.key);
+                        auto value = constantString(module, item.value);
+                        if (name && value)
+                            request.headers[*name] = *value;
+                    }
+    }
+
+    if (request.url.rfind("http://", 0) != 0 && request.url.rfind("https://", 0) != 0)
+        return std::nullopt;
+    std::transform(request.method.begin(), request.method.end(), request.method.begin(), [](unsigned char c) { return std::toupper(c); });
+    request.id = remoteTypeId(request);
+    remoteTypeRequests.insert_or_assign(request.id, request);
+    return request;
+}
+
+std::optional<Luau::ModuleName> RobloxPlatform::getRemoteTypeModule(const RemoteTypeRequest& request) const
+{
+    if (auto module = remoteTypeModules.find(request.id); module != remoteTypeModules.end())
+        return module->second;
+    return std::nullopt;
+}
+
+bool RobloxPlatform::isRemoteTypeModule(const Luau::ModuleName& moduleName) const
+{
+    return std::any_of(remoteTypeModules.begin(), remoteTypeModules.end(), [&](const auto& entry) { return entry.second == moduleName; });
+}
+
+void RobloxPlatform::requestRemoteType(const RemoteTypeRequest& request)
+{
+    if (!requestedRemoteTypes.insert(request.id).second)
+        return;
+    workspaceFolder->client->sendNotification("$/remoteTypes/fetch", std::make_optional<json>({
+                                                                          {"id", request.id},
+                                                                          {"url", request.url},
+                                                                          {"method", request.method},
+                                                                          {"body", request.body},
+                                                                          {"headers", request.headers},
+                                                                      }));
+}
+
+void RobloxPlatform::activateRemoteType(const std::string& id)
+{
+    if (auto request = remoteTypeRequests.find(id); request != remoteTypeRequests.end())
+        requestRemoteType(request->second);
+}
 
 struct SelectorMatch
 {
@@ -750,6 +1017,9 @@ static void attachTagSafe(Luau::TableType::Props& props, const char* property, c
 
 void RobloxPlatform::mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata)
 {
+    if (auto loadstring = globals.globalScope->lookup(Luau::AstName("loadstring")); loadstring && Luau::is<Luau::FunctionType>(*loadstring))
+        Luau::attachMagicFunction(*loadstring, std::make_shared<MagicRemoteLoadstring>(this));
+
     // HACK: Mark "debug" using `@luau` symbol instead
     if (auto it = globals.globalScope->bindings.find(Luau::AstName("debug")); it != globals.globalScope->bindings.end())
     {

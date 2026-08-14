@@ -50,6 +50,16 @@ static constexpr const char* COMMON_SERVICE_PROVIDER_PROPERTIES[] = {
     "GetService",
 };
 
+static std::optional<std::string> remoteTypeId(Luau::TypeId type)
+{
+    type = Luau::follow(type);
+    if (const auto* table = Luau::get<Luau::TableType>(type))
+        for (const auto& tag : table->tags)
+            if (Luau::startsWith(tag, "RemoteType:"))
+                return tag.substr(sizeof("RemoteType:") - 1);
+    return std::nullopt;
+}
+
 static lsp::CompletionItem createSuggestService(const std::string& service, size_t lineNumber, bool appendNewline = false, bool useConst = false,
     bool useCloneref = false, bool useInstanceNew = false)
 {
@@ -195,7 +205,7 @@ std::optional<Luau::AutocompleteEntryMap> RobloxPlatform::completionCallback(
 }
 
 void RobloxPlatform::handleCompletion(const TextDocument&, const Luau::SourceModule&, const Luau::Module& checkedModule,
-    const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position, std::vector<lsp::CompletionItem>&)
+    const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position, std::vector<lsp::CompletionItem>& items)
 {
     if (context != Luau::AutocompleteContext::Property || ancestry.empty())
         return;
@@ -206,6 +216,19 @@ void RobloxPlatform::handleCompletion(const TextDocument&, const Luau::SourceMod
     const Luau::TypeId* parentType = checkedModule.astTypes.find(indexName->expr);
     if (!parentType)
         return;
+
+    if (auto id = remoteTypeId(*parentType))
+    {
+        activateRemoteType(*id);
+        return;
+    }
+
+    if (const auto* parentTable = Luau::get<Luau::TableType>(Luau::follow(*parentType)))
+        for (auto& item : items)
+            if (auto property = parentTable->props.find(item.label);
+                property != parentTable->props.end() && property->second.readTy)
+                if (auto id = remoteTypeId(*property->second.readTy))
+                    item.command = lsp::Command{"Fetch remote type", "luau-lsp.activateRemoteType", {*id}};
 
     const auto* parentExternType = Luau::get<Luau::ExternType>(Luau::follow(*parentType));
     if (!parentExternType)

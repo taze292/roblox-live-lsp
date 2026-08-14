@@ -127,6 +127,10 @@
         "title": "Luau: Reload Language Server"
       },
       {
+        "command": "luau-lsp.refreshRemoteTypes",
+        "title": "Luau: Refresh Remote Type Cache"
+      },
+      {
         "command": "luau-lsp.openWalkthrough",
         "title": "Luau: Open Walkthrough"
       },
@@ -546,6 +550,20 @@
           "markdownDescription": "Show string length when hovering over a string literal",
           "type": "boolean",
           "default": true,
+          "scope": "resource"
+        },
+        "luau-lsp.remoteTypes.enabled": {
+          "markdownDescription": "Fetch remote Luau source used by `loadstring` to infer its returned types. Remote source is downloaded as text and is never executed.",
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "tags": ["usesOnlineServices"]
+        },
+        "luau-lsp.remoteTypes.cacheTtlHours": {
+          "markdownDescription": "How long fetched remote source types stay cached, in hours. Set to `0` to refresh on every request.",
+          "type": "number",
+          "default": 168,
+          "minimum": 0,
           "scope": "resource"
         },
         "luau-lsp.completion.enabled": {

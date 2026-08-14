@@ -656,7 +656,8 @@ struct NonStrictTypeChecker
             return fresh;
 
         TypeId fnTy = *originalCallTy;
-        if (auto fn = get<FunctionType>(follow(fnTy)); fn && fn->isCheckedFunction)
+        const bool remoteTypeFunction = hasTag(fnTy, "RemoteTypeFunction");
+        if (auto fn = get<FunctionType>(follow(fnTy)); fn && (fn->isCheckedFunction || remoteTypeFunction))
         {
             // We know fn is a checked function, which means it looks like:
             // (S1, ... SN) -> T &
@@ -706,39 +707,57 @@ struct NonStrictTypeChecker
                 return fresh;
             }
 
-            for (size_t i = 0; i < arguments.size(); i++)
+            NotNull<Scope> scope{findInnermostScope(call->location)};
+            if (remoteTypeFunction)
             {
-                // For example, if the arg is "hi"
-                // The actual arg type is string
-                // The expected arg type is number
-                // The type of the argument in the overload is ~number
-                // We will compare arg and ~number
-                AstExpr* arg = arguments[i];
-                TypeId expectedArgType = argTypes[i];
-                std::shared_ptr<const NormalizedType> norm = normalizer.normalize(expectedArgType);
-                DefId def = dfg->getDef(arg);
-                TypeId runTimeErrorTy;
-                // If we're dealing with any, negating any will cause all subtype tests to fail
-                // However, when someone calls this function, they're going to want to be able to pass it anything,
-                // for that reason, we manually inject never into the context so that the runtime test will always pass.
-                if (!norm)
-                    reportError(NormalizationTooComplex{}, arg->location);
+                for (size_t i = 0; i < arguments.size(); i++)
+                {
+                    TypeId actualType = lookupType(arguments[i]);
+                    SubtypingResult result = subtyping.isSubtype(actualType, argTypes[i], scope);
+                    if (result.normalizationTooComplex)
+                        reportError(NormalizationTooComplex{}, arguments[i]->location);
+                    else if (!result.isSubtype && !result.isErrorSuppressing)
+                        reportError(CheckedFunctionCallError{argTypes[i], actualType, functionName, i}, arguments[i]->location);
+                }
+            }
+            else
+            {
+                for (size_t i = 0; i < arguments.size(); i++)
+                {
+                    // For example, if the arg is "hi"
+                    // The actual arg type is string
+                    // The expected arg type is number
+                    // The type of the argument in the overload is ~number
+                    // We will compare arg and ~number
+                    AstExpr* arg = arguments[i];
+                    TypeId expectedArgType = argTypes[i];
+                    std::shared_ptr<const NormalizedType> norm = normalizer.normalize(expectedArgType);
+                    DefId def = dfg->getDef(arg);
+                    TypeId runTimeErrorTy;
+                    // If we're dealing with any, negating any will cause all subtype tests to fail
+                    // However, when someone calls this function, they're going to want to be able to pass it anything,
+                    // for that reason, we manually inject never into the context so that the runtime test will always pass.
+                    if (!norm)
+                        reportError(NormalizationTooComplex{}, arg->location);
 
-                if (norm && get<AnyType>(norm->tops))
-                    runTimeErrorTy = builtinTypes->neverType;
-                else
-                    runTimeErrorTy = getOrCreateNegation(expectedArgType);
-                fresh.addContext(def, runTimeErrorTy);
+                    if (norm && get<AnyType>(norm->tops))
+                        runTimeErrorTy = builtinTypes->neverType;
+                    else
+                        runTimeErrorTy = getOrCreateNegation(expectedArgType);
+                    fresh.addContext(def, runTimeErrorTy);
+                }
             }
 
             // Populate the context and now iterate through each of the arguments to the call to find out if we satisfy the types
-            NotNull<Scope> scope{findInnermostScope(call->location)};
-            for (size_t i = 0; i < arguments.size(); i++)
+            if (!remoteTypeFunction)
             {
-                AstExpr* arg = arguments[i];
-                if (auto runTimeFailureType = willRunTimeError(arg, fresh, scope))
+                for (size_t i = 0; i < arguments.size(); i++)
                 {
-                    reportError(CheckedFunctionCallError{argTypes[i], *runTimeFailureType, functionName, i}, arg->location);
+                    AstExpr* arg = arguments[i];
+                    if (auto runTimeFailureType = willRunTimeError(arg, fresh, scope))
+                    {
+                        reportError(CheckedFunctionCallError{argTypes[i], *runTimeFailureType, functionName, i}, arg->location);
+                    }
                 }
             }
             if (arguments.size() < argTypes.size())

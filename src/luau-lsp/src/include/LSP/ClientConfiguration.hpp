@@ -340,6 +340,12 @@ struct ClientObfuscatorConfiguration
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientObfuscatorConfiguration, type);
 
+struct ClientRemoteTypesConfiguration
+{
+    bool enabled = false;
+};
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientRemoteTypesConfiguration, enabled);
+
 // These are the passed configuration options by the client, prefixed with `luau-lsp.`
 // Here we also define the default settings
 struct ClientConfiguration
@@ -350,6 +356,7 @@ struct ClientConfiguration
     std::vector<std::string> ignoreGlobs{"**/_Index/**"};
     ClientPlatformConfiguration platform{};
     ClientObfuscatorConfiguration obfuscator{};
+    ClientRemoteTypesConfiguration remoteTypes{};
     ClientRobloxSourcemapConfiguration sourcemap{};
     ClientDiagnosticsConfiguration diagnostics{};
     ClientTypesConfiguration types{};
@@ -364,5 +371,5 @@ struct ClientConfiguration
     ClientFormatConfiguration format{};
     ClientPluginConfiguration plugins{};
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientConfiguration, autocompleteEnd, ignoreGlobs, platform, obfuscator, sourcemap, diagnostics, types,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientConfiguration, autocompleteEnd, ignoreGlobs, platform, obfuscator, remoteTypes, sourcemap, diagnostics, types,
     inlayHints, hover, completion, signatureHelp, require, index, fflags, bytecode, format, plugins);

@@ -2,6 +2,17 @@
 #include "Fixture.h"
 #include "Platform/RobloxPlatform.hpp"
 
+struct FindLibraryIndex final : Luau::AstVisitor
+{
+    Luau::AstExprIndexName* node = nullptr;
+    bool visit(Luau::AstExprIndexName* index) override
+    {
+        if (index->index == "Library")
+            node = index;
+        return true;
+    }
+};
+
 TEST_SUITE_BEGIN("SelectorParser");
 
 TEST_CASE("parse_selector_simple_class")
@@ -468,6 +479,147 @@ TEST_CASE_FIXTURE(Fixture, "query_descendants_infers_name_and_direct_named_child
     )luau");
 
     LUAU_LSP_REQUIRE_NO_ERRORS(result);
+}
+
+TEST_CASE_FIXTURE(Fixture, "remote loadstring requests constant concatenated URL")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    client->notificationQueue.clear();
+
+    auto result = check(R"luau(
+        local game = { HttpGet = function(_self, _url: string): string return "" end }
+        local repo = "https://example.com/"
+        local loader = loadstring(game:HttpGet(repo .. "Library.lua"))
+    )luau");
+
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+    auto request = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(request != client->notificationQueue.end());
+    REQUIRE(request->second);
+    CHECK((*request->second)["url"] == "https://example.com/Library.lua");
+
+    client->notificationQueue.clear();
+    auto requestUri = newDocument("request.luau", R"luau(
+        local request = function(_options: any) return { Body = "" } end
+        local syn = { request = request }
+        local loader = loadstring(syn.request({
+            Url = "https://example.com/posted.lua",
+            Method = "POST",
+            Body = "payload",
+            Headers = { Authorization = "test" },
+        }).Body)
+    )luau");
+    workspace.frontend.check(workspace.fileResolver.getModuleName(requestUri));
+    auto posted = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(posted != client->notificationQueue.end());
+    REQUIRE(posted->second);
+    CHECK((*posted->second)["method"] == "POST");
+    CHECK((*posted->second)["body"] == "payload");
+    CHECK((*posted->second)["headers"]["Authorization"] == "test");
+}
+
+TEST_CASE_FIXTURE(Fixture, "nested remote loadstring waits for its returned field")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    client->notificationQueue.clear();
+
+    const std::string outerUrl = "https://example.com/module.lua";
+    const std::string fakeGame = "local game = { HttpGet = function(_self, _url: string): string return \"\" end }\n";
+    check(fakeGame + "local options = loadstring(game:HttpGet(\"" + outerUrl + "\"))()");
+    auto outerFetch = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(outerFetch != client->notificationQueue.end());
+    const std::string outerId = (*outerFetch->second)["id"];
+
+    auto remote = newDocument("remote.luau", R"luau(
+        local game = { HttpGet = function(_self, _url: string): string return "" end }
+        local repo = "https://example.com/"
+        local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+        local result = { Test = 5, Library = Library }
+        local selected = result.Library
+        return result
+    )luau");
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    REQUIRE(platform);
+    CHECK(platform->handleNotification("$/remoteTypes/cacheReady", json{{"id", outerId}, {"path", remote.fsPath()}}));
+    client->notificationQueue.clear();
+    auto sourceModule = workspace.frontend.getSourceModule(workspace.fileResolver.getModuleName(remote));
+    auto checkedModule = workspace.getModule(workspace.fileResolver.getModuleName(remote), true);
+    auto textDocument = workspace.fileResolver.getTextDocument(remote);
+    REQUIRE(sourceModule);
+    REQUIRE(checkedModule);
+    REQUIRE(textDocument);
+    FindLibraryIndex finder;
+    sourceModule->root->visit(&finder);
+    REQUIRE(finder.node);
+    std::vector<lsp::CompletionItem> completions{{"Library"}};
+    platform->handleCompletion(*textDocument, *sourceModule, *checkedModule, {finder.node}, Luau::AutocompleteContext::Property,
+        finder.node->location.end, completions);
+    REQUIRE(completions[0].command);
+    CHECK(completions[0].command->command == "luau-lsp.activateRemoteType");
+    CHECK(std::none_of(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; }));
+
+    REQUIRE(completions[0].command->arguments.size() == 1);
+    CHECK(platform->handleNotification("$/remoteTypes/activate", json{{"id", completions[0].command->arguments[0]}}));
+    auto nestedFetch = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(nestedFetch != client->notificationQueue.end());
+    CHECK((*nestedFetch->second)["url"] == "https://example.com/Library.lua");
+}
+
+TEST_CASE_FIXTURE(Fixture, "remote cache outside workspace is registered as a module")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    client->notificationQueue.clear();
+    const std::string url = "https://example.com/external.lua";
+    const std::string fakeGame = "local game = { HttpGet = function(_self, _url: string): string return \"\" end }\n";
+    auto initial = newDocument("external-request.luau", fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()");
+    workspace.frontend.check(workspace.fileResolver.getModuleName(initial));
+    auto fetch = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(fetch != client->notificationQueue.end());
+
+    TempDir externalCache("remote_types_external");
+    externalCache.write_child(".luaurc", R"({"languageMode":"strict"})");
+    const std::string cachedPath = externalCache.write_child(
+        "cached.luau", "return function(inputTable, options) options = options or {}; return tostring(inputTable.Field) end");
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    REQUIRE(platform);
+    CHECK(platform->handleNotification(
+        "$/remoteTypes/cacheReady", json{{"id", (*fetch->second)["id"]}, {"path", cachedPath}}));
+
+    auto resolved = newDocument("external-resolved.luau",
+        fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\nlocal stringValue: string = value({ Field = 42 }, {})");
+    auto result = workspace.frontend.check(workspace.fileResolver.getModuleName(resolved));
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+
+    const auto resolvedName = workspace.fileResolver.getModuleName(resolved);
+    auto autocompleteResult = workspace.checkStrict(resolvedName, nullptr, true);
+    LUAU_LSP_REQUIRE_NO_ERRORS(autocompleteResult);
+    auto autocompleteModule = workspace.getModule(resolvedName, true);
+    REQUIRE(autocompleteModule);
+    auto value = getType(autocompleteModule, "value");
+    REQUIRE(value);
+    CHECK_MESSAGE(Luau::is<Luau::FunctionType>(Luau::follow(*value)), Luau::toString(*value));
+
+    auto invalid = newDocument(
+        "external-invalid.luau", fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\nvalue(nil, {})");
+    auto invalidDiagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{invalid}}, nullptr);
+    CHECK_EQ(invalidDiagnostics.items.size(), 1);
+
+    auto invalidNonstrict = newDocument("external-invalid-nonstrict.luau",
+        "--!nonstrict\n" + fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\nvalue(nil, {})");
+    const auto invalidNonstrictName = workspace.fileResolver.getModuleName(invalidNonstrict);
+    auto invalidNonstrictDiagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{invalidNonstrict}}, nullptr);
+    REQUIRE(workspace.frontend.getSourceModule(invalidNonstrictName));
+    CHECK(workspace.frontend.getSourceModule(invalidNonstrictName)->mode == Luau::Mode::Nonstrict);
+    CHECK_EQ(invalidNonstrictDiagnostics.items.size(), 1);
 }
 
 TEST_SUITE_END();

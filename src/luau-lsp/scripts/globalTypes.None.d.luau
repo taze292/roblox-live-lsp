@@ -16363,16 +16363,14 @@ declare function PluginManager(): PluginManager
 @[deprecated {use = 'game:GetService("DebuggerManager")'}]
 declare function DebuggerManager(): DebuggerManager
 
--- BEGIN merged executor environment types
--- Source: typesToMerge.d.luau
---#region Helper types
+-- BEGIN merged executor environment types--#region Helper types
 type GenericFunction<A..., R...> = (A...) -> R...
 type GenericScript = LocalScript | ModuleScript
 type AnyFunction = <A..., R...>(A...) -> R...
 type AnyTable = { [any]: any }
 type AnyArray = { any }
 type BuiltIn = nil | string | number | boolean
-type BooleanNumber = number 
+type BooleanNumber = number
 type Metamethods =
     "__index" |
     "__newindex" |
@@ -16396,7 +16394,48 @@ type Metamethods =
     "__iter" |
     "__namecall"
 --#endregion
-    
+
+--#region Bit
+--[[
+    Bitwise operations library.
+]]
+type bit = {
+    -- Adds numbers using bitwise arithmetic.
+    badd: (...number) -> number,
+    -- Subtracts numbers using bitwise arithmetic.
+    bsub: (...number) -> number,
+    -- Multiplies numbers using bitwise arithmetic.
+    bmul: (...number) -> number,
+    -- Divides numbers using bitwise arithmetic.
+    bdiv: (...number) -> number,
+    -- Bitwise AND of all arguments.
+    band: (...number) -> number,
+    -- Bitwise OR of all arguments.
+    bor: (...number) -> number,
+    -- Bitwise XOR of all arguments.
+    bxor: (...number) -> number,
+    -- Bitwise NOT of the given value.
+    bnot: (value: number) -> number,
+    -- Swaps the byte order of the given value.
+    bswap: (value: number) -> number,
+    -- Rotates bits to the right.
+    ror: (value: number, count: number) -> number,
+    -- Rotates bits to the left.
+    rol: (value: number, count: number) -> number,
+    -- Logical left shift.
+    lshift: (value: number, count: number) -> number,
+    -- Logical right shift.
+    rshift: (value: number, count: number) -> number,
+    -- Arithmetic right shift.
+    arshift: (value: number, count: number) -> number,
+    -- Converts a number to a hexadecimal string.
+    tohex: (value: number) -> string,
+    -- Normalizes a number to a 32-bit integer.
+    tobit: (value: number) -> number,
+}
+declare bit: bit
+--#endregion
+
 --#region Cache
 type cache = {
     -- Checks whether an object is currently cached.
@@ -16407,6 +16446,204 @@ type cache = {
     replace: (object: Instance, newObject: Instance) -> (),
 }
 declare cache: cache
+--#endregion
+
+--#region Filter
+--[[
+    Base class for hook filters used with hookfunction, hookmetamethod, and getfilter.
+    See: https://actualmasteroogway.github.io/synapse-x-documentation/reference/class/FilterBase.html
+]]
+declare extern type FilterBase with
+end
+
+--[[
+    Alias for FilterBase.
+]]
+type Filter = FilterBase
+
+--[[
+    Inverts another filter. Matches when the target filter does not match.
+]]
+declare extern type NotFilter extends FilterBase with
+    -- The filter to invert.
+    Target: FilterBase
+end
+declare NotFilter: {
+    --[[
+        Creates a filter that matches when `target` does not match.
+        @param target FilterBase -- The filter to invert.
+        @return NotFilter -- The inverted filter.
+    ]]
+    new: (target: FilterBase) -> NotFilter,
+}
+
+--[[
+    Matches when any of the contained filters match.
+]]
+declare extern type AnyFilter extends FilterBase with
+    -- A list of filters.
+    Filters: { FilterBase }
+end
+declare AnyFilter: {
+    --[[
+        Creates a filter that matches if any of the given filters match.
+        @param filters { FilterBase }? -- Filters to combine with OR.
+        @return AnyFilter -- The combined filter.
+    ]]
+    new: (filters: { FilterBase }?) -> AnyFilter,
+}
+
+--[[
+    Matches when all of the contained filters match.
+]]
+declare extern type AllFilter extends FilterBase with
+    -- A list of filters.
+    Filters: { FilterBase }
+end
+declare AllFilter: {
+    --[[
+        Creates a filter that matches only if every given filter matches.
+        @param filters { FilterBase }? -- Filters to combine with AND.
+        @return AllFilter -- The combined filter.
+    ]]
+    new: (filters: { FilterBase }?) -> AllFilter,
+}
+
+--[[
+    Matches when the argument at `index` has the given Luau type.
+]]
+declare extern type TypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected type name (e.g. "string", "number", "table").
+    ArgumentType: string
+end
+declare TypeFilter: {
+    --[[
+        Creates a filter that matches an argument's Luau type.
+        @param index number -- 1-based argument index.
+        @param type string -- Expected type name.
+        @return TypeFilter -- The type filter.
+    ]]
+    new: (index: number, type: string) -> TypeFilter,
+}
+
+--[[
+    Matches when the current namecall method equals the given method name.
+]]
+declare extern type NamecallFilter extends FilterBase with
+    -- The namecall method to match (e.g. "FireServer").
+    NamecallMethod: string
+end
+declare NamecallFilter: {
+    --[[
+        Creates a filter that matches a __namecall method.
+        @param method string -- The method name to match.
+        @return NamecallFilter -- The namecall filter.
+    ]]
+    new: (method: string) -> NamecallFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` is an Instance of the given class.
+]]
+declare extern type InstanceTypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected Instance class name.
+    InstanceType: string
+end
+declare InstanceTypeFilter: {
+    --[[
+        Creates a filter that matches an Instance argument's class.
+        @param argument_index number -- 1-based argument index.
+        @param instance_type string -- Expected Instance class name.
+        @return InstanceTypeFilter -- The instance type filter.
+    ]]
+    new: (argument_index: number, instance_type: string) -> InstanceTypeFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` is a userdata of the given type.
+]]
+declare extern type UserdataTypeFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected userdata type (write-only).
+    UserdataType: any
+end
+declare UserdataTypeFilter: {
+    --[[
+        Creates a filter that matches a userdata argument's type.
+        @param argument_index number -- 1-based argument index.
+        @param userdata_type any -- Expected userdata type.
+        @return UserdataTypeFilter -- The userdata type filter.
+    ]]
+    new: (argument_index: number, userdata_type: any) -> UserdataTypeFilter,
+}
+
+--[[
+    Matches when the argument at `argument_index` equals the given value.
+]]
+declare extern type ArgumentFilter extends FilterBase with
+    -- 1-based argument index to check.
+    ArgumentIndex: number
+    -- Expected argument value.
+    Argument: any
+    -- Whether nil arguments should be stripped before comparing.
+    StripNull: boolean
+end
+declare ArgumentFilter: {
+    --[[
+        Creates a filter that matches a specific argument value.
+        @param argument_index number -- 1-based argument index.
+        @param argument any -- Expected argument value.
+        @return ArgumentFilter -- The argument filter.
+    ]]
+    new: (argument_index: number, argument: any) -> ArgumentFilter,
+}
+
+--[[
+    Matches when the call has the given number of arguments.
+]]
+declare extern type ArgCountFilter extends FilterBase with
+    -- Expected argument count.
+    ArgumentCount: number
+end
+declare ArgCountFilter: {
+    --[[
+        Creates a filter that matches a specific argument count.
+        @param argument_count number -- Expected number of arguments.
+        @return ArgCountFilter -- The argument count filter.
+    ]]
+    new: (argument_count: number) -> ArgCountFilter,
+}
+
+--[[
+    Matches based on whether the caller is an executor thread.
+]]
+declare extern type CallerFilter extends FilterBase with
+    -- If true, matches when the caller is not an executor thread.
+    Invert: boolean
+end
+declare CallerFilter: {
+    --[[
+        Creates a filter that matches based on the calling thread.
+        @param invert boolean -- If true, inverts the caller check.
+        @return CallerFilter -- The caller filter.
+    ]]
+    new: (invert: boolean) -> CallerFilter,
+}
+
+--[[
+    Wraps a function so it only runs the filter_function when the filter matches;
+    otherwise the original_function is called.
+    @param filter FilterBase -- The filter to evaluate.
+    @param original_function AnyFunction -- Function to call when the filter does not match.
+    @param filter_function AnyFunction -- Function to call when the filter matches.
+    @return AnyFunction -- The filtered wrapper function.
+]]
+declare function getfilter<A..., R...>(filter: FilterBase, original_function: GenericFunction<A..., R...>, filter_function: GenericFunction<A..., R...>): GenericFunction<A..., R...>
 --#endregion
 
 --#region Closures
@@ -16442,9 +16679,30 @@ declare function getfunctionhash(function_to_hash: AnyFunction): string
 
     @param function_to_hook GenericFunction<A..., R...> -- The function that will be hooked.
     @param hook GenericFunction<A..., R...> -- The function that will be used as a hook.
+    @param filter FilterBase? -- Optional filter; the hook only runs when the filter matches.
     @return GenericFunction<A..., R...> -- The original unhooked function.
 ]]
-declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hookclosure<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hookfunc<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hook_func<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookfunction.
+]]
+declare function hook_function<A..., R...>(function_to_hook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>, filter: FilterBase?): GenericFunction<A..., R...>
 
 --[[
     Hooks a metamethod on an object. Internally uses hookfunction to hook specific metamethods.
@@ -16453,9 +16711,38 @@ declare function hookfunction<A..., R...>(function_to_hook: GenericFunction<A...
     @param object AnyTable | Instance -- The object which has a metatable.
     @param metamethod_name string -- The name of the metamethod to hook.
     @param hook GenericFunction<A..., R...> -- The function that will be used as a hook.
+    @param arg_guard boolean? -- If true, validates argument count before running the hook (default: true).
+    @param filter FilterBase? -- Optional filter; the hook only runs when the filter matches.
     @return GenericFunction<A..., R...> -- The original unhooked metamethod.
 ]]
-declare function hookmetamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function hookmetamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>, arg_guard: boolean?, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Alias for hookmetamethod.
+]]
+declare function hook_metamethod<A..., R...>(object: AnyTable | Instance, metamethod_name: string, hook: GenericFunction<A..., R...>, arg_guard: boolean?, filter: FilterBase?): GenericFunction<A..., R...>
+
+--[[
+    Checks whether a metamethod on an object is currently hooked.
+
+    @param object AnyTable | Instance -- The object which has a metatable.
+    @param metamethod_name string -- The name of the metamethod to check.
+    @return boolean -- Whether the metamethod is hooked.
+]]
+declare function ismetamethodhooked(object: AnyTable | Instance, metamethod_name: string): boolean
+
+--[[
+    Checks whether a given function is currently hooked.
+
+    @param func AnyFunction -- The function to check.
+    @return boolean -- Whether the function is hooked.
+]]
+declare function is_function_hooked(func: AnyFunction): boolean
+
+--[[
+    Alias for is_function_hooked.
+]]
+declare function isfunctionhooked(func: AnyFunction): boolean
 
 --[[
     Checks whether a given function is a C closure or not.
@@ -16475,6 +16762,14 @@ declare function iscclosure(func: AnyFunction): boolean
 declare function isexecutorclosure(func: AnyFunction): boolean
 
 --[[
+    Alias for isexecutorclosure.
+
+    @param func AnyFunction -- The function to check.
+    @return boolean -- Whether the function is an executor closure.
+]]
+declare function isourclosure(func: AnyFunction): boolean
+
+--[[
     Checks whether a given function is a Luau closure or not.
 
     @param func AnyFunction -- The function to check.
@@ -16488,9 +16783,10 @@ declare function islclosure(func: AnyFunction): boolean
     The wrapped function must be yieldable. The returned function must have no upvalues.
 
     @param function_to_wrap GenericFunction<A..., R...> -- A function to be wrapped.
+    @param name string? -- Optional name for the wrapped C closure.
     @return GenericFunction<A..., R...> -- The wrapped C closure.
 ]]
-declare function newcclosure<A..., R...>(function_to_wrap: GenericFunction<A..., R...>): GenericFunction<A..., R...>
+declare function newcclosure<A..., R...>(function_to_wrap: GenericFunction<A..., R...>, name: string?): GenericFunction<A..., R...>
 
 --[[
     Creates a new Luau closure from a function. Similar to newcclosure but wraps into a Luau closure instead.
@@ -16507,6 +16803,16 @@ declare function newlclosure<A..., R...>(function_to_wrap: GenericFunction<A...,
     @param functionToRestore AnyFunction -- The hooked function that you want to restore.
 ]]
 declare function restorefunction(functionToRestore: AnyFunction): ()
+
+--[[
+    Alias for restorefunction.
+]]
+declare function unhookfunction(functionToRestore: AnyFunction): ()
+
+--[[
+    Alias for restorefunction.
+]]
+declare function unhook_function(functionToRestore: AnyFunction): ()
 
 --[[
     Sets whether a function's stack is hidden from debug functions.
@@ -16546,21 +16852,41 @@ type oth = {
     ]]
     hook: <A..., R...>(cfunctionToHook: GenericFunction<A..., R...>, hook: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
     --[[
+        Wraps a function for use with the oth hooking library.
+        @param func AnyFunction -- The function to wrap.
+        @return AnyFunction -- The wrapped function.
+    ]]
+    wrap: (func: AnyFunction) -> AnyFunction,
+    --[[
         Un-hooks a function hooked with oth.hook. The second parameter is not required if the function has only been hooked once.
         @param functionToRestore AnyFunction -- The function to un-hook.
         @return boolean -- Whether the un-hook succeeded.
     ]]
     unhook: (functionToRestore: AnyFunction) -> (),
+    -- Alias for unhook.
+    un_hook: (functionToRestore: AnyFunction) -> (),
     --[[
         Returns the original thread this hook comes from, or nil if the current thread is not a hook.
         @return thread? -- The original thread.
     ]]
-    get_original_thread: () -> thread,
+    get_original_thread: () -> thread?,
+    -- Alias for get_original_thread.
+    getoriginalthread: () -> thread?,
     --[[
         Returns true if the current thread is a hook thread.
         @return boolean -- Whether this is a hook thread.
     ]]
     is_hook_thread: () -> boolean,
+    -- Alias for is_hook_thread.
+    ishookthread: () -> boolean,
+    --[[
+        Returns whether a function is currently hooked with oth.
+        @param func AnyFunction -- The function to check.
+        @return boolean -- Whether the function is hooked.
+    ]]
+    is_hooked: (func: AnyFunction) -> boolean,
+    -- Alias for is_hooked.
+    ishooked: (func: AnyFunction) -> boolean,
     --[[
         Returns a function that can be used to call the original function in the context of a hook thread.
         Useful when a function is hooked multiple times and the callback from oth.hook executes the next
@@ -16569,6 +16895,8 @@ type oth = {
         @return GenericFunction<A..., R...> -- The root callback.
     ]]
     get_root_callback: <A..., R...>(cfunctionToGetRootCallback: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
+    -- Alias for get_root_callback.
+    getrootcallback: <A..., R...>(cfunctionToGetRootCallback: GenericFunction<A..., R...>) -> GenericFunction<A..., R...>,
 }
 declare oth: oth
 --#endregion
@@ -16609,6 +16937,56 @@ declare function rconsoleprint(text: string): ()
     @param title string -- The title to set.
 ]]
 declare function rconsolesettitle(title: string): ()
+
+--[[
+    Shows the console window.
+]]
+declare function rconsoleshow(): ()
+
+--[[
+    Hides the console window.
+]]
+declare function rconsolehide(): ()
+
+--[[
+    Toggles the console window visibility.
+]]
+declare function rconsoletoggle(): ()
+
+--[[
+    Returns whether the console window is currently hidden.
+    @return boolean -- Whether the console is hidden.
+]]
+declare function rconsolehidden(): boolean
+
+--[[
+    Brings the console window to the top.
+]]
+declare function rconsoletop(): ()
+
+--[[
+    Alias for rconsolesettitle.
+    @param title string -- The title to set.
+]]
+declare function rconsolename(title: string): ()
+
+--[[
+    Prints an error message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsoleerr(message: any): ()
+
+--[[
+    Prints an info message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsoleinfo(message: any): ()
+
+--[[
+    Prints a warning message to the console.
+    @param message any -- The message to print.
+]]
+declare function rconsolewarn(message: any): ()
 --#endregion
 
 --#region Cryptography
@@ -16620,22 +16998,12 @@ type CryptCipherMode = "CBC" | "ECB" | "CTR" | "CFB" | "OFB" | "GCM"
 --[[
     Hash algorithms supported by crypt.hash.
 ]]
-type CryptHashAlgorithm = "sha384" | "sha512" | "md5" | "sha256" | "sha3-224" | "sha3-256" | "sha3-512"
+type CryptHashAlgorithm = "shA" | "sha384" | "sha512" | "md5" | "sha256" | "sha3-224" | "sha3-256" | "sha3-512"
+type cryptUser = {
+    encrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+}
 type crypt = {
-    --[[
-        Decodes a Base64-encoded string back into its original form.
-        Alias for the global base64decode function.
-        @param data string -- The Base64-encoded string to decode.
-        @return string -- The decoded string.
-    ]]
-    base64decode: (data: string) -> string,
-    --[[
-        Encodes a string with Base64 encoding.
-        Alias for the global base64encode function.
-        @param data string -- The string to encode.
-        @return string -- The Base64-encoded string.
-    ]]
-    base64encode: (data: string) -> string,
     --[[
         Encrypts data using the specified cipher mode.
         @param data string -- The data to encrypt.
@@ -16654,17 +17022,117 @@ type crypt = {
         @return string -- The decrypted data.
     ]]
     decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+
+    -- Encrypts data with a user-derived key.
+    userencrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    -- Alias for userencrypt.
+    user_encrypt: (data: string, key: string, iv: string?, mode: CryptCipherMode?) -> (string, string),
+    -- Decrypts data with a user-derived key.
+    userdecrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+    -- Alias for userdecrypt.
+    user_decrypt: (data: string, key: string, iv: string, mode: CryptCipherMode) -> string,
+    user: cryptUser,
+
+    -- Seals data with a public key.
+    sealencrypt: (data: string, key: string) -> string,
+    -- Alias for sealencrypt.
+    seal_encrypt: (data: string, key: string) -> string,
+    -- Opens sealed data with a private key.
+    sealdecrypt: (data: string, key: string) -> string,
+    -- Alias for sealdecrypt.
+    seal_decrypt: (data: string, key: string) -> string,
+    -- Alias for sealencrypt.
+    seal: (data: string, key: string) -> string,
+    -- Generates a public/private key pair for sealing.
+    sealkeygen: () -> (string, string),
+    -- Alias for sealkeygen.
+    seal_keygen: () -> (string, string),
+
+    -- Signs data with a private key.
+    sign: (data: string, key: string) -> string,
+    -- Verifies a signed message with a public key.
+    signopen: (data: string, key: string) -> string,
+    -- Alias for signopen.
+    sign_open: (data: string, key: string) -> string,
+    -- Generates a public/private key pair for signing.
+    signkeygen: () -> (string, string),
+    -- Alias for signkeygen.
+    sign_keygen: () -> (string, string),
+    -- Alias for signkeygen.
+    signcreate: () -> (string, string),
+    -- Alias for signkeygen.
+    sign_create: () -> (string, string),
+
+    -- Compresses data with LZ4.
+    lz4: (data: string) -> string,
+    -- Compresses data with LZ4.
+    lz4compress: (data: string) -> string,
+    -- Alias for lz4compress.
+    lz4_compress: (data: string) -> string,
+    -- Decompresses LZ4-compressed data.
+    lz4decompress: (data: string) -> string,
+    -- Alias for lz4decompress.
+    lz4_decompress: (data: string) -> string,
+
+    -- Encodes data as hexadecimal.
+    hex: (data: string) -> string,
+    -- Encodes data as hexadecimal.
+    hexencode: (data: string) -> string,
+    -- Alias for hexencode.
+    hex_encode: (data: string) -> string,
+    -- Decodes hexadecimal data.
+    hexdecode: (data: string) -> string,
+    -- Alias for hexdecode.
+    hex_decode: (data: string) -> string,
+
+    -- Encodes a string with Base64 encoding.
+    base64: (data: string) -> string,
+    --[[
+        Encodes a string with Base64 encoding.
+        Alias for the global base64encode function.
+        @param data string -- The string to encode.
+        @return string -- The Base64-encoded string.
+    ]]
+    base64encode: (data: string) -> string,
+    -- Alias for base64encode.
+    base64_encode: (data: string) -> string,
+    --[[
+        Decodes a Base64-encoded string back into its original form.
+        Alias for the global base64decode function.
+        @param data string -- The Base64-encoded string to decode.
+        @return string -- The decoded string.
+    ]]
+    base64decode: (data: string) -> string,
+    -- Alias for base64decode.
+    base64_decode: (data: string) -> string,
+
+    --[[
+        Generates a secure random key for encryption.
+        @return string -- The generated key.
+    ]]
+    generatekey: () -> string,
+    -- Alias for generatekey.
+    generate_key: () -> string,
     --[[
         Generates a secure random byte string of the specified size.
         @param size number -- The number of bytes to generate.
         @return string -- The random bytes.
     ]]
     generatebytes: (size: number) -> string,
-    --[[
-        Generates a secure random key for encryption.
-        @return string -- The generated key.
-    ]]
-    generatekey: () -> string,
+    -- Alias for generatebytes.
+    generate_bytes: (size: number) -> string,
+    -- Generates a secure random byte string of the specified size.
+    random: (size: number) -> string,
+
+    -- Derives a key from a password using PBKDF.
+    derivekey: (password: string, salt: string, iterations: number, keyLength: number) -> string,
+    -- Alias for derivekey.
+    derive_key: (password: string, salt: string, iterations: number, keyLength: number) -> string,
+    -- Derives a password hash from a password and salt.
+    derivepassword: (password: string, salt: string) -> string,
+    -- Alias for derivepassword.
+    derive_password: (password: string, salt: string) -> string,
+
     --[[
         Computes a cryptographic hash of the input data using the specified algorithm.
         @param data string -- The data to hash.
@@ -16695,15 +17163,58 @@ declare function base64encode(data: string): string
     Information about a function returned by debug.getinfo.
 ]]
 type DebugInfo = {
+    -- Function source definition.
     source: string,
+    -- Truncated source path.
     short_src: string,
+    -- Line where the function was defined.
+    linedefined: number,
+    -- The function itself.
     func: AnyFunction,
-    what: "Lua" | "C",
+    -- Whether the function is Lua, C, or the main chunk.
+    what: "Lua" | "C" | "main",
+    -- Current line of execution.
     currentline: number,
+    -- Function name.
     name: string,
+    -- Name scope (e.g. global, local, method).
+    namewhat: string,
+    -- Number of upvalues.
     nups: number,
+    -- Number of parameters.
     numparams: number,
+    -- Whether the function is variadic.
     is_vararg: BooleanNumber,
+}
+
+--[[
+    Fields accepted by debug.setinfo to spoof a function's debug identity.
+]]
+type DebugSetInfo = {
+    -- Function name to spoof.
+    name: string?,
+    -- Source definition to spoof.
+    source: string?,
+    -- Truncated source path to spoof.
+    short_src: string?,
+    -- Current line to spoof.
+    currentline: number?,
+}
+
+--[[
+    A single frame returned by debug.getcallstack.
+]]
+type DebugCallStackEntry = {
+    -- Function source definition.
+    source: string,
+    -- Start line of the frame.
+    line: number,
+    -- Whether the frame is Lua or C.
+    what: "Lua" | "C",
+    -- Function name.
+    name: string,
+    -- The function itself.
+    func: AnyFunction,
 }
 type debug = {
     --[[
@@ -16797,9 +17308,158 @@ type debug = {
     ]]
     setmetatable: (object: any, metatable: AnyTable) -> (),
 
-    getinfo: (func_or_level: AnyFunction | number) -> DebugInfo,
+    --[[
+        Returns information about a function or stack frame.
+        @param func_or_level AnyFunction | number -- The function or stack level.
+        @param what string? -- Optional filter: "n" (name), "s" (source), "l" (currentline), "f" (func).
+        @return DebugInfo -- The function information.
+    ]]
+    getinfo: (func_or_level: AnyFunction | number, what: string?) -> DebugInfo,
+
+    --[[
+        Sets debug info on a function (name, source, short_src, currentline).
+        @param func AnyFunction -- The function whose info to change.
+        @param info DebugSetInfo -- The fields to overwrite.
+    ]]
+    setinfo: (func: AnyFunction, info: DebugSetInfo) -> (),
+
+    --[[
+        Returns whether a stack level is valid.
+        @param level number -- The stack level to check.
+        @return boolean -- Whether the level exists on the stack.
+    ]]
+    isvalidlevel: (level: number) -> boolean,
+    --[[
+        Alias for isvalidlevel.
+        @param level number -- The stack level to check.
+        @return boolean -- Whether the level exists on the stack.
+    ]]
+    validlevel: (level: number) -> boolean,
+
+    --[[
+        Returns the entire call stack's information, optionally starting at an offset.
+        @param offset number? -- The frame index to begin at.
+        @return { DebugCallStackEntry } -- Stack frames.
+    ]]
+    getcallstack: (offset: number?) -> { DebugCallStackEntry },
+
+    --[[
+        Sets the debug name of a function or stack frame.
+        @param target AnyFunction | number -- The function or stack level.
+        @param name string -- The name to assign.
+    ]]
+    setname: (target: AnyFunction | number, name: string) -> (),
+    --[[
+        Returns the Luau registry table.
+        @return AnyTable -- The registry table.
+    ]]
+    getregistry: () -> AnyTable,
+    --[[
+        Returns whether an object is in a safe environment.
+        @param object (AnyFunction | AnyTable | thread)? -- The object to check.
+        @return boolean? -- Whether the object is in a safe environment.
+    ]]
+    getsafeenv: (object: (AnyFunction | AnyTable | thread)?) -> boolean?,
+    --[[
+        Sets whether an object is in a safe environment.
+        @param object AnyFunction | AnyTable | thread | boolean -- The object to modify.
+        @param safe boolean? -- Whether the environment should be safe.
+    ]]
+    setsafeenv: (object: AnyFunction | AnyTable | thread | boolean, safe: boolean?) -> (),
 }
 declare debug: debug & typeof(debug)
+
+--[[
+    Alias for debug.getconstant.
+]]
+declare function getconstant(func_or_level: AnyFunction | number, index: number): BuiltIn
+
+--[[
+    Alias for debug.getconstants.
+]]
+declare function getconstants(func_or_level: AnyFunction | number): { BuiltIn }
+
+--[[
+    Alias for debug.getproto.
+]]
+declare getproto:
+    ((func_or_level: AnyFunction | number, index: number, activated: true) -> { AnyFunction })
+    & ((func_or_level: AnyFunction | number, index: number, activated: false?) -> AnyFunction)
+
+--[[
+    Alias for debug.getprotos.
+]]
+declare function getprotos(func_or_level: AnyFunction | number): { AnyFunction }
+
+--[[
+    Alias for debug.getstack.
+]]
+declare function getstack(level: number, index: number?): any | AnyArray
+
+--[[
+    Alias for debug.getupvalue.
+]]
+declare function getupvalue(func_or_level: AnyFunction | number, index: number): any
+
+--[[
+    Alias for debug.getupvalues.
+]]
+declare function getupvalues(func_or_level: AnyFunction | number): AnyArray?
+
+--[[
+    Alias for debug.setconstant.
+]]
+declare function setconstant(func_or_level: AnyFunction | number, index: number, value: BuiltIn): ()
+
+--[[
+    Alias for debug.setstack.
+]]
+declare function setstack(level: number, index: number, value: any): ()
+
+--[[
+    Alias for debug.setupvalue.
+]]
+declare function setupvalue(func_or_level: AnyFunction | number, index: number, value: any): ()
+
+--[[
+    Alias for debug.setname.
+]]
+declare function setname(target: AnyFunction | number, name: string): ()
+
+--[[
+    Alias for debug.getregistry.
+]]
+declare function getregistry(): AnyTable
+
+--[[
+    Alias for debug.getsafeenv.
+]]
+declare function getsafeenv(object: (AnyFunction | AnyTable | thread)?): boolean?
+
+--[[
+    Alias for debug.setsafeenv.
+]]
+declare function setsafeenv(object: AnyFunction | AnyTable | thread | boolean, safe: boolean?): ()
+
+--[[
+    Alias for debug.getinfo.
+]]
+declare function getinfo(func_or_level: AnyFunction | number, what: string?): DebugInfo
+
+--[[
+    Alias for debug.setinfo.
+]]
+declare function setinfo(func: AnyFunction, info: DebugSetInfo): ()
+
+--[[
+    Alias for debug.getcallstack.
+]]
+declare function getcallstack(offset: number?): { DebugCallStackEntry }
+
+--[[
+    Alias for debug.isvalidlevel.
+]]
+declare function isvalidlevel(level: number): boolean
 --#endregion
 
 --#region Drawing
@@ -16841,18 +17501,26 @@ end
 declare extern type DrawingText extends DrawingObject with
     -- The text content to render.
     Text: string
+    -- Computed text size (read-only).
+    TextBounds: Vector2
+    -- Font used to render the text.
+    Font: DrawFont | number
     -- Size of the text.
     Size: number
     -- Whether to horizontally center the text.
     Center: boolean
+    -- Alias for Center.
+    Centered: boolean
     -- Whether to draw an outline.
     Outline: boolean
+    -- Alias for Outline.
+    Outlined: boolean
     -- Outline color.
     OutlineColor: Color3
+    -- Outline opacity.
+    OutlineOpacity: number
     -- Top-left corner position.
     Position: Vector2
-    -- Computed text size (read-only).
-    TextBounds: Vector2 
 end
 
 --[[
@@ -16860,13 +17528,15 @@ end
 ]]
 declare extern type DrawingImage extends DrawingObject with
     -- Raw image byte string (e.g. from readfile).
-    Data: string 
+    Data: string
     -- Size of the rendered image.
     Size: Vector2
     -- Top-left corner position.
     Position: Vector2
     -- Amount of corner rounding.
     Rounding: number
+    -- Whether the image data has finished loading.
+    Loaded: boolean
 end
 
 --[[
@@ -16998,6 +17668,264 @@ declare function isrenderobj(object: any): boolean
     @param value any -- The value to assign.
 ]]
 declare function setrenderproperty(drawing: DrawingObject, property: string, value: any): ()
+--#endregion
+
+--#region CustomConnection
+--[[
+    A connection returned by CustomConnection:Connect / :Once.
+]]
+type CustomConnectionSignal = {
+    -- Whether the connection is still active.
+    Connected: boolean,
+    --[[
+        Disconnects this connection from the signal.
+        @param self CustomConnectionSignal -- The connection to disconnect.
+    ]]
+    Disconnect: (self: CustomConnectionSignal) -> (),
+}
+
+--[[
+    A custom signal used by DrawingImmediate.GetPaint and actor state events.
+]]
+type CustomConnection = {
+    --[[
+        Connects a callback that runs every time the signal fires.
+        @param self CustomConnection -- The signal.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    Connect: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    --[[
+        Connects a callback that runs once, then disconnects.
+        @param self CustomConnection -- The signal.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    Once: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    --[[
+        Yields until the signal fires, then returns the fired arguments.
+        @param self CustomConnection -- The signal.
+        @return T... -- The fired arguments.
+    ]]
+    Wait: <T...>(self: CustomConnection) -> T...,
+    --[[
+        Fires the signal with the given arguments.
+        @param self CustomConnection -- The signal.
+        @param ...any -- Arguments to fire with.
+    ]]
+    Fire: <T...>(self: CustomConnection, ...any) -> (),
+}
+type CustomConnectionLibrary = {
+    -- Creates a new CustomConnection.
+    new: () -> CustomConnection,
+}
+
+--[[
+    Alias for CustomConnectionSignal.
+]]
+type PsmConnection = CustomConnectionSignal
+--[[
+    Alias for CustomConnection.
+]]
+type VoltSignal = CustomConnection
+--[[
+    Alias for CustomConnection.
+]]
+type PsmSignal = CustomConnection
+--[[
+    Alias for CustomConnectionLibrary.
+]]
+type VoltSignalLibrary = CustomConnectionLibrary
+--[[
+    Alias for CustomConnectionLibrary.
+]]
+type PsmSignalLibrary = CustomConnectionLibrary
+
+--[[
+    Volt's Custom Signal Library.
+]]
+declare VoltSignal: CustomConnectionLibrary
+--[[
+    Standard Signal Library.
+]]
+declare Signal: CustomConnectionLibrary
+--[[
+    Potassium's Custom Signal Library.
+]]
+declare PsmSignal: CustomConnectionLibrary
+
+--[[
+    Synapse Z's Custom Signal Library.
+]]
+declare SynSignal: CustomConnectionLibrary
+--#endregion
+
+--#region DrawFont / DrawingImmediate
+--[[
+    Options for registering a custom DrawFont.
+]]
+type DrawFontOptions = {
+    -- Pixel size of the font atlas.
+    PixelSize: number,
+    -- Optional glyph ranges to include.
+    Glyphs: { { number } }?,
+}
+
+--[[
+    A custom font usable with Drawing text objects and DrawingImmediate.
+]]
+type DrawFont = {
+    --[[
+        Measures the rendered size of text at the given font size.
+        @param self DrawFont -- The font.
+        @param size number -- The font size.
+        @param text string -- The text to measure.
+        @return Vector2 -- The text bounds.
+    ]]
+    GetTextBounds: (self: DrawFont, size: number, text: string) -> Vector2,
+}
+
+--[[
+    Library for registering custom drawing fonts.
+]]
+type DrawFontLibrary = {
+    --[[
+        Registers font data and returns a DrawFont that can be used with Drawing APIs.
+        @param data string -- Raw font file bytes.
+        @param options DrawFontOptions -- Registration options.
+        @return DrawFont? -- The registered font, or nil on failure.
+    ]]
+    Register: (data: string, options: DrawFontOptions) -> DrawFont?,
+}
+declare DrawFont: DrawFontLibrary
+
+--[[
+    Immediate-mode drawing API. Primitives only persist for the current paint callback.
+    DrawingImmediate.* APIs can only be called from a GetPaint event.
+]]
+type DrawingImmediate = {
+    -- Font identifiers available for immediate-mode text.
+    Fonts: DrawingFonts,
+    --[[
+        Returns a signal that fires every render step for a specific zIndex.
+        Lower zIndex events fire before higher ones. DrawingImmediate APIs can only be called inside these callbacks.
+        @param zIndex number? -- The z-index the event will fire on.
+        @return CustomConnection -- The paint signal.
+    ]]
+    GetPaint: (zIndex: number?) -> CustomConnection,
+    --[[
+        Renders a line between two points.
+        @param p1 Vector2 -- Start point.
+        @param p2 Vector2 -- End point.
+        @param color Color3 -- Line color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Line thickness.
+    ]]
+    Line: (p1: Vector2, p2: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a circle outline at the given center.
+        @param center Vector2 -- Center of the circle.
+        @param radius number -- Circle radius.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param numSides number -- Number of sides used to approximate the circle.
+        @param thickness number -- Outline thickness.
+    ]]
+    Circle: (center: Vector2, radius: number, color: Color3, opacity: number, numSides: number, thickness: number) -> (),
+    --[[
+        Renders a filled circle at the given center.
+        @param center Vector2 -- Center of the circle.
+        @param radius number -- Circle radius.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param numSides number -- Number of sides used to approximate the circle.
+    ]]
+    FilledCircle: (center: Vector2, radius: number, color: Color3, opacity: number, numSides: number) -> (),
+    --[[
+        Renders a triangle outline between three points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Outline thickness.
+    ]]
+    Triangle: (p1: Vector2, p2: Vector2, p3: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a filled triangle between three points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+    ]]
+    FilledTriangle: (p1: Vector2, p2: Vector2, p3: Vector2, color: Color3, opacity: number) -> (),
+    --[[
+        Renders a rectangle outline at the given top-left corner.
+        @param topLeft Vector2 -- Top-left corner.
+        @param size Vector2 -- Width and height.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param rounding number -- Corner rounding.
+        @param thickness number -- Outline thickness.
+    ]]
+    Rectangle: (topLeft: Vector2, size: Vector2, color: Color3, opacity: number, rounding: number, thickness: number) -> (),
+    --[[
+        Renders a filled rectangle at the given top-left corner.
+        @param topLeft Vector2 -- Top-left corner.
+        @param size Vector2 -- Width and height.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param rounding number -- Corner rounding.
+    ]]
+    FilledRectangle: (topLeft: Vector2, size: Vector2, color: Color3, opacity: number, rounding: number) -> (),
+    --[[
+        Renders a quad outline between four points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param p4 Vector2 -- Fourth point.
+        @param color Color3 -- Outline color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param thickness number -- Outline thickness.
+    ]]
+    Quad: (p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, color: Color3, opacity: number, thickness: number) -> (),
+    --[[
+        Renders a filled quad between four points.
+        @param p1 Vector2 -- First point.
+        @param p2 Vector2 -- Second point.
+        @param p3 Vector2 -- Third point.
+        @param p4 Vector2 -- Fourth point.
+        @param color Color3 -- Fill color.
+        @param opacity number -- Opacity from 0 to 1.
+    ]]
+    FilledQuad: (p1: Vector2, p2: Vector2, p3: Vector2, p4: Vector2, color: Color3, opacity: number) -> (),
+    --[[
+        Renders text at a specified position.
+        @param position Vector2 -- Text position.
+        @param font DrawFont | number -- Font or Drawing.Fonts id.
+        @param fontSize number -- Font size.
+        @param color Color3 -- Text color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param text string -- The text to render.
+        @param center boolean -- Whether to center the text on position.
+    ]]
+    Text: (position: Vector2, font: DrawFont | number, fontSize: number, color: Color3, opacity: number, text: string, center: boolean) -> (),
+    --[[
+        Renders outlined text at a specified position.
+        @param position Vector2 -- Text position.
+        @param font DrawFont | number -- Font or Drawing.Fonts id.
+        @param fontSize number -- Font size.
+        @param color Color3 -- Text color.
+        @param opacity number -- Opacity from 0 to 1.
+        @param outlineColor Color3 -- Outline color.
+        @param outlineOpacity number -- Outline opacity from 0 to 1.
+        @param text string -- The text to render.
+        @param center boolean -- Whether to center the text on position.
+    ]]
+    OutlinedText: (position: Vector2, font: DrawFont | number, fontSize: number, color: Color3, opacity: number, outlineColor: Color3, outlineOpacity: number, text: string, center: boolean) -> (),
+}
+declare DrawingImmediate: DrawingImmediate
 --#endregion
 
 --#region Environment
@@ -17303,20 +18231,81 @@ declare function isscriptable(object: Instance, property: string): boolean
 declare function setrbxclipboard(data: string): boolean
 --#endregion
 
+--#region LuaStateProxy
+--[[
+    A proxy for a Luau VM state (the main game state or an Actor state).
+]]
+type LuaStateProxy = {
+    -- Identifier for this Lua state (read-only).
+    Id: number,
+    -- Whether this state was created for use by Actors (read-only).
+    IsActorState: boolean,
+    -- Generic event for communication between Lua states.
+    Event: CustomConnection,
+    --[[
+        Returns Actor instances associated with this Lua state.
+        @param self LuaStateProxy -- The Lua state.
+        @return { Actor } -- Actors using this state.
+    ]]
+    GetActors: (self: LuaStateProxy) -> { Actor },
+    --[[
+        Schedules source code to run on this Lua state.
+        @param self LuaStateProxy -- The Lua state.
+        @param source string -- Source code to execute.
+        @param ...any -- Arguments forwarded to the executed code.
+    ]]
+    Execute: (self: LuaStateProxy, source: string, ...any) -> (),
+}
+
+--[[
+    Constructor for LuaStateProxy. Returns a proxy for the current Lua state.
+]]
+type LuaStateProxyLibrary = {
+    --[[
+        Creates a LuaStateProxy for the current Lua state.
+        @return LuaStateProxy? -- The current Lua state proxy, or nil.
+    ]]
+    new: () -> LuaStateProxy?,
+}
+declare LuaStateProxy: LuaStateProxyLibrary
+--#endregion
+
 --#region Actors
 --[[
-    Runs a string of source code on a specific Actor's parallel Luau state.
-    @param actor Actor -- The Actor to run code on.
-    @param source string -- The source code to execute.
-    @param ...any -- Arguments to pass to the executed code.
+    A receiver for actor communication channels created by create_comm_channel.
 ]]
-declare function run_on_actor(actor: Actor, source: string, ...: any): ()
+type ChannelReceiver = {
+    -- Signal fired when a message is received on this channel.
+    Event: RBXScriptSignal<any>,
+    --[[
+        Connects a callback to this channel.
+        @param self ChannelReceiver -- The channel receiver.
+        @param f (T...) -> () -- The callback.
+        @return CustomConnectionSignal -- The connection.
+    ]]
+    connect: <T...>(self: ChannelReceiver, f: (T...) -> ()) -> CustomConnectionSignal,
+    -- Underlying BindableEvent used by the channel.
+    Internal: BindableEvent,
+}
 
 --[[
     Creates a communication channel between the main Luau state and Actor states.
-    @return (number, BindableEvent) -- The channel ID and associated BindableEvent.
+    @return (number, ChannelReceiver) -- The channel ID and associated receiver.
 ]]
-declare function create_comm_channel(): (number, BindableEvent)
+declare function create_comm_channel(): (number, ChannelReceiver)
+
+--[[
+    Retrieves the BindableEvent for a communication channel.
+    @param id number -- The channel ID.
+    @return BindableEvent -- The communication channel's event.
+]]
+declare function get_comm_channel(id: number): BindableEvent
+
+--[[
+    Returns the Actor associated with the current Luau state, if any.
+    @return Actor? -- The current actor, or nil.
+]]
+declare function get_current_actor(): Actor?
 
 --[[
     Returns all Actor instances in the game.
@@ -17325,17 +18314,67 @@ declare function create_comm_channel(): (number, BindableEvent)
 declare function getactors(): { Actor }
 
 --[[
-    Retrieves the BindableEvent for a communication channel.
-    @param channel any -- The channel ID.
-    @return BindableEvent -- The communication channel's event.
+    Returns LuaStateProxy objects for all actor states.
+    @return { LuaStateProxy } -- All actor Lua states.
 ]]
-declare function get_comm_channel(channel: any): BindableEvent
+declare function getactorstates(): { LuaStateProxy }
+
+--[[
+    Returns the LuaStateProxy for the main game state.
+    @return LuaStateProxy? -- The game Lua state.
+]]
+declare function getgamestate(): LuaStateProxy?
+
+--[[
+    Returns the LuaStateProxy for an actor or script.
+    @param actor_or_script (Actor | GenericScript | Script)? -- The actor or script to inspect.
+    @return LuaStateProxy? -- The associated Lua state.
+]]
+declare function getluastate(actor_or_script: (Actor | GenericScript | Script)?): LuaStateProxy?
 
 --[[
     Checks whether the current execution context is running in parallel (on an Actor).
     @return boolean -- Whether running in parallel.
 ]]
 declare function isparallel(): boolean
+
+--[[
+    Alias for isparallel.
+]]
+declare function is_parallel(): boolean
+
+--[[
+    Runs a string of source code on a specific Actor's parallel Luau state.
+    @param actor Actor -- The Actor to run code on.
+    @param script string -- The source code to execute.
+    @param ...any -- Arguments to pass to the executed code.
+]]
+declare function run_on_actor(actor: Actor, script: string, ...: any): ()
+
+--[[
+    Runs a string of source code on a specific thread.
+    @param thread thread -- The thread to run code on.
+    @param script string -- The source code to execute.
+    @param ...any -- Arguments to pass to the executed code.
+]]
+declare function run_on_thread(thread: thread, script: string, ...: any): ()
+
+--[[
+    Returns threads associated with actors.
+    @return { thread } -- Actor threads.
+]]
+declare function getactorthreads(): { thread }
+
+--[[
+    Returns Actor instances that have been deleted but are still in memory.
+    @return { Actor } -- Deleted actors.
+]]
+declare function getdeletedactors(): { Actor }
+
+--[[
+    Fired when a new actor Lua state is created. The callback receives the new LuaStateProxy.
+]]
+declare on_actor_state_created: CustomConnection
 --#endregion
 
 --#region Metatable
@@ -17408,6 +18447,12 @@ type Response = {
 type ExtraDataModel = {
     -- Synchronous HTTP GET request.
     HttpGet: (self: typeof(game), url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string,
+    -- Synchronous HTTP POST request.
+    HttpPost: (self: typeof(game), url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string,
+    -- Asynchronous HTTP GET request.
+    HttpGetAsync: (self: typeof(game), url: string, httpRequestType: typeof(Enum.HttpRequestType)?) -> string,
+    -- Asynchronous HTTP POST request.
+    HttpPostAsync: (self: typeof(game), url: string, data: string, httpRequestType: typeof(Enum.HttpRequestType)?) -> string,
 }
 
 --[[
@@ -17450,7 +18495,164 @@ declare function setfflag(fflagName: string, value: any): ()
 ]]
 declare function getfflag(fflagName: string): (string)
 
+--[[
+    Alias for getfflag.
+    @param fflag string -- The name of the FFlag.
+    @return string -- The FFlag value.
+]]
+declare function getfastflag(fflag: string): string
+
+--[[
+    Returns the type of a Roblox FFlag.
+    @param fflag string -- The name of the FFlag.
+    @return string -- The FFlag type.
+]]
+declare function getfflagtype(fflag: string): string
+
+--[[
+    Alias for getfflagtype.
+]]
+declare function getfastflagtype(fflag: string): string
+
+--[[
+    Alias for setfflag.
+]]
+declare function setfastflag(fflag: string, value: any): ()
+
+--[[
+    Returns the current process identifier.
+    @return number -- The process identifier.
+]]
+declare function get_process_identifier(): number
+
+--[[
+    Returns the current FPS cap.
+    @return number -- The FPS cap.
+]]
+declare function getfpscap(): number
+
+--[[
+    Returns the hardware identifier of the current machine.
+    @return string -- The hardware ID.
+]]
+declare function gethwid(): string
+
+--[[
+    Performs an HTTP GET request.
+]]
+declare httpget:
+    ((url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string)
+    & ((self: any?, url: string) -> string)
+
+--[[
+    Alias for httpget.
+]]
+declare http_get:
+    ((url: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?) -> string)
+    & ((self: any?, url: string) -> string)
+
+--[[
+    Performs an HTTP POST request.
+    @param url string -- The URL to post to.
+    @param data string -- The request body.
+    @return string -- The response body.
+]]
+declare function httppost(url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?): string
+
+--[[
+    Alias for httppost.
+]]
+declare function http_post(url: string, data: string, synchronous: boolean?, httpRequestType: typeof(Enum.HttpRequestType)?, doNotAllowDiabolicalMode: boolean?): string
+
+--[[
+    Loads assets by content ID, returning the resulting instances.
+    @param self any? -- Optional DataModel self argument.
+    @param asset string -- The asset ID or URL.
+    @return { Instance } -- The loaded instances.
+]]
+declare function getobjects(self: any?, asset: string): { Instance }
+
+--[[
+    Options for saveinstance / saveplace.
+]]
+type SaveInstanceOptions = {
+    FilePath: string,
+    IgnoreArchivable: boolean,
+    SavePlayerCharacters: boolean,
+    SavePlayers: boolean,
+    DisableCompression: boolean,
+    DecompileScripts: boolean,
+    SaveNonCreatable: boolean,
+    SaveNilInstances: boolean,
+    CopyToClipboard: boolean,
+    IgnoreList: { Instance },
+    DecompilerOptions: any,
+}
+type SaveInstanceOptionsLibrary = {
+    new: () -> SaveInstanceOptions,
+}
+declare SaveInstanceOptions: SaveInstanceOptionsLibrary
+
+--[[
+    Saves an instance (or list of instances) to a file.
+    @param root Instance | { Instance } -- The instance(s) to save.
+    @param options SaveInstanceOptions? -- Optional save options.
+]]
+declare function saveinstance(root: Instance | { Instance }, options: SaveInstanceOptions?): ()
+
+--[[
+    Saves the current place using saveinstance options.
+    @param options SaveInstanceOptions? -- Optional save options.
+]]
+declare function saveplace(options: SaveInstanceOptions?): ()
+
 declare game: DataModel & ExtraDataModel
+--#endregion
+
+--#region Http
+--[[
+    HTTP helpers for sending requests and reading the host IP.
+]]
+type http = {
+    --[[
+        Sends an HTTP request with the given options.
+        @param options Request -- The request configuration.
+        @return Response -- The response object.
+    ]]
+    request: (options: Request) -> Response,
+    --[[
+        Returns the host IP address.
+        @return string -- The host IP.
+    ]]
+    gethostip: () -> string,
+    --[[
+        Alias for gethostip.
+        @return string -- The host IP.
+    ]]
+    gethost_ip: () -> string,
+}
+declare http: http
+
+--[[
+    Returns the host IP address.
+    @return string -- The host IP.
+]]
+declare function gethostip(): string
+
+--[[
+    Alias for gethostip.
+]]
+declare function gethost_ip(): string
+
+--[[
+    Alias for request.
+]]
+declare function httprequest(options: Request): Response
+
+--[[
+    Alias for request.
+]]
+declare function http_request(options: Request): Response
 --#endregion
 
 --#region Reflection
@@ -17508,10 +18710,58 @@ declare function setscriptable(object: Instance, property: string, state: boolea
 declare function setthreadidentity(id: number): ()
 
 --[[
+    Alias for setthreadidentity.
+    @param id number -- The identity level to set.
+]]
+declare function setthreadcontext(id: number): ()
+
+--[[
     Alias for setidentity.
     @return number -- The current thread identity.
 ]]
 declare function setidentity(): number
+
+--[[
+    Retrieves a binary string property value from an Instance.
+    @param instance Instance -- The Instance that owns the property.
+    @param property string -- The property name.
+    @param base64 boolean? -- Whether to return the value as Base64.
+    @return string -- The property value.
+]]
+declare function getbspval(instance: Instance, property: string, base64: boolean?): string
+
+--[[
+    Retrieves physical collision data from a TriangleMeshPart.
+    @param trianglemeshpart Instance -- The mesh part to inspect.
+    @return (string, string) -- Collision data.
+]]
+declare function getpcd(trianglemeshpart: Instance): (string, string)
+
+--[[
+    Returns the hold duration of a ProximityPrompt.
+    @param proximityprompt ProximityPrompt -- The prompt to inspect.
+    @return number -- The hold duration.
+]]
+declare function getproximitypromptduration(proximityprompt: ProximityPrompt): number
+
+--[[
+    Sets the hold duration of a ProximityPrompt.
+    @param proximityprompt ProximityPrompt -- The prompt to modify.
+    @param duration number -- The hold duration to set.
+]]
+declare function setproximitypromptduration(proximityprompt: ProximityPrompt, duration: number): ()
+
+--[[
+    Returns the current simulation radius.
+    @return number -- The simulation radius.
+]]
+declare function getsimulationradius(): number
+
+--[[
+    Sets the current simulation radius.
+    @param simulationradius number -- The simulation radius to set.
+]]
+declare function setsimulationradius(simulationradius: number): ()
 --#endregion
 
 --#region Scripts
@@ -17646,6 +18896,20 @@ declare function firesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
 declare function getconnections<T...>(signal: RBXScriptSignal<T...>): { Connection }
 
 --[[
+    Checks whether a given signal can be replicated.
+    @param signal RBXScriptSignal<T...> -- The signal to check.
+    @return boolean -- Whether the signal can be replicated.
+]]
+declare function cansignalreplicate<T...>(signal: RBXScriptSignal<T...>): boolean
+
+--[[
+    Enables or disables a Connection.
+    @param connection Connection -- The connection to modify.
+    @param enabled boolean -- Whether the connection should be enabled.
+]]
+declare function setconnectionenabled(connection: Connection, enabled: boolean): ()
+
+--[[
     Compresses a string with the LZ4 compression algorithm.
     @param data string -- The string to compress.
     @return string -- The compressed string.
@@ -17670,10 +18934,25 @@ declare function lz4decompress(data: string, size: number): string
 declare function messagebox(text: string, caption: string, flags: number): number
 
 --[[
-    Queues code to be executed on the server after a teleport.
+    Queues code to be executed after a teleport.
     @param code string -- The code to execute after teleport.
 ]]
 declare function queue_on_teleport(code: string): ()
+
+--[[
+    Clears queued teleport scripts.
+]]
+declare function clearteleportqueue(): ()
+
+--[[
+    Alias for clearteleportqueue.
+]]
+declare function clear_teleport_queue(): ()
+
+--[[
+    Alias for clearteleportqueue.
+]]
+declare function clearqueueonteleport(): ()
 
 --[[
     Replicates a signal to the server with the provided arguments.
@@ -17681,13 +18960,6 @@ declare function queue_on_teleport(code: string): ()
     @param ... T... -- Arguments to pass to the signal.
 ]]
 declare function replicatesignal<T...>(signal: RBXScriptSignal<T...>, ...: T...): ()
-
---[[
-    Checks whether a given signal can be replicated.
-    @param signal RBXScriptSignal -- The signal to check.
-    @return boolean -- Whether the signal can be replicated.
-]]
-declare function cansignalreplicate(signal: RBXScriptSignal): boolean
 --#endregion
 
 --#region WebSocket
@@ -17710,6 +18982,8 @@ type WebSocketConnection = {
         @param self WebSocketConnection -- The connection.
     ]]
     Close: (self: WebSocketConnection) -> (),
+    -- Whether the WebSocket connection is closed.
+    IsClosed: boolean,
 }
 
 --[[
@@ -17720,5 +18994,969 @@ type WebSocket = {
     connect: (url: string) -> WebSocketConnection
 }
 declare WebSocket: WebSocket
+--#endregion
+
+--#region RakNet
+--[[
+    A RakNet packet intercepted by send/receive hooks.
+]]
+type RakNetPacket = {
+    -- Packet payload as a buffer.
+    AsBuffer: buffer,
+    -- Packet payload as a string.
+    AsString: string,
+    -- Packet payload as an array of bytes.
+    AsArray: { number },
+    -- The ID of the packet.
+    PacketId: number,
+    -- The priority of the packet.
+    Priority: number,
+    -- The reliability mode of the packet.
+    Reliability: number,
+    -- Ordering channel used for ordered traffic.
+    OrderingChannel: number,
+    -- Size of the packet data.
+    Size: number,
+    --[[
+        Sets the packet's payload.
+        @param self RakNetPacket -- The packet.
+        @param data buffer | string | { number } -- The new payload.
+    ]]
+    SetData: (self: RakNetPacket, data: buffer | string | { number }) -> (),
+    --[[
+        Blocks the packet from being sent or received.
+        @param self RakNetPacket -- The packet to block.
+    ]]
+    Block: (self: RakNetPacket) -> (),
+}
+type raknet = {
+    --[[
+        Registers a callback that runs before a RakNetPacket is sent.
+        @param hook (packet: RakNetPacket) -> () -- The send hook.
+    ]]
+    add_send_hook: (hook: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Removes a previously registered send hook.
+        @param hook (packet: RakNetPacket) -> () -- The hook to remove.
+    ]]
+    remove_send_hook: (hook: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Registers a callback that runs before a RakNetPacket is received.
+        @param callback (packet: RakNetPacket) -> () -- The receive hook.
+    ]]
+    add_receive_hook: (callback: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Removes a previously registered receive hook.
+        @param callback (packet: RakNetPacket) -> () -- The hook to remove.
+    ]]
+    remove_receive_hook: (callback: (packet: RakNetPacket) -> ()) -> (),
+    --[[
+        Sends a packet with a payload, priority, reliability, and ordering channel.
+        @param data buffer | string | { number } -- The packet payload.
+        @param priority number? -- Packet priority.
+        @param reliability number? -- Reliability mode.
+        @param ordering_channel number? -- Ordering channel.
+    ]]
+    send: (data: buffer | string | { number }, priority: number?, reliability: number?, ordering_channel: number?) -> (),
+    --[[
+        Returns whether RakNet hooks are currently enabled.
+        @return boolean -- Whether raknet is enabled.
+    ]]
+    is_enabled: () -> boolean,
+}
+declare raknet: raknet
+--#endregion
+
+--#region Regex
+--[[
+    A match result returned by Regex:Match / :MatchMany.
+]]
+type RegexMatch = { [any]: any }
+type Regex = {
+    --[[
+        Matches contents against the pattern and returns the first match.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @return RegexMatch? -- The first match, or nil.
+    ]]
+    Match: (self: Regex, contents: string) -> RegexMatch?,
+    --[[
+        Matches contents against the pattern and returns all matches.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @return { RegexMatch } -- All matches.
+    ]]
+    MatchMany: (self: Regex, contents: string) -> { RegexMatch },
+    --[[
+        Replaces the first match in contents with the replacement string.
+        @param self Regex -- The regex.
+        @param contents string -- The string to search.
+        @param replacement string -- The replacement text.
+        @return string -- The resulting string.
+    ]]
+    Replace: (self: Regex, contents: string, replacement: string) -> string,
+}
+type RegexLibrary = {
+    --[[
+        Constructs a new Regex object using the specified pattern.
+        @param pattern string -- The regular expression pattern.
+        @return Regex -- The compiled regex.
+    ]]
+    new: (pattern: string) -> Regex,
+    --[[
+        Escapes a string for use in a regular expression.
+        @param contents string -- The string to escape.
+        @return string -- The escaped string.
+    ]]
+    Escape: (contents: string) -> string,
+}
+declare Regex: RegexLibrary
+--#endregion
+
+--#region Syn
+--[[
+    Toast notification types for syn.toast_notification.
+]]
+type SynToastType = "Success" | "Error" | "Warning" | "Info" | "Question"
+
+--[[
+    A single spoofed call-stack frame for syn.trampoline_call.
+    These values do not need to match debug.getinfo; they are fully customizable.
+    If `func` is set, it overrides all other fields except `currentline`.
+]]
+type TrampolineCallStackEntry = {
+    -- The currently executing line of code.
+    currentline: number?,
+    -- The function's environment.
+    env: AnyTable?,
+    -- The 'source' field returned by debug.getinfo.
+    source: string?,
+    -- The function's name.
+    name: string?,
+    -- The number of parameters in the function.
+    numparams: number?,
+    -- Whether this function takes variadic arguments.
+    is_vararg: BooleanNumber?,
+    -- A function to copy all information from (overrides other fields except currentline).
+    func: AnyFunction?,
+}
+
+--[[
+    Thread options for syn.trampoline_call.
+    The `thread` field presets script, identity, and env from that thread; those can still be overridden.
+]]
+type TrampolineCallThreadOptions = {
+    -- The script attached to the thread.
+    script: GenericScript?,
+    -- The identity of the new state.
+    identity: number?,
+    -- The global environment of the new thread.
+    env: AnyTable?,
+    -- A thread used as the parent.
+    thread: thread?,
+}
+
+--[[
+    Options for syn.toast_notification.
+]]
+type ToastNotificationOptions = {
+    -- Toast type (required).
+    Type: SynToastType,
+    -- How long the notification should last, in seconds (default: 5).
+    Duration: number?,
+    -- The notification's title (required).
+    Title: string,
+    -- The notification's content (required).
+    Content: string,
+    -- Overrides the icon color (varies by Type).
+    IconColor: Color3?,
+}
+
+type syn = {
+    --[[
+        Alias for trampoline_call.
+        Proxies a call to a Lua function with the given call stack and thread options.
+
+        @param target AnyFunction -- The function to call.
+        @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+        @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+        @param ...any -- Arguments forwarded to target.
+        @return (boolean, ...any) -- Success flag and return values, or an error string.
+    ]]
+    trampoline_call: (target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...any) -> (boolean, ...any),
+
+    --[[
+        Alias for trampoline_call.
+        Proxies a call to a Lua function with the given call stack and thread options.
+
+        @param target AnyFunction -- The function to call.
+        @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+        @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+        @param ...any -- Arguments forwarded to target.
+        @return (boolean, ...any) -- Success flag and return values, or an error string.
+    ]]
+    trampolinecall: (target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...any) -> (boolean, ...any),
+
+    --[[
+        Schedules source to run on an Actor's Lua state.
+        @param actor Actor -- The actor to run on.
+        @param source string -- Source code to execute.
+        @param ...any -- Arguments forwarded to the executed code.
+        @return boolean -- Whether the run was scheduled.
+    ]]
+    run_on_actor: (actor: Actor, source: string, ...any) -> boolean,
+    -- Alias for run_on_actor.
+    runonactor: (actor: Actor, source: string, ...any) -> boolean,
+
+    --[[
+        Returns the current thread identity.
+        @return number -- The thread identity.
+    ]]
+    get_thread_identity: () -> number,
+    -- Alias for get_thread_identity.
+    getthreadidentity: () -> number,
+    --[[
+        Sets the current thread identity.
+        @param identity number -- The identity to set.
+    ]]
+    set_thread_identity: (identity: number) -> (),
+    -- Alias for set_thread_identity.
+    setthreadidentity: (identity: number) -> (),
+
+    --[[
+        Displays a toast notification in the internal UI.
+        @param options ToastNotificationOptions -- Notification title, content, type, and optional duration/color.
+    ]]
+    toast_notification: (options: ToastNotificationOptions) -> (),
+    -- Alias for toast_notification.
+    toastnotification: (options: ToastNotificationOptions) -> (),
+
+    --[[
+        Terminates the current process.
+    ]]
+    kill_process: () -> (),
+    -- Alias for kill_process.
+    killprocess: () -> (),
+
+    --[[
+        Queues source to execute after a teleport completes.
+        @param script string -- The code to run after teleport.
+    ]]
+    queue_on_teleport: (script: string) -> (),
+    -- Alias for queue_on_teleport.
+    queueonteleport: (script: string) -> (),
+    --[[
+        Clears scripts queued by queue_on_teleport.
+    ]]
+    clear_teleport_queue: () -> (),
+    -- Alias for clear_teleport_queue.
+    clearteleportqueue: () -> (),
+
+    --[[
+        Protects a GUI instance from game scripts (deprecated; parents into gethui()).
+        @param target Instance -- The GUI to protect.
+    ]]
+    protect_gui: (target: Instance) -> (),
+    -- Alias for protect_gui.
+    protectgui: (target: Instance) -> (),
+    --[[
+        Disables parent-redirection previously applied by protect_gui.
+        @param target Instance -- The GUI to unprotect.
+    ]]
+    unprotect_gui: (target: Instance) -> (),
+    -- Alias for unprotect_gui.
+    unprotectgui: (target: Instance) -> (),
+
+    --[[
+        Returns the AuroraService instance.
+        @return Instance -- AuroraService.
+    ]]
+    get_auroraservice: () -> Instance,
+    -- Alias for get_auroraservice.
+    getauroraservice: () -> Instance,
+
+    --[[
+        Sends an HTTP request.
+        @param options Request -- The request configuration.
+        @return Response -- The response object.
+    ]]
+    request: (options: Request) -> Response,
+    -- Secure off-thread hooking library (same as the global `oth`).
+    oth: typeof(oth),
+    -- Cryptography library (same as the global `crypt`).
+    crypt: typeof(crypt),
+    -- Fired when a new actor Lua state is created.
+    on_actor_state_created: CustomConnection,
+}
+declare syn: syn
+
+--[[
+    Proxies a call to a Lua function with the given call stack and thread options.
+
+    @param target AnyFunction -- The function to call.
+    @param call_stack { TrampolineCallStackEntry } -- Spoofed call stack frames.
+    @param thread_options TrampolineCallThreadOptions -- Spoofed thread identity/environment.
+    @param ...any -- Arguments forwarded to target.
+    @return (boolean, ...any) -- Success flag and return values, or an error string.
+]]
+declare function trampoline_call(target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...: any): (boolean, ...any)
+
+--[[
+    Alias for trampoline_call / syn.trampoline_call.
+]]
+declare function trampolinecall(target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...: any): (boolean, ...any)
+--#endregion
+
+--#region ImGui
+--[[
+    A mutable string buffer used by ImGui text inputs.
+]]
+type ImGuiStringBuffer = {
+    -- Current buffer contents.
+    Text: string,
+    --[[
+        Replaces the buffer contents.
+        @param self ImGuiStringBuffer -- The buffer.
+        @param text string -- The new text.
+    ]]
+    SetText: (self: ImGuiStringBuffer, text: string) -> (),
+    --[[
+        Returns the current buffer contents.
+        @param self ImGuiStringBuffer -- The buffer.
+        @return string -- The current text.
+    ]]
+    GetText: (self: ImGuiStringBuffer) -> string,
+    --[[
+        Clears the buffer to an empty string.
+        @param self ImGuiStringBuffer -- The buffer.
+    ]]
+    Clear: (self: ImGuiStringBuffer) -> (),
+}
+type ImGuiStringBufferConstructor = {
+    --[[
+        Creates a new string buffer.
+        @param initial_text string? -- Optional starting text.
+        @return ImGuiStringBuffer -- The new buffer.
+    ]]
+    new: (initial_text: string?) -> ImGuiStringBuffer,
+}
+
+--[[
+    An ImGui font object.
+]]
+type ImGuiFont = {
+    --[[
+        Returns the font scale.
+        @param self ImGuiFont -- The font.
+        @return number -- The current scale.
+    ]]
+    GetScale: (self: ImGuiFont) -> number,
+    --[[
+        Sets the font scale.
+        @param self ImGuiFont -- The font.
+        @param scale number -- The scale to apply.
+    ]]
+    SetScale: (self: ImGuiFont, scale: number) -> (),
+    --[[
+        Returns whether the font atlas is loaded.
+        @param self ImGuiFont -- The font.
+        @return boolean -- Whether the font is loaded.
+    ]]
+    IsLoaded: (self: ImGuiFont) -> boolean,
+    --[[
+        Returns whether the font atlas needs to be rebuilt.
+        @param self ImGuiFont -- The font.
+        @return boolean -- Whether the font is dirty.
+    ]]
+    IsDirty: (self: ImGuiFont) -> boolean,
+}
+
+--[[
+    An image loaded for use with ImGui.Image / ImGui.ImageButton.
+]]
+type ImGuiImage = {
+    -- Image width in pixels.
+    Width: number,
+    -- Image height in pixels.
+    Height: number,
+    --[[
+        Returns whether the image has finished loading.
+        @param self ImGuiImage -- The image.
+        @return boolean -- Whether the image is loaded.
+    ]]
+    IsLoaded: (self: ImGuiImage) -> boolean,
+}
+
+--[[
+    A texture accepted by ImGui.Image / ImGui.ImageButton.
+]]
+type ImGuiTexture = ImGuiImage | number
+
+--[[
+    Window flags passed to ImGui.Begin.
+]]
+type ImGuiWindowFlags = number
+--[[
+    Child window flags passed to ImGui.BeginChild.
+]]
+type ImGuiChildFlags = number
+--[[
+    Condition flags for SetNextWindowPos / SetNextWindowSize (Always, Once, FirstUseEver, Appearing).
+]]
+type ImGuiCond = number
+--[[
+    Flags for color widgets (ColorButton, ColorPicker3).
+]]
+type ImGuiColorEditFlags = number
+--[[
+    Flags for InputText / InputTextMultiline / InputTextWithHint.
+]]
+type ImGuiInputTextFlags = number
+--[[
+    Flags for Selectable.
+]]
+type ImGuiSelectableFlags = number
+--[[
+    Flags for BeginCombo / Combo.
+]]
+type ImGuiComboFlags = number
+--[[
+    Flags for TreeNode / CollapsingHeader.
+]]
+type ImGuiTreeNodeFlags = number
+--[[
+    Flags for BeginPopup / OpenPopup.
+]]
+type ImGuiPopupFlags = number
+--[[
+    Flags for TabItemButton.
+]]
+type ImGuiTabItemFlags = number
+--[[
+    Flags for ButtonEx / InvisibleButton / ArrowButtonEx.
+]]
+type ImGuiButtonFlags = number
+--[[
+    Flags for SliderFloat / SliderInt / SliderAngle.
+]]
+type ImGuiSliderFlags = number
+--[[
+    Color style index used with PushStyleColor.
+]]
+type ImGuiCol = number
+
+--[[
+    Immediate-mode ImGui bindings. Widgets must be submitted from an OnRender callback.
+]]
+type ImGui = {
+    --[[
+        Square button with an arrow.
+        @param id string -- Widget id.
+        @param dir number -- Arrow direction.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ArrowButton: (id: string, dir: number) -> boolean,
+    --[[
+        Arrow button with explicit size and button flags.
+        @param id string -- Widget id.
+        @param dir number -- Arrow direction.
+        @param size Vector2 -- Button size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ArrowButtonEx: (id: string, dir: number, size: Vector2, flags: ImGuiButtonFlags?) -> boolean,
+    --[[
+        Begins a window. Call End after submitting contents. If `open` is passed, a close button is shown.
+        @param name string -- Window title / id.
+        @param open boolean? -- Optional open state; a close widget is shown when provided.
+        @param flags ImGuiWindowFlags? -- Optional window flags.
+        @return (boolean, boolean?) -- Whether to draw contents, and the updated open state if provided.
+    ]]
+    Begin: (name: string, open: boolean?, flags: ImGuiWindowFlags?) -> (boolean, boolean?),
+    --[[
+        Begins a scrolling child region. Call EndChild after submitting contents.
+        @param id string -- Child id.
+        @param size Vector2? -- Child size (0 uses remaining space).
+        @param flags ImGuiChildFlags? -- Optional child flags.
+        @return boolean -- Whether to draw contents.
+    ]]
+    BeginChild: (id: string, size: Vector2?, flags: ImGuiChildFlags?) -> boolean,
+    --[[
+        Begins a combo box popup. Call EndCombo if this returns true.
+        @param label string -- Combo label.
+        @param preview_value string -- Preview text shown when closed.
+        @param flags ImGuiComboFlags? -- Optional combo flags.
+        @return boolean -- Whether the combo is open.
+    ]]
+    BeginCombo: (label: string, preview_value: string, flags: ImGuiComboFlags?) -> boolean,
+    --[[
+        Begins a tooltip only if the last item is hovered.
+        @param id string? -- Optional tooltip id.
+        @param flags number? -- Optional flags.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginItemTooltip: (id: string?, flags: number?) -> boolean,
+    --[[
+        Begins a list box. Call EndListBox if this returns true.
+        @param label string -- List box label.
+        @param size Vector2? -- Optional size.
+        @return boolean -- Whether the list box was begun.
+    ]]
+    BeginListBox: (label: string, size: Vector2?) -> boolean,
+    --[[
+        Begins a menu in a menu bar. Call EndMenu if this returns true.
+        @param label string -- Menu label.
+        @param enabled boolean? -- Whether the menu is enabled (default: true).
+        @return boolean -- Whether the menu is open.
+    ]]
+    BeginMenu: (label: string, enabled: boolean?) -> boolean,
+    --[[
+        Begins a menu bar at the top of the current window. Call EndMenuBar if this returns true.
+        @return boolean -- Whether the menu bar was begun.
+    ]]
+    BeginMenuBar: () -> boolean,
+    --[[
+        Begins a popup identified by id. Call EndPopup if this returns true.
+        @param id string -- Popup id.
+        @param flags ImGuiPopupFlags? -- Optional popup flags.
+        @return boolean -- Whether the popup is open.
+    ]]
+    BeginPopup: (id: string, flags: ImGuiPopupFlags?) -> boolean,
+    --[[
+        Begins a tooltip window. Call EndTooltip if this returns true.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltip: () -> boolean,
+    --[[
+        Begins a tooltip with extra flags.
+        @param flags number? -- Optional tooltip flags.
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltipEx: (flags: number?) -> boolean,
+    --[[
+        Begins a hidden tooltip (used for measurement / internal layout).
+        @return boolean -- Whether the tooltip was begun.
+    ]]
+    BeginTooltipHidden: () -> boolean,
+    --[[
+        Clickable button. Returns true when pressed.
+        @param label string -- Button label.
+        @param size Vector2? -- Optional size (zero uses label size).
+        @return boolean -- Whether the button was pressed.
+    ]]
+    Button: (label: string, size: Vector2?) -> boolean,
+    --[[
+        Button with explicit flags.
+        @param label string -- Button label.
+        @param size Vector2? -- Optional size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ButtonEx: (label: string, size: Vector2?, flags: ImGuiButtonFlags?) -> boolean,
+    --[[
+        Calculates the size of text at the given font size.
+        @param size number -- Unused/legacy size argument.
+        @param font_size number -- Font size used for measurement.
+        @param text string -- Text to measure.
+        @param wrap_width number? -- Optional wrap width.
+        @return Vector2 -- The text size.
+    ]]
+    CalcTextSize: (size: number, font_size: number, text: string, wrap_width: number?) -> Vector2,
+    --[[
+        Checkbox widget.
+        @param label string -- Checkbox label.
+        @param v boolean -- Current checked state.
+        @return (boolean, boolean) -- Whether the value changed, and the new value.
+    ]]
+    Checkbox: (label: string, v: boolean) -> (boolean, boolean),
+    --[[
+        Collapsible header. Does not require TreePop.
+        @param label string -- Header label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the header is open.
+    ]]
+    CollapsingHeader: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Colored square that can be clicked to open a picker.
+        @param label string -- Widget id / label.
+        @param col Color3 -- Display color.
+        @param flags ImGuiColorEditFlags? -- Optional color flags.
+        @param size Vector2? -- Optional button size.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ColorButton: (label: string, col: Color3, flags: ImGuiColorEditFlags?, size: Vector2?) -> boolean,
+    --[[
+        RGB color picker.
+        @param label string -- Widget label.
+        @param col Color3 -- Current color.
+        @param flags ImGuiColorEditFlags? -- Optional color flags.
+        @return Color3 -- The updated color.
+    ]]
+    ColorPicker3: (label: string, col: Color3, flags: ImGuiColorEditFlags?) -> Color3,
+    --[[
+        Combo box from a list of strings.
+        @param label string -- Combo label.
+        @param current_item number -- Currently selected index.
+        @param items { string } -- Selectable items.
+        @param popup_max_height_in_items number? -- Max visible items in the popup.
+        @return (boolean, number) -- Whether the selection changed, and the new index.
+    ]]
+    Combo: (label: string, current_item: number, items: { string }, popup_max_height_in_items: number?) -> (boolean, number),
+    --[[
+        Ends a window started with Begin.
+    ]]
+    End: () -> (),
+    --[[
+        Ends a child region started with BeginChild.
+    ]]
+    EndChild: () -> (),
+    --[[
+        Ends a combo started with BeginCombo.
+    ]]
+    EndCombo: () -> (),
+    --[[
+        Ends a list box started with BeginListBox.
+    ]]
+    EndListBox: () -> (),
+    --[[
+        Ends a menu started with BeginMenu.
+    ]]
+    EndMenu: () -> (),
+    --[[
+        Ends a menu bar started with BeginMenuBar.
+    ]]
+    EndMenuBar: () -> (),
+    --[[
+        Ends a popup started with BeginPopup.
+    ]]
+    EndPopup: () -> (),
+    --[[
+        Ends a tooltip started with BeginTooltip.
+    ]]
+    EndTooltip: () -> (),
+    --[[
+        Packs a Color3 (and optional alpha multiplier) into an ImGui U32 color.
+        @param col Color3 -- Color to pack.
+        @param alpha_mul number? -- Optional alpha multiplier.
+        @return number -- Packed color.
+    ]]
+    GetColorU32: (col: Color3, alpha_mul: number?) -> number,
+    --[[
+        Returns the current cursor position in window coordinates.
+        @return Vector2 -- Cursor position.
+    ]]
+    GetCursorPos: () -> Vector2,
+    --[[
+        Returns the current font.
+        @return ImGuiFont -- The active font.
+    ]]
+    GetFont: () -> ImGuiFont,
+    --[[
+        Returns the current window position in screen coordinates.
+        @return Vector2 -- Window position.
+    ]]
+    GetWindowPos: () -> Vector2,
+    --[[
+        Returns the current window size.
+        @return Vector2 -- Window size.
+    ]]
+    GetWindowSize: () -> Vector2,
+    --[[
+        Draws an image.
+        @param texture ImGuiTexture -- Image or texture id.
+        @param size Vector2 -- Display size.
+        @param uv0 Vector2? -- UV min (default: 0, 0).
+        @param uv1 Vector2? -- UV max (default: 1, 1).
+        @param bg_col Color3? -- Optional background color.
+        @param tint_col Color3? -- Optional tint color.
+    ]]
+    Image: (texture: ImGuiTexture, size: Vector2, uv0: Vector2?, uv1: Vector2?, bg_col: Color3?, tint_col: Color3?) -> (),
+    --[[
+        Clickable image button.
+        @param texture ImGuiTexture -- Image or texture id.
+        @param size Vector2 -- Display size.
+        @param uv0 Vector2? -- UV min (default: 0, 0).
+        @param uv1 Vector2? -- UV max (default: 1, 1).
+        @param bg_col Color3? -- Optional background color.
+        @param tint_col Color3? -- Optional tint color.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    ImageButton: (texture: ImGuiTexture, size: Vector2, uv0: Vector2?, uv1: Vector2?, bg_col: Color3?, tint_col: Color3?) -> boolean,
+    --[[
+        Moves the cursor to the right by indent_w (or the current indent spacing).
+        @param indent_w number? -- Optional indent width.
+    ]]
+    Indent: (indent_w: number?) -> (),
+    --[[
+        Single-line text input.
+        @param label string -- Widget label.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputText: (label: string, buf: string | ImGuiStringBuffer, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Multi-line text input.
+        @param label string -- Widget label.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param size Vector2? -- Optional input size.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputTextMultiline: (label: string, buf: string | ImGuiStringBuffer, size: Vector2?, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Single-line text input with placeholder hint text.
+        @param label string -- Widget label.
+        @param hint string -- Placeholder shown when empty.
+        @param buf string | ImGuiStringBuffer -- Current text or buffer.
+        @param flags ImGuiInputTextFlags? -- Optional input flags.
+        @return (boolean, string) -- Whether the text changed, and the new text.
+    ]]
+    InputTextWithHint: (label: string, hint: string, buf: string | ImGuiStringBuffer, flags: ImGuiInputTextFlags?) -> (boolean, string),
+    --[[
+        Invisible hit-box button.
+        @param label string -- Widget id.
+        @param size Vector2 -- Hit-box size.
+        @param flags ImGuiButtonFlags? -- Optional button flags.
+        @return (boolean, boolean) -- Whether pressed, and whether hovered/held as applicable.
+    ]]
+    InvisibleButton: (label: string, size: Vector2, flags: ImGuiButtonFlags?) -> (boolean, boolean),
+    --[[
+        Returns whether the last item was clicked.
+        @param mouse_button number? -- Mouse button index (default: left).
+        @return boolean -- Whether the item was clicked.
+    ]]
+    IsItemClicked: (mouse_button: number?) -> boolean,
+    --[[
+        Loads image bytes into an ImGuiImage.
+        @param data string -- Raw image bytes.
+        @return ImGuiImage? -- The loaded image, or nil on failure.
+    ]]
+    LoadImage: (data: string) -> ImGuiImage?,
+    --[[
+        Menu item inside a BeginMenu.
+        @param label string -- Item label.
+        @param shortcut string? -- Optional shortcut hint.
+        @param selected boolean? -- Optional selected state.
+        @param enabled boolean? -- Whether the item is enabled (default: true).
+        @return (boolean, boolean) -- Whether activated, and the updated selected state.
+    ]]
+    MenuItem: (label: string, shortcut: string?, selected: boolean?, enabled: boolean?) -> (boolean, boolean),
+    --[[
+        Registers a callback that runs every ImGui frame. Submit widgets from this callback.
+        @param callback () -> () -- Render callback.
+    ]]
+    OnRender: (callback: () -> ()) -> (),
+    --[[
+        Marks a popup to open on the next frame.
+        @param id string -- Popup id (must match BeginPopup).
+        @param flags ImGuiPopupFlags? -- Optional popup flags.
+    ]]
+    OpenPopup: (id: string, flags: ImGuiPopupFlags?) -> (),
+    --[[
+        Pops the last id pushed with PushId.
+    ]]
+    PopId: () -> (),
+    --[[
+        Pops the last item width pushed with PushItemWidth.
+    ]]
+    PopItemWidth: () -> (),
+    --[[
+        Pops style colors pushed with PushStyleColor.
+        @param count number? -- Number of colors to pop (default: 1).
+    ]]
+    PopStyleColor: (count: number?) -> (),
+    --[[
+        Pushes an id onto the id stack for unique widget ids.
+        @param id string | number -- Id to push.
+    ]]
+    PushId: (id: string | number) -> (),
+    --[[
+        Pushes the width of subsequent items.
+        @param item_width number -- Width in pixels (negative values align from the right).
+    ]]
+    PushItemWidth: (item_width: number) -> (),
+    --[[
+        Pushes a style color onto the stack.
+        @param idx ImGuiCol | number -- Color style index.
+        @param col Color3 -- Color to apply.
+    ]]
+    PushStyleColor: (idx: ImGuiCol | number, col: Color3) -> (),
+    --[[
+        Radio button. `active` is true when this option is selected.
+        @param label string -- Radio label.
+        @param active boolean -- Whether this radio is the active one.
+        @return (boolean, boolean) -- Whether clicked, and the updated active state.
+    ]]
+    RadioButton: (label: string, active: boolean) -> (boolean, boolean),
+    --[[
+        Places the next widget on the same line as the previous one.
+        @param offset number? -- Optional X offset from the line start.
+        @param spacing number? -- Optional spacing from the previous widget.
+    ]]
+    SameLine: (offset: number?, spacing: number?) -> (),
+    --[[
+        Selectable text item.
+        @param label string -- Item label.
+        @param selected boolean -- Current selected state.
+        @param flags ImGuiSelectableFlags? -- Optional selectable flags.
+        @param size Vector2? -- Optional size.
+        @return (boolean, boolean) -- Whether clicked, and the updated selected state.
+    ]]
+    Selectable: (label: string, selected: boolean, flags: ImGuiSelectableFlags?, size: Vector2?) -> (boolean, boolean),
+    --[[
+        Horizontal separator line.
+    ]]
+    Separator: () -> (),
+    --[[
+        Sets the cursor position in window coordinates.
+        @param local_pos Vector2 -- New cursor position.
+    ]]
+    SetCursorPos: (local_pos: Vector2) -> (),
+    --[[
+        Allows the last item to overlap subsequent items (legacy overlap helper).
+    ]]
+    SetItemAllowOverlap: () -> (),
+    --[[
+        Makes the last item the default focused item when a window appears.
+    ]]
+    SetItemDefaultFocus: () -> (),
+    --[[
+        Focuses keyboard on the next widget, optionally offset into a multi-component widget.
+        @param offset number? -- Component offset (default: 0).
+    ]]
+    SetKeyboardFocusHere: (offset: number?) -> (),
+    --[[
+        Sets the position of the next window.
+        @param pos Vector2 -- Window position.
+        @param cond ImGuiCond? -- When to apply the position.
+        @param pivot Vector2? -- Pivot in 0–1 (0,0 = top-left).
+    ]]
+    SetNextWindowPos: (pos: Vector2, cond: ImGuiCond?, pivot: Vector2?) -> (),
+    --[[
+        Sets the size of the next window.
+        @param size Vector2 -- Window size.
+        @param cond ImGuiCond? -- When to apply the size.
+    ]]
+    SetNextWindowSize: (size: Vector2, cond: ImGuiCond?) -> (),
+    --[[
+        Sets min/max size constraints for the next window.
+        @param min Vector2 -- Minimum size.
+        @param max Vector2 -- Maximum size.
+        @param custom_callback ((size: Vector2, min: Vector2, max: Vector2) -> Vector2)? -- Optional size callback.
+        @param custom_callback_data any? -- Optional data forwarded to the callback.
+    ]]
+    SetNextWindowSizeConstraints: (min: Vector2, max: Vector2, custom_callback: ((size: Vector2, min: Vector2, max: Vector2) -> Vector2)?, custom_callback_data: any?) -> (),
+    --[[
+        Adjusts horizontal scroll so the current item is visible.
+        @param center_x_ratio number? -- 0 = left, 0.5 = center, 1 = right.
+    ]]
+    SetScrollHereX: (center_x_ratio: number?) -> (),
+    --[[
+        Adjusts vertical scroll so the current item is visible.
+        @param center_y_ratio number? -- 0 = top, 0.5 = center, 1 = bottom.
+    ]]
+    SetScrollHereY: (center_y_ratio: number?) -> (),
+    --[[
+        Angle slider in radians, displayed in degrees.
+        @param label string -- Widget label.
+        @param value number -- Current angle in radians.
+        @param v_degrees_min number? -- Minimum degrees.
+        @param v_degrees_max number? -- Maximum degrees.
+        @param format string? -- Optional display format.
+        @param flags number? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new angle in radians.
+    ]]
+    SliderAngle: (label: string, value: number, v_degrees_min: number?, v_degrees_max: number?, format: string?, flags: number?) -> (boolean, number),
+    --[[
+        Float slider.
+        @param label string -- Widget label.
+        @param value number -- Current value.
+        @param min number -- Minimum value.
+        @param max number -- Maximum value.
+        @param format string? -- Optional display format.
+        @param flags ImGuiSliderFlags? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new value.
+    ]]
+    SliderFloat: (label: string, value: number, min: number, max: number, format: string?, flags: ImGuiSliderFlags?) -> (boolean, number),
+    --[[
+        Integer slider.
+        @param label string -- Widget label.
+        @param value number -- Current value.
+        @param min number -- Minimum value.
+        @param max number -- Maximum value.
+        @param format string? -- Optional display format.
+        @param flags ImGuiSliderFlags? -- Optional slider flags.
+        @return (boolean, number) -- Whether the value changed, and the new value.
+    ]]
+    SliderInt: (label: string, value: number, min: number, max: number, format: string?, flags: ImGuiSliderFlags?) -> (boolean, number),
+    --[[
+        Compact button using the current line height.
+        @param label string -- Button label.
+        @return boolean -- Whether the button was pressed.
+    ]]
+    SmallButton: (label: string) -> boolean,
+    -- Constructor for ImGuiStringBuffer (`ImGui.StringBuffer.new()`).
+    StringBuffer: ImGuiStringBufferConstructor,
+    --[[
+        Button that behaves like a tab item.
+        @param label string -- Tab label.
+        @param flags ImGuiTabItemFlags? -- Optional tab flags.
+        @return boolean -- Whether the tab was selected.
+    ]]
+    TabItemButton: (label: string, flags: ImGuiTabItemFlags?) -> boolean,
+    --[[
+        Draws unformatted text.
+        @param text string -- Text to display.
+    ]]
+    Text: (text: string) -> (),
+    --[[
+        Draws text in the given color.
+        @param col Color3 -- Text color.
+        @param text string -- Text to display.
+    ]]
+    TextColored: (col: Color3, text: string) -> (),
+    --[[
+        Draws text using the disabled text color.
+        @param text string -- Text to display.
+    ]]
+    TextDisabled: (text: string) -> (),
+    --[[
+        Draws text with an optional end marker and flags.
+        @param text string -- Text to display.
+        @param text_end string? -- Optional end marker.
+        @param flags number? -- Optional text flags.
+    ]]
+    TextEx: (text: string, text_end: string?, flags: number?) -> (),
+    --[[
+        Draws text wrapped to the current window width.
+        @param text string -- Text to display.
+    ]]
+    TextWrapped: (text: string) -> (),
+    --[[
+        Pops a tree node started with TreeNode / TreeNodeEx.
+    ]]
+    TreePop: () -> (),
+    --[[
+        Tree node. Call TreePop if this returns true.
+        @param label string -- Node label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the node is open.
+    ]]
+    TreeNode: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Tree node with extra flags (same as TreeNode with flags).
+        @param label string -- Node label.
+        @param flags ImGuiTreeNodeFlags? -- Optional tree flags.
+        @return boolean -- Whether the node is open.
+    ]]
+    TreeNodeEx: (label: string, flags: ImGuiTreeNodeFlags?) -> boolean,
+    --[[
+        Moves the cursor back to the left by indent_w (or the current indent spacing).
+        @param indent_w number? -- Optional unindent width.
+    ]]
+    Unindent: (indent_w: number?) -> (),
+}
+declare ImGui: ImGui
 --#endregion
 -- END merged executor environment types

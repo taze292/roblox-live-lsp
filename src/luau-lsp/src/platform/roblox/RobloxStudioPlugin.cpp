@@ -10,11 +10,27 @@
 #include "LSP/Utils.hpp"
 #include "LSP/LanguageServer.hpp"
 #include "LSP/Workspace.hpp"
+#include "Luau/VisitType.h"
 
 #include "stub_gen.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <chrono>
+
+struct MarkRemoteFunctionsChecked final : Luau::TypeOnceVisitor
+{
+    MarkRemoteFunctionsChecked()
+        : TypeOnceVisitor("MarkRemoteFunctionsChecked", true)
+    {
+    }
+
+    bool visit(Luau::TypeId ty, const Luau::FunctionType&) override
+    {
+        if (!Luau::hasTag(ty, "RemoteTypeFunction"))
+            Luau::attachTag(ty, "RemoteTypeFunction");
+        return true;
+    }
+};
 
 static bool mutateSourceNodeWithPluginInfo(
     SourceNode* sourceNode, const PluginNode* pluginInstance, Luau::TypedAllocator<SourceNode>& allocator, bool preserveMissingFilePaths = false)
@@ -404,7 +420,60 @@ static void processExecutorBytecodes(json& node, const std::string& stubDir)
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
 {
-    if (method == "$/roblox/updateSourcemap")
+    if (method == "$/remoteTypes/cacheReady")
+    {
+        auto& value = JSON_REQUIRED_PARAMS(params, "$/remoteTypes/cacheReady");
+        if (value.contains("id") && value.contains("path"))
+        {
+            const std::string id = value["id"].get<std::string>();
+            const std::string path = value["path"].get<std::string>();
+            const auto moduleName = fileResolver->getModuleName(Uri::file(path));
+            remoteTypeModules[id] = moduleName;
+            fileResolver->clearConfigCache();
+            workspaceFolder->frontend.parse(moduleName);
+            workspaceFolder->checkSimple(moduleName, nullptr);
+            workspaceFolder->checkStrict(moduleName, nullptr, true);
+            for (bool forAutocomplete : {false, true})
+                if (auto module = workspaceFolder->getModule(moduleName, forAutocomplete))
+                {
+                    MarkRemoteFunctionsChecked visitor;
+                    visitor.traverse(module->returnType);
+                }
+            for (const auto& [name, _] : workspaceFolder->frontend.sourceNodes)
+                if (name != moduleName)
+                    workspaceFolder->frontend.markDirty(name);
+            workspaceFolder->client->refreshWorkspaceDiagnostics();
+        }
+        return true;
+    }
+    else if (method == "$/remoteTypes/activate")
+    {
+        auto& value = JSON_REQUIRED_PARAMS(params, "$/remoteTypes/activate");
+        if (value.contains("id"))
+            activateRemoteType(value["id"].get<std::string>());
+        return true;
+    }
+    else if (method == "$/remoteTypes/expire")
+    {
+        auto& value = JSON_REQUIRED_PARAMS(params, "$/remoteTypes/expire");
+        if (value.contains("id"))
+        {
+            const std::string id = value["id"].get<std::string>();
+            remoteTypeModules.erase(id);
+            requestedRemoteTypes.erase(id);
+        }
+        return true;
+    }
+    else if (method == "$/remoteTypes/refresh")
+    {
+        remoteTypeModules.clear();
+        requestedRemoteTypes.clear();
+        for (const auto& [name, _] : workspaceFolder->frontend.sourceNodes)
+            workspaceFolder->frontend.markDirty(name);
+        workspaceFolder->client->refreshWorkspaceDiagnostics();
+        return true;
+    }
+    else if (method == "$/roblox/updateSourcemap")
     {
         workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[RobloxSourcemap] Received $/roblox/updateSourcemap custom notification");
         if (params && params->is_object() && params->contains("path"))
