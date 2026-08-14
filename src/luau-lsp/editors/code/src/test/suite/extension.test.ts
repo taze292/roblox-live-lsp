@@ -2,29 +2,18 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import { createServer } from "http";
 import type { AddressInfo } from "net";
+import { mkdtemp, readFile, rm } from "fs/promises";
+import { tmpdir } from "os";
+import { join } from "path";
 
-import { customizeRunOnActorCompletions } from "../../autoCheck";
 import { discoverOtherCursorLspInstances } from "../../localLspDiscovery";
 import { remoteTypeCallAt } from "../../remoteTypes";
+import { downloadExternalFiles } from "../../definitions";
 
 suite("Extension Test Suite", () => {
   test("Sample test", () => {
     assert.strictEqual(-1, [1, 2, 3].indexOf(5));
     assert.strictEqual(-1, [1, 2, 3].indexOf(0));
-  });
-
-  test("run_on_actor completion inserts a checked string snippet", () => {
-    const item = new vscode.CompletionItem("run_on_actor");
-    item.insertText = "run_on_actor(actor, source)";
-
-    customizeRunOnActorCompletions([item]);
-
-    const insertText = (item as vscode.CompletionItem).insertText;
-    assert.ok(insertText instanceof vscode.SnippetString);
-    assert.strictEqual(
-      insertText.value,
-      "run_on_actor(${1:actor}, [[\n--!check\n$0\n]])",
-    );
   });
 
   test("remote type cache refresh covers the whole HTTP call", () => {
@@ -36,6 +25,37 @@ suite("Extension Test Suite", () => {
       source.indexOf("game:HttpGet"),
       source.indexOf("))") + 1,
     ]);
+  });
+
+  test("caches a remote definition in nested extension storage", async () => {
+    const server = createServer((_request, response) => {
+      response.end("declare remoteValue: string");
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+
+    const directory = await mkdtemp(join(tmpdir(), "luau-lsp-definitions-"));
+    const output = vscode.Uri.file(
+      join(directory, "definitions", "@remote.d.luau"),
+    );
+
+    try {
+      const port = (server.address() as AddressInfo).port;
+      await downloadExternalFiles([
+        { url: `http://127.0.0.1:${port}/types.luau`, outputUri: output },
+      ]);
+      assert.strictEqual(
+        await readFile(output.fsPath, "utf8"),
+        "declare remoteValue: string",
+      );
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   test("discovers a remote advertised by another Cursor window", async () => {

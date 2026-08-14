@@ -52,6 +52,28 @@ static bool shouldSuppressKeywordInsertion(Luau::AstNode* parent, bool cursorInE
     return false;
 }
 
+static std::optional<std::string> autocompleteSnippet(const std::string& documentation)
+{
+    constexpr std::string_view prefix = "<!-- @autocomplete ";
+    const size_t begin = documentation.find(prefix);
+    if (begin == std::string::npos)
+        return std::nullopt;
+    const size_t valueBegin = begin + prefix.size();
+    const size_t end = documentation.find(" -->", valueBegin);
+    if (end == std::string::npos)
+        return std::nullopt;
+
+    try
+    {
+        auto value = json::parse(documentation.substr(valueBegin, end - valueBegin));
+        return value.is_string() ? std::optional{value.get<std::string>()} : std::nullopt;
+    }
+    catch (const json::exception&)
+    {
+        return std::nullopt;
+    }
+}
+
 static Luau::AstNode* getParentNode(const std::vector<Luau::AstNode*> ancestry)
 {
     if (ancestry.size() < 2)
@@ -992,6 +1014,23 @@ std::vector<lsp::CompletionItem> WorkspaceFolder::completion(const lsp::Completi
                 }
             }
         }
+
+        if (canUseSnippets(client->capabilities) && item.documentation)
+            if (auto snippet = autocompleteSnippet(item.documentation->value))
+            {
+                if (result.context == Luau::AutocompleteContext::Property)
+                    if (const size_t nameAt = snippet->find(name);
+                        nameAt != std::string::npos && nameAt > 0 && ((*snippet)[nameAt - 1] == '.' || (*snippet)[nameAt - 1] == ':'))
+                        snippet->erase(0, nameAt);
+
+                if (item.textEdit)
+                    item.textEdit->newText = *snippet;
+                else
+                    item.insertText = *snippet;
+                item.insertTextFormat = lsp::InsertTextFormat::Snippet;
+                item.insertTextMode = lsp::InsertTextMode::AdjustIndentation;
+                item.command.reset();
+            }
 
         items.emplace_back(item);
     }

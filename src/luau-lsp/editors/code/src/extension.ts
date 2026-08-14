@@ -24,11 +24,7 @@ import {
 } from "./bytecode";
 
 import { onTypeFormattingMiddleware } from "./onTypeFormattingMiddleware";
-import { provideAutoCheckCompletions } from "./autoCheck";
-import {
-  registerRemoteTypes,
-  remoteTypeHoverMiddleware,
-} from "./remoteTypes";
+import { registerRemoteTypes, remoteTypeHoverMiddleware } from "./remoteTypes";
 
 import { registerRequireGraph } from "./requireGraph";
 
@@ -530,7 +526,6 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
     },
     errorHandler: new ClientErrorHandler(context, 4),
     middleware: {
-      provideCompletionItem: provideAutoCheckCompletions,
       provideHover: remoteTypeHoverMiddleware(),
       provideOnTypeFormattingEdits: onTypeFormattingMiddleware,
     },

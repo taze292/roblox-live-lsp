@@ -179,6 +179,8 @@ std::string printMoonwaveDocumentation(const std::vector<std::string>& comments)
             result += "**Plugin**\n";
         else if (comment == "@readonly")
             result += "**Read Only**\n";
+        else if (Luau::startsWith(comment, "@autocomplete "))
+            result += "<!-- " + comment + " -->\n";
         else if (Luau::startsWith(comment, "@deprecated "))
         {
             result += "**Deprecated** ";

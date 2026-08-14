@@ -230,9 +230,7 @@
           "markdownDescription": "Upload crash reports to Sentry",
           "type": "boolean",
           "default": false,
-          "tags": [
-            "usesOnlineServices"
-          ]
+          "tags": ["usesOnlineServices"]
         },
         "luau-lsp.server.baseLuaurc": {
           "markdownDescription": "Path to a `.luaurc` file which acts as the default baseline Luau configuration",
@@ -405,7 +403,7 @@
           "scope": "resource"
         },
         "luau-lsp.types.definitionFiles": {
-          "markdownDescription": "A mapping of package names to paths of definition files to load in to the type checker. Note that definition file syntax is currently unstable and may change at any time",
+          "markdownDescription": "A mapping of package names to local paths or HTTP(S) URLs of definition files to load into the type checker. Remote files are cached in extension storage, refreshed every 24 hours, and can be refreshed immediately with `Luau: Redownload API Types`. Note that definition file syntax is currently unstable and may change at any time",
           "type": "object",
           "default": {},
           "additionalProperties": {
@@ -557,7 +555,9 @@
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "tags": ["usesOnlineServices"]
+          "tags": [
+            "usesOnlineServices"
+          ]
         },
         "luau-lsp.remoteTypes.cacheTtlHours": {
           "markdownDescription": "How long fetched remote source types stay cached, in hours. Set to `0` to refresh on every request.",

@@ -1897,6 +1897,37 @@ static void enableSnippetSupport(lsp::ClientCapabilities& capabilities)
     capabilities.textDocument->completion->completionItem->snippetSupport = true;
 }
 
+TEST_CASE_FIXTURE(Fixture, "autocomplete annotation overrides property insertion")
+{
+    enableSnippetSupport(client->capabilities);
+
+    auto [source, marker] = sourceWithMarker(R"luau(
+        type Syn = {
+            --[=[
+                Schedules source on an Actor.
+                @autocomplete "syn.run_on_actor(${1:actor}, [[\n--!check\n$0\n]])"
+            ]=]
+            run_on_actor: (actor: any, source: string) -> boolean,
+        }
+
+        local syn: Syn = nil :: any
+        syn.|
+    )luau");
+
+    auto uri = newDocument("foo.luau", source);
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    auto item = requireItem(workspace.completion(params, nullptr), "run_on_actor");
+    REQUIRE(item.insertText);
+    CHECK_EQ(item.insertTextFormat, lsp::InsertTextFormat::Snippet);
+    CHECK_EQ(item.insertTextMode, lsp::InsertTextMode::AdjustIndentation);
+    CHECK_EQ(*item.insertText, "run_on_actor(${1:actor}, [[\n--!check\n$0\n]])");
+    REQUIRE(item.documentation);
+    CHECK(item.documentation->value.find("<!-- @autocomplete ") != std::string::npos);
+}
+
 TEST_CASE_FIXTURE(Fixture, "autocomplete_inserts_param_names_in_parentheses_for_call")
 {
     enableSnippetSupport(client->capabilities);

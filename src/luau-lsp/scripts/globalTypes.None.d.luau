@@ -16522,7 +16522,7 @@ declare TypeFilter: {
     --[[
         Creates a filter that matches an argument's Luau type.
         @param index number -- 1-based argument index.
-        @param type string -- Expected type name.
+        @param typeName string -- Expected type name.
         @return TypeFilter -- The type filter.
     ]]
     new: (index: number, typeName: string) -> TypeFilter,
@@ -17691,29 +17691,29 @@ type CustomConnection = {
     --[[
         Connects a callback that runs every time the signal fires.
         @param self CustomConnection -- The signal.
-        @param f (T...) -> () -- The callback.
+        @param f (...any) -> () -- The callback.
         @return CustomConnectionSignal -- The connection.
     ]]
-    Connect: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    Connect: (self: CustomConnection, f: (...any) -> ()) -> CustomConnectionSignal,
     --[[
         Connects a callback that runs once, then disconnects.
         @param self CustomConnection -- The signal.
-        @param f (T...) -> () -- The callback.
+        @param f (...any) -> () -- The callback.
         @return CustomConnectionSignal -- The connection.
     ]]
-    Once: <T...>(self: CustomConnection, f: (T...) -> ()) -> CustomConnectionSignal,
+    Once: (self: CustomConnection, f: (...any) -> ()) -> CustomConnectionSignal,
     --[[
         Yields until the signal fires, then returns the fired arguments.
         @param self CustomConnection -- The signal.
-        @return T... -- The fired arguments.
+        @return ...any -- The fired arguments.
     ]]
-    Wait: <T...>(self: CustomConnection) -> T...,
+    Wait: (self: CustomConnection) -> ...any,
     --[[
         Fires the signal with the given arguments.
         @param self CustomConnection -- The signal.
         @param ...any -- Arguments to fire with.
     ]]
-    Fire: <T...>(self: CustomConnection, ...any) -> (),
+    Fire: (self: CustomConnection, ...any) -> (),
 }
 type CustomConnectionLibrary = {
     -- Creates a new CustomConnection.
@@ -18248,12 +18248,13 @@ type LuaStateProxy = {
         @return { Actor } -- Actors using this state.
     ]]
     GetActors: (self: LuaStateProxy) -> { Actor },
-    --[[
+    --[=[
         Schedules source code to run on this Lua state.
         @param self LuaStateProxy -- The Lua state.
         @param source string -- Source code to execute.
         @param ...any -- Arguments forwarded to the executed code.
-    ]]
+        @autocomplete "LuaStateProxy:Execute([[\n--!check\n$0\n]])"
+    ]=]
     Execute: (self: LuaStateProxy, source: string, ...any) -> (),
 }
 
@@ -18343,21 +18344,35 @@ declare function isparallel(): boolean
 ]]
 declare function is_parallel(): boolean
 
---[[
+--[=[
     Runs a string of source code on a specific Actor's parallel Luau state.
     @param actor Actor -- The Actor to run code on.
     @param script string -- The source code to execute.
     @param ...any -- Arguments to pass to the executed code.
-]]
+    @autocomplete "run_on_actor(${1:actor}, [[\n--!check\n$0\n]])"
+]=]
 declare function run_on_actor(actor: Actor, script: string, ...: any): ()
 
---[[
+--[=[
+    Alias for run_on_actor.
+    @autocomplete "runonactor(${1:actor}, [[\n--!check\n$0\n]])"
+]=]
+declare function runonactor(actor: Actor, script: string, ...: any): ()
+
+--[=[
     Runs a string of source code on a specific thread.
     @param thread thread -- The thread to run code on.
     @param script string -- The source code to execute.
     @param ...any -- Arguments to pass to the executed code.
-]]
+    @autocomplete "run_on_thread(${1:thread}, [[\n--!check\n$0\n]])"
+]=]
 declare function run_on_thread(thread: thread, script: string, ...: any): ()
+
+--[=[
+    Alias for run_on_thread.
+    @autocomplete "runonthread(${1:thread}, [[\n--!check\n$0\n]])"
+]=]
+declare function runonthread(thread: thread, script: string, ...: any): ()
 
 --[[
     Returns threads associated with actors.
@@ -19197,15 +19212,19 @@ type syn = {
     ]]
     trampolinecall: (target: AnyFunction, call_stack: { TrampolineCallStackEntry }, thread_options: TrampolineCallThreadOptions, ...any) -> (boolean, ...any),
 
-    --[[
+    --[=[
         Schedules source to run on an Actor's Lua state.
         @param actor Actor -- The actor to run on.
         @param source string -- Source code to execute.
         @param ...any -- Arguments forwarded to the executed code.
         @return boolean -- Whether the run was scheduled.
-    ]]
+        @autocomplete "syn.run_on_actor(${1:actor}, [[\n--!check\n$0\n]])"
+    ]=]
     run_on_actor: (actor: Actor, source: string, ...any) -> boolean,
-    -- Alias for run_on_actor.
+    --[=[
+        Alias for run_on_actor.
+        @autocomplete "syn.runonactor(${1:actor}, [[\n--!check\n$0\n]])"
+    ]=]
     runonactor: (actor: Actor, source: string, ...any) -> boolean,
 
     --[[

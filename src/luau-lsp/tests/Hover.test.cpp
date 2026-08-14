@@ -240,6 +240,42 @@ TEST_CASE_FIXTURE(Fixture, "includes_documentation_for_a_member_of_a_type_table_
     CHECK_EQ(result->contents.value, codeBlock("luau", "string") + kDocumentationBreaker + "This is a member bar\n");
 }
 
+TEST_CASE_FIXTURE(Fixture, "includes documentation for a definition member after generic iteration")
+{
+    loadDefinition("@executor-hover", R"luau(
+        type TestConnection = {
+            Connect: (self: TestConnection, f: (...any) -> ()) -> (),
+        }
+        type TestLuaStateProxy = {
+            Event: TestConnection,
+            --[=[
+                Schedules source code to run on this Lua state.
+                @autocomplete "TestLuaStateProxy:Execute([[\n--!check\n$0\n]])"
+            ]=]
+            Execute: (self: TestLuaStateProxy, source: string) -> (),
+        }
+        declare function gettestactorstates(): { TestLuaStateProxy }
+    )luau");
+
+    auto [source, marker] = sourceWithMarker(R"luau(
+        for _, state in gettestactorstates() do
+            state:Exe|cute([[]])
+        end
+    )luau");
+    auto uri = newDocument("foo.luau", source);
+
+    auto checkResult = workspace.frontend.check(workspace.fileResolver.getModuleName(uri));
+    LUAU_LSP_REQUIRE_NO_ERRORS(checkResult);
+
+    lsp::HoverParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = marker;
+
+    auto result = workspace.hover(params, nullptr);
+    REQUIRE(result);
+    CHECK(result->contents.value.find("Schedules source code to run on this Lua state.") != std::string::npos);
+}
+
 TEST_CASE_FIXTURE(Fixture, "includes_documentation_for_a_member_of_an_intersected_type_table_when_hovering_over_property")
 {
     auto source = R"(

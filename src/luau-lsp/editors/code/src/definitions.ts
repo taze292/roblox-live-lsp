@@ -104,13 +104,15 @@ export const downloadExternalFiles = async (
     async () => {
       const results = await Promise.allSettled(
         files.map((info) =>
-          fetchWithRetry(info.url)
-            .then((data) =>
-              vscode.workspace.fs.writeFile(
-                info.outputUri,
-                new Uint8Array(data),
-              ),
-            ),
+          fetchWithRetry(info.url).then(async (data) => {
+            await vscode.workspace.fs.createDirectory(
+              vscode.Uri.joinPath(info.outputUri, ".."),
+            );
+            return vscode.workspace.fs.writeFile(
+              info.outputUri,
+              new Uint8Array(data),
+            );
+          }),
         ),
       );
 
