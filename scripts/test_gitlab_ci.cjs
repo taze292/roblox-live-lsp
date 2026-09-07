@@ -27,6 +27,17 @@ for (const name of ["publish_gitlab_release", "publish_extension_registries"]) {
 }
 assert(read("scripts/build_and_package.sh").includes('--target "$TARGET"'));
 assert(read("scripts/build_and_package.ps1").includes("--target win32-x64"));
+// macOS-only architecture flags must not accidentally enable Luau fuzz targets on Linux.
+const configureScript = read("scripts/build_and_package.sh").split('log "Building luau-lsp CLI')[0];
+for (const [system, arch] of [["Linux", "x86_64"], ["Linux", "aarch64"], ["Darwin", "arm64"], ["Darwin", "x86_64"]]) {
+    const mocks = `uname() { if [ "$1" = -s ]; then echo ${system}; else echo ${arch}; fi; }\ncmake() { printf '%s\\n' "$@"; }\n`;
+    const output = execFileSync("bash", ["-eu", "-c", mocks + configureScript], {
+        cwd: path.join(root, "scripts"), encoding: "utf8", env: { ...process.env, BUILD_JOBS: "3" },
+    });
+    assert(output.includes("-DCMAKE_BUILD_TYPE=Release"));
+    assert.equal(output.includes("-DCMAKE_OSX_ARCHITECTURES="), system === "Darwin");
+    if (system === "Darwin") assert(output.includes(`-DCMAKE_OSX_ARCHITECTURES=${arch}`));
+}
 for (const name of ["verify_native_macos", "package_macos"]) {
     const job = ci[name];
     assert.deepEqual(job.tags, ["roblox-live-lsp-macos-arm64"]);

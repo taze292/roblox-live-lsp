@@ -23,9 +23,12 @@ esac
 
 # --- Step 1: Configure & build luau-lsp ---
 log "Configuring luau-lsp..."
+cmake_args=(-DCMAKE_BUILD_TYPE=Release)
+if [[ "$TARGET" == darwin-* ]]; then
+    cmake_args+=(-DCMAKE_OSX_ARCHITECTURES="$(uname -m)")
+fi
 cmake -S "$ROOT_DIR/src/luau-lsp" -B "$ROOT_DIR/src/luau-lsp/build" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_OSX_ARCHITECTURES="$(uname -m)"
+    "${cmake_args[@]}"
 
 log "Building luau-lsp CLI (${JOBS} jobs)..."
 cmake --build "$ROOT_DIR/src/luau-lsp/build" \
