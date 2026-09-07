@@ -36,13 +36,16 @@ variables:
 
 .linux:
   image: node:22-bookworm
+  variables:
+    CC: clang
+    CXX: clang++
   tags:
     - saas-linux-small-amd64
   before_script:
     - apt-get update -qq
     - >-
       DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
-      build-essential cmake ninja-build python3 zip curl ca-certificates
+      build-essential clang cmake ninja-build python3 zip curl ca-certificates
 
 verify_native_linux:
   extends: .linux

@@ -10,6 +10,8 @@ const schema = yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!reference", { kind: "s
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const ci = { ...yaml.load(read(".gitlab-ci.yml"), { schema }), ...yaml.load(read(".gitlab/maintenance.yml"), { schema }) };
 
+assert.deepEqual(ci[".linux"].variables, { CC: "clang", CXX: "clang++" });
+assert(ci[".linux"].before_script.some(line => /\bclang\b/.test(line)));
 for (const platform of ["linux", "windows", "macos"]) {
     const script = ci[`verify_native_${platform}`].script;
     const cd = script.findIndex((line) => /^(cd|Set-Location) src\/luau-lsp$/.test(line));
