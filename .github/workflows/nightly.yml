@@ -127,11 +127,11 @@ jobs:
         shell: bash
         run: |
           rm -f editors/code/README.md
-          cp README.md editors/code/README.md
+          cp ../../README.md editors/code/README.md
           rm -f editors/code/CHANGELOG.md
           cp CHANGELOG.md editors/code/CHANGELOG.md
           rm -f editors/code/LICENSE.md
-          cp LICENSE.md editors/code/LICENSE
+          cp ../../LICENSE.md editors/code/LICENSE
 
       - run: npm ci
         working-directory: src/luau-lsp/editors/code

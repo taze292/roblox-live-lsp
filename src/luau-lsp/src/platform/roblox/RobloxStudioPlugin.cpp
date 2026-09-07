@@ -1,11 +1,11 @@
 #include "LuauFileUtils.hpp"
 #include "Platform/RobloxPlatform.hpp"
 
-// --- dm-reader integration (begin) ---
+// --- external provider integration (begin) ---
 #ifdef _WIN32
 #include "EmbeddedDmReader.hpp"
 #endif
-// --- dm-reader integration (end) ---
+// --- external provider integration (end) ---
 
 #include "LSP/Utils.hpp"
 #include "LSP/LanguageServer.hpp"
@@ -205,7 +205,7 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
 
     if (didUpdateSourcemap && !pluginInfoIsOverlay)
     {
-        // Update the sourcemap file if needed (only for Studio Plugin, not dm-reader)
+        // Update the sourcemap file if needed (only for Studio Plugin, not the external provider)
         auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
         if (config.sourcemap.enabled && config.sourcemap.autogenerate)
         {
@@ -271,11 +271,11 @@ void RobloxPlatform::onStudioPluginFullChange(const json& dataModel, bool isOver
             "ms, total=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t5 - t0).count()) + "ms");
 }
 
-// --- dm-reader integration (begin) ---
+// --- external provider integration (begin) ---
 void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc)
 {
     auto t0 = std::chrono::steady_clock::now();
-    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[DmReader] received full change from internal dm reader");
+    workspaceFolder->client->sendLogMessage(lsp::MessageType::Info, "[External] received full change from internal dm reader");
 
     pluginNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     pluginNodeAllocator = std::move(alloc);
@@ -302,7 +302,7 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     }
 
     auto t1 = std::chrono::steady_clock::now();
-    // Hydrate with dm-reader data (uses separate allocator to prevent leaks on frequent updates)
+    // Hydrate with external provider data (uses separate allocator to prevent leaks on frequent updates)
     if (pluginInfo)
         mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator);
     auto t2 = std::chrono::steady_clock::now();
@@ -313,12 +313,12 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     auto t4 = std::chrono::steady_clock::now();
 
     workspaceFolder->client->sendLogMessage(
-        lsp::MessageType::Info, "[DmReader] hydrate=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()) +
+        lsp::MessageType::Info, "[External] hydrate=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count()) +
                                     "ms, rebuildPaths=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count()) +
                                     "ms, updateTypes=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t3).count()) +
                                     "ms, total=" + std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(t4 - t0).count()) + "ms");
 }
-// --- dm-reader integration (end) ---
+// --- external provider integration (end) ---
 
 void RobloxPlatform::onStudioPluginClear()
 {
@@ -672,7 +672,7 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         onStudioPluginClear();
         return true;
     }
-    // --- dm-reader integration (begin) ---
+    // --- external provider integration (begin) ---
     else if (method == "$/roblox/applyPendingPluginData")
     {
         std::optional<PendingPluginData> data;
@@ -704,7 +704,7 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
 #endif
         return true;
     }
-    // --- dm-reader integration (end) ---
+    // --- external provider integration (end) ---
 
     return false;
 }

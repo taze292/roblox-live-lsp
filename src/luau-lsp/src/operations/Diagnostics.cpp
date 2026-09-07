@@ -5,8 +5,67 @@
 #include "LSP/Client.hpp"
 #include "LSP/LuauExt.hpp"
 #include "LSP/Obfuscator.hpp"
+#include "Platform/RobloxPlatform.hpp"
+#include "Luau/BytecodeBuilder.h"
+#include "Luau/Compiler.h"
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
+
+namespace
+{
+struct RemoteCallFinder final : Luau::AstVisitor
+{
+    const Luau::Module& module;
+    std::vector<Luau::Location> locations;
+
+    explicit RemoteCallFinder(const Luau::Module& module)
+        : module(module)
+    {
+    }
+
+    bool visit(Luau::AstExprCall* call) override
+    {
+        if (auto type = module.astOriginalCallTypes.find(call->func); type && Luau::hasTag(*type, "RemoteTypeFunction"))
+            locations.push_back(call->location);
+        return true;
+    }
+};
+
+std::optional<lsp::Diagnostic> getCompileErrorDiagnostic(
+    const ClientConfiguration& config, const Luau::SourceModule& sourceModule, const TextDocument& document)
+{
+    if (!sourceModule.root || !sourceModule.parseErrors.empty())
+        return std::nullopt;
+
+    try
+    {
+        Luau::BytecodeBuilder bytecode;
+        Luau::ParseResult parseResult;
+        parseResult.root = sourceModule.root;
+        parseResult.hotcomments = sourceModule.hotcomments;
+
+        Luau::CompileOptions options;
+        options.debugLevel = config.bytecode.debugLevel;
+        options.typeInfoLevel = config.bytecode.typeInfoLevel;
+        options.vectorLib = config.bytecode.vectorLib.empty() ? nullptr : config.bytecode.vectorLib.c_str();
+        options.vectorCtor = config.bytecode.vectorCtor.empty() ? nullptr : config.bytecode.vectorCtor.c_str();
+        options.vectorType = config.bytecode.vectorType.empty() ? nullptr : config.bytecode.vectorType.c_str();
+        Luau::compileOrThrow(bytecode, parseResult, *sourceModule.names, options);
+    }
+    catch (const Luau::CompileError& error)
+    {
+        lsp::Diagnostic diagnostic;
+        diagnostic.range = document.convertLocation(error.getLocation());
+        diagnostic.severity = lsp::DiagnosticSeverity::Error;
+        diagnostic.code = "CompileError";
+        diagnostic.source = "Luau";
+        diagnostic.message = "CompileError: " + std::string(error.what());
+        return diagnostic;
+    }
+
+    return std::nullopt;
+}
+} // namespace
 
 bool usingPullDiagnostics(const lsp::ClientCapabilities& capabilities)
 {
@@ -48,11 +107,38 @@ lsp::DocumentDiagnosticReport WorkspaceFolder::documentDiagnostics(
     // In the new solver, we end up calling `checkStrict` (retain type graphs), because documentation diagnostics is typically
     // on the file a user is working on. So, we will end up having to call checkStrict later for Hover etc. i.e., calling 2 typechecks
     // for no reason.
-    // In the old solver, remote inferred types only exist in the autocomplete module, so remote type diagnostics must retain that graph.
-    // Otherwise prefer checkSimple because diagnostics do not use the retained graph.
     Luau::CheckResult cr = FFlag::LuauSolverV2 || config.remoteTypes.enabled
-                               ? checkStrict(moduleName, cancellationToken, /* forAutocomplete= */ true)
+                               ? checkStrict(moduleName, cancellationToken, /* forAutocomplete= */ false)
                                : checkSimple(moduleName, cancellationToken);
+
+    // Remote functions are tagged only in the old solver's autocomplete graph. Merge just their
+    // nonstrict call checks; using that graph wholesale makes one loadstring enable strict DataModel diagnostics for the entire file.
+    if (!FFlag::LuauSolverV2 && config.remoteTypes.enabled)
+        if (auto roblox = dynamic_cast<RobloxPlatform*>(platform.get()))
+            if (auto module = getModule(moduleName, false); module && roblox->hasRemoteTypeRequest(*module))
+            {
+                auto remoteCr = checkStrict(moduleName, cancellationToken, /* forAutocomplete= */ true);
+                if (auto remoteModule = getModule(moduleName, true))
+                {
+                    RemoteCallFinder remoteCalls{*remoteModule};
+                    remoteModule->root->visit(&remoteCalls);
+                    for (auto& error : remoteCr.errors)
+                    {
+                        bool remoteCallError = (Luau::get_if<Luau::TypeMismatch>(&error.data) ||
+                                                   Luau::get_if<Luau::CountMismatch>(&error.data) ||
+                                                   Luau::get_if<Luau::CheckedFunctionCallError>(&error.data) ||
+                                                   Luau::get_if<Luau::CheckedFunctionIncorrectArgs>(&error.data)) &&
+                                               std::any_of(remoteCalls.locations.begin(), remoteCalls.locations.end(),
+                                                   [&](const Luau::Location& location) { return location.encloses(error.location); });
+                        if (!remoteCallError)
+                            continue;
+                        bool duplicate = std::any_of(cr.errors.begin(), cr.errors.end(), [&](const Luau::TypeError& existing)
+                            { return existing.moduleName == error.moduleName && existing.location == error.location; });
+                        if (!duplicate)
+                            cr.errors.push_back(std::move(error));
+                    }
+                }
+            }
 
     throwIfCancelled(cancellationToken);
 
@@ -109,6 +195,9 @@ lsp::DocumentDiagnosticReport WorkspaceFolder::documentDiagnostics(
     }
     for (auto& error : cr.lintResult.warnings)
         report.items.emplace_back(createLintDiagnostic(error, *textDocument));
+
+    if (auto diagnostic = getCompileErrorDiagnostic(config, *frontend.getSourceModule(moduleName), **textDocument))
+        report.items.emplace_back(std::move(*diagnostic));
 
     auto obfuscatorDiagnostics = getObfuscatorDiagnostics(config.obfuscator.type, *frontend.getSourceModule(moduleName), **textDocument);
     report.items.insert(report.items.end(), std::make_move_iterator(obfuscatorDiagnostics.begin()), std::make_move_iterator(obfuscatorDiagnostics.end()));
@@ -207,6 +296,9 @@ lsp::WorkspaceDiagnosticReport WorkspaceFolder::workspaceDiagnostics(const lsp::
         }
         for (auto& error : cr.lintResult.warnings)
             documentReport.items.emplace_back(createLintDiagnostic(error, *document));
+
+        if (auto diagnostic = getCompileErrorDiagnostic(config, *frontend.getSourceModule(moduleName), **document))
+            documentReport.items.emplace_back(std::move(*diagnostic));
 
         auto obfuscatorDiagnostics = getObfuscatorDiagnostics(config.obfuscator.type, *frontend.getSourceModule(moduleName), **document);
         documentReport.items.insert(documentReport.items.end(), std::make_move_iterator(obfuscatorDiagnostics.begin()),

@@ -486,7 +486,7 @@ TEST_CASE_FIXTURE(Fixture, "unknown_global_offers_instance_based_require_fix")
 
     auto newSource = applyEdit(source, changes);
     CHECK_EQ(newSource, dedent(R"(
-        local ReplicatedStorage = game:GetService("ReplicatedStorage")
+        local ReplicatedStorage = cloneref(game:GetService("ReplicatedStorage"))
         local MyModule = require(ReplicatedStorage.Folder.MyModule)
         local x = MyModule
     )"));

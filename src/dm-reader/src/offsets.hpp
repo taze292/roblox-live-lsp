@@ -45,7 +45,7 @@ inline std::uintptr_t offset(const std::string& category, const std::string& fie
 namespace detail {
 
 inline std::string wininet_get(const std::wstring& host, const std::wstring& path) {
-    HINTERNET session = InternetOpenW(L"dm-reader/1.0", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
+    HINTERNET session = InternetOpenW(L"external/1.0", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
     if (!session) throw std::runtime_error("InternetOpen failed");
 
     HINTERNET conn = InternetConnectW(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT,
@@ -141,26 +141,26 @@ inline bool fetch_offsets(const std::string& versionHash = "") {
         for (const auto& pathStr : candidatePaths) {
             std::wstring wpath(pathStr.begin(), pathStr.end());
             try {
-                if (!g_quiet) std::cerr << "[dm-reader] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[external] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
                 body = detail::wininet_get(L"offsets.imtheo.lol", wpath);
                 loadedVersionSpecific = true;
-                if (!g_quiet) std::cerr << "[dm-reader] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[external] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
                 break;
             } catch (const std::exception& e) {
-                if (!g_quiet) std::cerr << "[dm-reader] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
+                if (!g_quiet) std::cerr << "[external] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
             }
         }
     }
 
     if (!loadedVersionSpecific) {
         if (!versionHash.empty()) {
-            std::cerr << "[dm-reader] WARNING: Roblox version '" << versionHash 
+            std::cerr << "[external] WARNING: Roblox version '" << versionHash
                       << "' has no offsets available. You may be on a non-LIVE channel build.\n"
-                      << "[dm-reader] Only the LIVE channel is supported. "
+                      << "[external] Only the LIVE channel is supported. "
                       << "Please switch to the default Roblox channel.\n" << std::flush;
         }
 
-        if (!g_quiet) std::cerr << "[dm-reader] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
+        if (!g_quiet) std::cerr << "[external] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
         try {
             body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
         } catch (...) {

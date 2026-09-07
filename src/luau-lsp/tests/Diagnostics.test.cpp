@@ -4,6 +4,25 @@
 
 TEST_SUITE_BEGIN("Diagnostics");
 
+TEST_CASE_FIXTURE(Fixture, "document diagnostics include compiler errors")
+{
+    std::string source;
+    for (int i = 0; i < 200; ++i)
+        source += "local value" + std::to_string(i) + " = math.random()\n";
+    source += "local overflow = math.random()\nprint(";
+    for (int i = 0; i < 200; ++i)
+        source += "value" + std::to_string(i) + ", ";
+    source += "overflow)\n";
+
+    auto document = newDocument("main.luau", source);
+    auto diagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{document}}, nullptr);
+
+    REQUIRE_EQ(diagnostics.items.size(), 1);
+    CHECK_EQ(diagnostics.items[0].code, std::variant<std::string, int>{"CompileError"});
+    CHECK_EQ(diagnostics.items[0].message, "CompileError: Out of local registers when trying to allocate overflow: exceeded limit 200");
+    CHECK_EQ(diagnostics.items[0].range.start.line, 200);
+}
+
 TEST_CASE_FIXTURE(Fixture, "document_diagnostics_sends_information_for_required_modules")
 {
     client->capabilities.textDocument = lsp::TextDocumentClientCapabilities{};

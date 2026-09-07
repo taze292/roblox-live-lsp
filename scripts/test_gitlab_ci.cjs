@@ -1,0 +1,66 @@
+// Run after npm ci in src/luau-lsp/editors/code; no runner or network required.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const root = path.resolve(__dirname, "..");
+const yaml = require(require.resolve("js-yaml", { paths: [path.join(root, "src/luau-lsp/editors/code")] }));
+const schema = yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!reference", { kind: "sequence" }));
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const ci = { ...yaml.load(read(".gitlab-ci.yml"), { schema }), ...yaml.load(read(".gitlab/maintenance.yml"), { schema }) };
+
+for (const platform of ["linux", "windows", "macos"]) {
+    const script = ci[`verify_native_${platform}`].script;
+    const cd = script.findIndex((line) => /^(cd|Set-Location) src\/luau-lsp$/.test(line));
+    const tests = script.filter((line) => line.includes("LanguageServer.Test") && !line.startsWith("cmake"));
+    assert.equal(tests.length, 3);
+    assert(cd >= 0 && tests.every((line) => script.indexOf(line) > cd && line.includes("../../build/")));
+}
+for (const name of ["publish_gitlab_release", "publish_extension_registries"]) {
+    assert(ci[name].needs.some((need) => need.job === "package_macos" && need.optional && need.artifacts));
+    assert.equal(ci[name].rules[0].if, "$MAINTENANCE");
+    assert(!ci[name].script.join("\n").includes("--target"), "Publish the already-targeted VSIX unchanged");
+}
+assert(read("scripts/build_and_package.sh").includes('--target "$TARGET"'));
+assert(read("scripts/build_and_package.ps1").includes("--target win32-x64"));
+for (const name of ["verify_native_macos", "package_macos"]) {
+    const job = ci[name];
+    assert.deepEqual(job.tags, ["roblox-live-lsp-macos-arm64"]);
+    assert.equal(job.image, undefined, "Shell runners use installed host tools, not a hosted VM image");
+    assert.deepEqual(job.rules[0], {
+        if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_REF_PROTECTED != "true"',
+        when: "never",
+    });
+    assert(job.rules.filter(rule => rule.when !== "never").every(rule => rule.if.includes('$ENABLE_MACOS_CI == "true"')));
+    assert.equal(job.resource_group, "local-macos");
+}
+for (const [name, job] of Object.entries(ci)) {
+    if (!job.script || name.includes("windows")) continue;
+    execFileSync("bash", ["-n"], { input: job.script.join("\n"), stdio: ["pipe", "pipe", "pipe"] });
+}
+
+// Execute the release shell with mocked network commands, with and without macOS.
+for (const macos of [false, true]) {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gitlab-ci-test-"));
+    try {
+        fs.mkdirSync(path.join(temp, "dist"));
+        const targets = ["linux-x64", "win32-x64", ...(macos ? ["darwin-arm64"] : [])];
+        const files = targets.flatMap((target) => [`roblox-live-lsp-${target}.vsix`, `luau-lsp-${target}.zip`]);
+        for (const file of files) fs.writeFileSync(path.join(temp, "dist", file), "fixture");
+        const mock = 'curl() { :; }\nglab() { for arg in "$@"; do printf "%s\\n" "$arg"; done; }\n';
+        const output = execFileSync("bash", ["-eu", "-c", mock + ci.publish_gitlab_release.script.join("\n")], {
+            cwd: temp,
+            encoding: "utf8",
+            env: { ...process.env, CI_API_V4_URL: "https://gitlab.example/api/v4", CI_PROJECT_ID: "1", CI_COMMIT_TAG: "v1.2.3", CI_JOB_TOKEN: "test-only" },
+        });
+        const args = output.trim().split("\n");
+        assert.deepEqual(args.slice(0, 3), ["release", "create", "v1.2.3"]);
+        const links = JSON.parse(args[args.indexOf("--assets-links") + 1]);
+        assert.deepEqual(links.map((link) => link.name).sort(), files.sort());
+        for (const link of links) assert.equal(link.url, `https://gitlab.example/api/v4/projects/1/packages/generic/roblox-live-lsp/v1.2.3/${link.name}`);
+    } finally {
+        fs.rmSync(temp, { recursive: true, force: true });
+    }
+}
+console.log("GitLab CI checks passed (test cwd, shell syntax, platform targets, release assets with/without macOS)");

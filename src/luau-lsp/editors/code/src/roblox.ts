@@ -114,8 +114,8 @@ const getRobloxProcesses = (): Promise<RobloxProcess[]> => {
             name:
               isAttached && activeUsername ? activeUsername : "Roblox Client",
             title: isAttached
-              ? "$(link) Currently attached via dm-reader"
-              : "Click to attach dm-reader",
+              ? "$(link) Currently attached via external provider"
+              : "Click to attach external provider",
             userId: isAttached && activeUserId ? activeUserId : 0,
             versionHash: "",
             dataModelFound: true,
@@ -271,7 +271,7 @@ const checkShowPidStatusBar = () => {
   const dmConfig = vscode.workspace.getConfiguration("luau-lsp.dataModel");
   let provider = dmConfig.get<string>("provider", "auto");
   if (provider === "auto") {
-    provider = process.platform === "win32" ? "dm-reader" : "executor";
+    provider = process.platform === "win32" ? "external" : "executor";
   }
   if (provider !== "none") {
     updatePidStatusBar();
@@ -394,7 +394,7 @@ const getRojoProjectFile = async (
   );
 
   if (foundProjectFiles.length === 0) {
-    // Don't warn if a DataModel provider is configured (dm-reader/executor/remote handle DataModel without Rojo)
+    // Don't warn if a DataModel provider is configured (external/executor/remote handle DataModel without Rojo)
     const dmProvider = vscode.workspace
       .getConfiguration("luau-lsp.dataModel", workspaceFolder)
       .get<string>("provider", "");
@@ -538,7 +538,7 @@ const startSourcemapGeneration = async (
       `Spawning sourcemap generator for ${folderName} (${folderUriStr})`,
     );
 
-    // Rojo / custom generator path — dm-reader logic has been moved to startDataModelProvider
+    // Rojo / custom generator path — external provider logic lives in startDataModelProvider
     let childProcess;
     if (customGeneratorCommand && customGeneratorCommand.trim() !== "") {
       // TODO: should we support shell execution here?
@@ -878,7 +878,7 @@ const connectToRemoteLsp = async (
 };
 
 // --- DataModel Provider ---
-// Starts the appropriate DataModel provider (dm-reader or executor) based on settings.
+// Starts the appropriate DataModel provider (external or executor) based on settings.
 // This runs in parallel with Rojo — Rojo provides file structure, this provides live game data.
 const startDataModelProvider = async (
   client: LanguageClient | undefined,
@@ -890,15 +890,16 @@ const startDataModelProvider = async (
   let provider = dmConfig.get<string>("provider", "auto");
 
   if (provider === "auto") {
-    provider = process.platform === "win32" ? "dm-reader" : "executor";
+    provider = process.platform === "win32" ? "external" : "executor";
   }
 
   if (provider === "none") return;
 
-  if (provider === "dm-reader") {
+  // Keep the old value working for existing user settings.
+  if (provider === "external" || provider === "dm-reader") {
     if (process.platform !== "win32") {
       vscode.window.showErrorMessage(
-        "dm-reader is only supported on Windows. Set dataModel.provider to 'executor' or 'auto'.",
+        "The external provider is only supported on Windows. Set dataModel.provider to 'executor' or 'auto'.",
       );
       return;
     }
@@ -923,7 +924,7 @@ const startDataModelProvider = async (
   // Always start the executor/relay server regardless of provider
   // This enables: executor bridge connections, relay endpoints, and connection info/script copy
   if (provider !== "executor") {
-    // Start it quietly alongside dm-reader/remote (don't set callbacks that conflict)
+    // Start it quietly alongside external/remote providers (don't set callbacks that conflict)
     await startExecutorServer(client, context, {
       onConnected: (execClient) => {
         updatePidStatusBar();
@@ -1130,9 +1131,7 @@ export const onActivate = async (
       const normalizedActiveRemoteUrl = activeRemoteUrl?.replace(/\/+$/, "");
       const otherCursorInstances = (
         await discoverOtherCursorLspInstances(configuredPort, execPort)
-      ).filter(
-        (instance) => instance.connectUrl !== normalizedActiveRemoteUrl,
-      );
+      ).filter((instance) => instance.connectUrl !== normalizedActiveRemoteUrl);
       const otherCursorItems = new Map<
         vscode.QuickPickItem,
         OtherCursorLspInstance
@@ -1240,11 +1239,11 @@ export const onActivate = async (
         });
       }
 
-      // dm-reader local processes (Windows only)
+      // External provider processes (Windows only)
       let processes: RobloxProcess[] = [];
       if (isWin32) {
         processes = await getRobloxProcesses();
-        log(`[Picker] dm-reader processes found: ${processes.length}`);
+        log(`[Picker] External processes found: ${processes.length}`);
         for (const p of processes) {
           const isActive = activePid === p.pid && !activeExecClient;
           log(
@@ -1284,7 +1283,7 @@ export const onActivate = async (
         kind: vscode.QuickPickItemKind.Separator,
       });
 
-      // Auto Detect toggle (Windows only — dm-reader required)
+      // Auto Detect toggle (Windows only — external provider required)
       if (isWin32) {
         items.push({
           label: autoDetectMode
@@ -1478,7 +1477,7 @@ export const onActivate = async (
         }
       }
 
-      // --- Handle dm-reader PID selection ---
+      // --- Handle external provider PID selection ---
       const pidMatch = label.match(/\(PID:\s*(\d+)\)/);
       if (pidMatch) {
         activePid = parseInt(pidMatch[1], 10);
@@ -1651,7 +1650,7 @@ export const postLanguageServerStart = async (
     startSourcemapGeneration(platformContext.client, undefined as any);
   }
 
-  // Start DataModel provider (dm-reader or executor) in parallel
+  // Start DataModel provider (external or executor) in parallel
   await startDataModelProvider(platformContext.client, context);
 
   // Register copy executor script commands
@@ -1705,7 +1704,7 @@ export const postLanguageServerStart = async (
           updatePidStatusBar();
         } else if (params.status === "warning") {
           vscode.window.showWarningMessage(
-            `Roblox Live LSP: ${params.message || "Unknown warning from dm-reader"}`,
+            `Roblox Live LSP: ${params.message || "Unknown warning from external provider"}`,
           );
         } else if (params.status === "done") {
           setDmReaderRelayInfo({

@@ -67,7 +67,7 @@ TEST_CASE_FIXTURE(Fixture, "services_show_up_in_auto_import")
     CHECK_EQ(serviceImport->detail, "Auto-import");
     CHECK_EQ(serviceImport->kind, lsp::CompletionItemKind::Class);
     REQUIRE_EQ(serviceImport->additionalTextEdits.size(), 1);
-    CHECK_EQ(serviceImport->additionalTextEdits[0].newText, "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(serviceImport->additionalTextEdits[0].newText, "local ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
     CHECK_EQ(serviceImport->additionalTextEdits[0].range, lsp::Range{{0, 0}, {0, 0}});
 
     CHECK(getItem(result, "ServerScriptService"));
@@ -258,7 +258,7 @@ TEST_CASE_FIXTURE(Fixture, "module_script_shows_up_in_auto_imports")
     CHECK_EQ(imports[0].kind, lsp::CompletionItemKind::Module);
 
     REQUIRE_EQ(imports[0].additionalTextEdits.size(), 2);
-    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
     CHECK_EQ(imports[0].additionalTextEdits[0].range, lsp::Range{{0, 0}, {0, 0}});
     CHECK_EQ(imports[0].additionalTextEdits[1].newText, "local Module = require(ReplicatedStorage.Folder.Module)\n");
     CHECK_EQ(imports[0].additionalTextEdits[1].range, lsp::Range{{0, 0}, {0, 0}});
@@ -455,7 +455,7 @@ TEST_CASE_FIXTURE(Fixture, "auto_import_separates_new_service_and_require_with_l
 
     REQUIRE_EQ(imports.size(), 1);
     REQUIRE_EQ(imports[0].additionalTextEdits.size(), 2);
-    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n\n");
     CHECK_EQ(imports[0].additionalTextEdits[0].range, lsp::Range{{0, 0}, {0, 0}});
     CHECK_EQ(imports[0].additionalTextEdits[1].newText, "local Module = require(ReplicatedStorage.Folder.Module)\n");
     CHECK_EQ(imports[0].additionalTextEdits[1].range, lsp::Range{{0, 0}, {0, 0}});
@@ -595,7 +595,7 @@ TEST_CASE_FIXTURE(Fixture, "auto_imports_will_force_absolute_import_depending_on
     REQUIRE_EQ(imports.size(), 1);
     CHECK_EQ(imports[0].label, "SiblingModule");
     REQUIRE_EQ(imports[0].additionalTextEdits.size(), 2);
-    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
     CHECK_EQ(imports[0].additionalTextEdits[1].newText, "local SiblingModule = require(ReplicatedStorage.SiblingModule)\n");
 }
 
@@ -645,7 +645,7 @@ TEST_CASE_FIXTURE(Fixture, "auto_imports_will_prefer_absolute_import_over_relati
     REQUIRE_EQ(imports.size(), 1);
     CHECK_EQ(imports[0].label, "OtherModule");
     REQUIRE_EQ(imports[0].additionalTextEdits.size(), 2);
-    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "local ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
     CHECK_EQ(imports[0].additionalTextEdits[1].newText, "local OtherModule = require(ReplicatedStorage.Folder.OtherModule)\n");
 }
 
@@ -1899,7 +1899,7 @@ TEST_CASE_FIXTURE(Fixture, "service_auto_imports_use_const_when_configured")
     auto serviceImport = getItem(result, "ReplicatedStorage");
     REQUIRE(serviceImport);
     REQUIRE_EQ(serviceImport->additionalTextEdits.size(), 1);
-    CHECK_EQ(serviceImport->additionalTextEdits[0].newText, "const ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(serviceImport->additionalTextEdits[0].newText, "const ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
 }
 
 TEST_CASE_FIXTURE(Fixture, "instance_require_uses_const_when_configured")
@@ -1941,7 +1941,7 @@ TEST_CASE_FIXTURE(Fixture, "instance_require_uses_const_when_configured")
 
     REQUIRE_EQ(imports.size(), 1);
     REQUIRE_EQ(imports[0].additionalTextEdits.size(), 2);
-    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "const ReplicatedStorage = game:GetService(\"ReplicatedStorage\")\n");
+    CHECK_EQ(imports[0].additionalTextEdits[0].newText, "const ReplicatedStorage = cloneref(game:GetService(\"ReplicatedStorage\"))\n");
     CHECK_EQ(imports[0].additionalTextEdits[1].newText, "const Module = require(ReplicatedStorage.Module)\n");
 }
 

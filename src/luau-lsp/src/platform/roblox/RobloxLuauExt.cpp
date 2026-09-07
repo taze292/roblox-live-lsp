@@ -240,6 +240,35 @@ std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Lu
     return request;
 }
 
+bool RobloxPlatform::hasRemoteTypeRequest(const Luau::Module& module)
+{
+    struct Finder final : Luau::AstVisitor
+    {
+        RobloxPlatform* platform;
+        const Luau::Module& module;
+        bool found = false;
+
+        Finder(RobloxPlatform* platform, const Luau::Module& module)
+            : platform(platform)
+            , module(module)
+        {
+        }
+
+        bool visit(Luau::AstExprCall* call) override
+        {
+            if (found)
+                return false;
+            auto global = unwrap(call->func)->as<Luau::AstExprGlobal>();
+            found = global && global->name == "loadstring" && call->args.size >= 1 &&
+                    platform->parseRemoteTypeRequest(module, call->args.data[0]).has_value();
+            return !found;
+        }
+    } finder{this, module};
+
+    module.root->visit(&finder);
+    return finder.found;
+}
+
 std::optional<Luau::ModuleName> RobloxPlatform::getRemoteTypeModule(const RemoteTypeRequest& request) const
 {
     if (auto module = remoteTypeModules.find(request.id); module != remoteTypeModules.end())

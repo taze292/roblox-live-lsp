@@ -403,9 +403,6 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
                 return;
             }
             std::optional<Luau::TypeId> instanceMetaIdentity = instanceCtv->metatable;
-            auto instanceType = getTypeIdForClass(globals.globalScope, "Instance");
-            Luau::TypeId nonOptionalInstanceType = instanceType ? *instanceType : globals.builtinTypes->anyType;
-
             // Create the ClassType representing the instance
             std::string typeName = types::getTypeName(baseTypeId).value_or(node->name);
             Luau::ExternType baseInstanceCtv{
@@ -448,14 +445,6 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
 
                     injectChildrenLookupFunctions(globals, arena, ctv, typeId, node);
                 }
-
-                // Add indexer to allow bracket indexing on instances
-                Luau::TypeId indexResultType = nonOptionalInstanceType;
-                if (!node->children.empty())
-                {
-                    indexResultType = getSourcemapType(globals, arena, node->children[0]);
-                }
-                ctv->indexer = Luau::TableIndexer{globals.builtinTypes->stringType, indexResultType};
             }
 
             ltv.unwrapped = typeId;
@@ -486,16 +475,6 @@ void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, 
 
         // Add children lookup function
         injectChildrenLookupFunctions(globals, arena, ctv, ty, node);
-
-        // Add indexer to allow bracket indexing on instances
-        auto instanceType = getTypeIdForClass(globals.globalScope, "Instance");
-        Luau::TypeId nonOptionalInstanceType = instanceType ? *instanceType : globals.builtinTypes->anyType;
-        Luau::TypeId indexResultType = nonOptionalInstanceType;
-        if (!node->children.empty())
-        {
-            indexResultType = getSourcemapType(globals, arena, node->children[0]);
-        }
-        ctv->indexer = Luau::TableIndexer{globals.builtinTypes->stringType, indexResultType};
     }
 }
 
@@ -584,7 +563,7 @@ void RobloxPlatform::updateSourcemapTypes(bool skipDiagnostics)
         handleSourcemapUpdate(workspaceFolder->frontend, workspaceFolder->frontend.globalsForAutocomplete, expressiveTypes);
     }
 
-    // dm-reader updates skip diagnostic recompute since it happens frequently;
+    // External provider updates skip diagnostic recompute since they happen frequently;
     // diagnostics will refresh naturally on user edits
     if (!skipDiagnostics)
         workspaceFolder->recomputeDiagnostics(config);

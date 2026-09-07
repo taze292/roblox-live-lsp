@@ -66,7 +66,7 @@ target_sources(Luau.LanguageServer PRIVATE
         src/platform/LSPPlatform.cpp
         src/platform/StringRequireAutoImporter.cpp
         src/platform/StringRequireSuggester.cpp
-        # dm-reader integration (lives outside luau-lsp tree for clean upstream merges)
+        # External provider integration (lives outside luau-lsp tree for clean upstream merges)
         ../dm-reader-lsp/EmbeddedDmReader.cpp
         src/platform/roblox/InstanceRequireAutoImporter.cpp
         src/platform/roblox/RobloxCodeAction.cpp
@@ -233,14 +233,14 @@ target_include_directories(Luau.LanguageServer PUBLIC src/include)
 target_include_directories(Luau.LanguageServer SYSTEM PUBLIC ${EXTERN_INCLUDES})
 target_link_libraries(Luau.LanguageServer PUBLIC Luau.Ast Luau.Compiler Luau.Config Luau.Analysis)
 
-# dm-reader integration: headers from dm-reader source (needed on all platforms for stub_gen/bytecode)
+# External provider headers (needed on all platforms for stub_gen/bytecode)
 target_include_directories(Luau.LanguageServer PRIVATE ../dm-reader/src)
 
 # zstd is needed on all platforms for bytecode decompression (stub_gen.hpp)
 target_link_libraries(Luau.LanguageServer PUBLIC libzstd_static)
 
 if(WIN32)
-    # dm-reader integration: bridge code (Windows-only)
+    # External provider bridge code (Windows-only)
     target_include_directories(Luau.LanguageServer PRIVATE
         ../dm-reader-lsp
     )

@@ -1,7 +1,7 @@
-// main.cpp — dm-reader entry point
+// main.cpp — external entry point
 //
 // Usage:
-//   dm-reader.exe [--out sourcemap.json] [--stubs <dir>] [--poll-ms 500] [--pid <pid>]
+//   external.exe [--out sourcemap.json] [--stubs <dir>] [--poll-ms 500] [--pid <pid>]
 //
 // Finds Roblox, fetches live offsets, walks the DataModel, and writes
 // sourcemap.json on first run then again whenever the tree changes.
@@ -188,7 +188,7 @@ static void list_clients() {
 }
 
 static void log(const char* msg) {
-    std::cout << "[dm-reader] " << msg << "\n" << std::flush;
+    std::cout << "[external] " << msg << "\n" << std::flush;
 }
 
 static void clear_stubs_dir(const std::string& stub_dir, bool emit_stubs) {
@@ -201,7 +201,7 @@ static void clear_stubs_dir(const std::string& stub_dir, bool emit_stubs) {
         fs::create_directories(stub_dir);
         log("Cleared stubs directory.");
     } catch (const std::exception& e) {
-        std::cerr << "[dm-reader] Failed to clear stubs directory: " << e.what() << "\n";
+        std::cerr << "[external] Failed to clear stubs directory: " << e.what() << "\n";
     }
 }
 
@@ -225,11 +225,11 @@ static void serve_http(int port) {
     addr.sin_port = htons(port);
     
     if (bind(listenSock, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR) {
-        std::cerr << "[dm-reader] Failed to bind port " << port << "\n";
+        std::cerr << "[external] Failed to bind port " << port << "\n";
         return;
     }
     listen(listenSock, 5);
-    std::cout << "[dm-reader] HTTP server listening on port " << port << "\n" << std::flush;
+    std::cout << "[external] HTTP server listening on port " << port << "\n" << std::flush;
     
     while (true) {
         SOCKET clientSock = accept(listenSock, nullptr, nullptr);
@@ -322,7 +322,7 @@ int main(int argc, char* argv[]) {
     // Write empty sourcemap and clear stubs on startup to reset LSP state
     write_file(outPath, "{\n  \"name\": \"game\",\n  \"className\": \"DataModel\"\n}\n");
     clear_stubs_dir(stubDir, emitStubs);
-    std::cout << "[dm-reader] Wrote reset sourcemap (Startup)\n" << std::flush;
+    std::cout << "[external] Wrote reset sourcemap (Startup)\n" << std::flush;
 
     // 1. Find Roblox
     if (!pid) {
@@ -334,7 +334,7 @@ int main(int argc, char* argv[]) {
                 std::this_thread::sleep_for(std::chrono::seconds(2));
             }
         }
-        std::cout << "[dm-reader] Found Roblox PID: " << pid << "\n" << std::flush;
+        std::cout << "[external] Found Roblox PID: " << pid << "\n" << std::flush;
     }
 
     // 2. Open process & fetch version offsets
@@ -350,15 +350,15 @@ int main(int argc, char* argv[]) {
         if (versionHash.empty()) {
             versionHash = get_cached_version(exeHash);
             if (!versionHash.empty()) {
-                std::cout << "[dm-reader] Loaded version hash from persistent cache: " << versionHash << "\n" << std::flush;
+                std::cout << "[external] Loaded version hash from persistent cache: " << versionHash << "\n" << std::flush;
             }
         }
 
         if (!imagePath.empty()) {
-            std::cout << "[dm-reader] Process path: " << imagePath << "\n" << std::flush;
+            std::cout << "[external] Process path: " << imagePath << "\n" << std::flush;
         }
         if (!versionHash.empty()) {
-            std::cout << "[dm-reader] Using Roblox version hash: " << versionHash << "\n" << std::flush;
+            std::cout << "[external] Using Roblox version hash: " << versionHash << "\n" << std::flush;
         }
         try {
             fetch_offsets(versionHash);
@@ -367,12 +367,12 @@ int main(int argc, char* argv[]) {
             }
             log("Offsets loaded.");
         } catch (const std::exception& e) {
-            std::cerr << "[dm-reader] Warning: Offset fetch failed (" << e.what() << "). Will retry when DataModel is polled.\n" << std::flush;
+            std::cerr << "[external] Warning: Offset fetch failed (" << e.what() << "). Will retry when DataModel is polled.\n" << std::flush;
         }
         log("Process opened.");
         clear_stubs_dir(stubDir, emitStubs);
     } catch (const std::exception& e) {
-        std::cerr << "[dm-reader] Failed to open process: " << e.what() << "\n" << std::flush;
+        std::cerr << "[external] Failed to open process: " << e.what() << "\n" << std::flush;
     }
 
     // 4. Poll loop
@@ -418,7 +418,7 @@ int main(int argc, char* argv[]) {
                 }
             } catch (const std::exception& e) {
                 if (proc && proc->is_alive()) {
-                    std::cerr << "[dm-reader] Transient read error: " << e.what() << "\n";
+                    std::cerr << "[external] Transient read error: " << e.what() << "\n";
                     std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                     continue;
                 }
@@ -433,12 +433,12 @@ int main(int argc, char* argv[]) {
                     std::this_thread::sleep_for(std::chrono::seconds(2));
                     pid = find_roblox_pid();
                 }
-                std::cout << "[dm-reader] Reconnected to PID: " << pid << "\n" << std::flush;
+                std::cout << "[external] Reconnected to PID: " << pid << "\n" << std::flush;
                 try {
                     proc = std::make_unique<Process>(pid);
                     std::string versionHash = proc->get_version_hash();
                     if (!versionHash.empty()) {
-                        std::cout << "[dm-reader] Reconnected version hash: " << versionHash << "\n" << std::flush;
+                        std::cout << "[external] Reconnected version hash: " << versionHash << "\n" << std::flush;
                     }
                     fetch_offsets(versionHash);
                 } catch (...) { pid = 0; }
@@ -457,7 +457,7 @@ int main(int argc, char* argv[]) {
                     clear_stubs_dir(stubDir, emitStubs);
                     lastJson.clear();
                     lastDmAddr = 0;
-                    std::cout << "[dm-reader] Wrote reset sourcemap (DataModel lost)\n" << std::flush;
+                    std::cout << "[external] Wrote reset sourcemap (DataModel lost)\n" << std::flush;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                 continue;
@@ -470,7 +470,7 @@ int main(int argc, char* argv[]) {
                     clear_stubs_dir(stubDir, emitStubs);
                     lastJson.clear();
                     lastDmAddr = 0;
-                    std::cout << "[dm-reader] Wrote reset sourcemap (LuaApp home screen)\n" << std::flush;
+                    std::cout << "[external] Wrote reset sourcemap (LuaApp home screen)\n" << std::flush;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                 continue;
@@ -478,7 +478,7 @@ int main(int argc, char* argv[]) {
 
             // If DataModel address changed (e.g. joined a new place in the same client instance)
             if (dm->addr != lastDmAddr) {
-                std::cout << "[dm-reader] DataModel changed (0x" << std::hex << lastDmAddr << " -> 0x" << dm->addr << std::dec << ")\n" << std::flush;
+                std::cout << "[external] DataModel changed (0x" << std::hex << lastDmAddr << " -> 0x" << dm->addr << std::dec << ")\n" << std::flush;
                 auto players = dm->FindFirstChildOfClass("Players");
                 if (players) {
                     std::uintptr_t lpAddr = proc->read_ptr(players->addr + offset("Player", "LocalPlayer"));
@@ -486,10 +486,10 @@ int main(int argc, char* argv[]) {
                         std::string pName = RBXInstance{lpAddr, proc.get()}.Name();
                         std::int64_t uId = proc->read<std::int64_t>(lpAddr + offset("Player", "UserId"));
                         if (uId > 0) {
-                            std::cout << "[dm-reader] User ID: " << uId << "\n" << std::flush;
+                            std::cout << "[external] User ID: " << uId << "\n" << std::flush;
                         }
                         if (!pName.empty()) {
-                            std::cout << "[dm-reader] Player Name: " << pName << "\n" << std::flush;
+                            std::cout << "[external] Player Name: " << pName << "\n" << std::flush;
                         }
                     }
                 }
@@ -502,24 +502,24 @@ int main(int argc, char* argv[]) {
 
             if (json != lastJson) {
                 if (write_file(outPath, json)) {
-                    std::cout << "[dm-reader] Wrote " << outPath << " ("
+                    std::cout << "[external] Wrote " << outPath << " ("
                               << json.size() << " bytes)\n" << std::flush;
                     lastJson = json;
                 } else {
-                    std::cerr << "[dm-reader] Failed to write " << outPath << "\n";
+                    std::cerr << "[external] Failed to write " << outPath << "\n";
                 }
             }
         } catch (const std::exception& e) {
             if (proc && proc->is_alive()) {
                 // Process is still running — transient read error (e.g., place loading/teleport)
-                std::cerr << "[dm-reader] Transient read error: " << e.what() << "\n";
+                std::cerr << "[external] Transient read error: " << e.what() << "\n";
                 std::this_thread::sleep_for(std::chrono::milliseconds(pollMs));
                 continue;
             }
 
             // Process actually died — wait and try to find a new one
-            std::cerr << "[dm-reader] Error: " << e.what() << "\n";
-            std::cout << "[dm-reader] Disconnected from Roblox\n" << std::flush;
+            std::cerr << "[external] Error: " << e.what() << "\n";
+            std::cout << "[external] Disconnected from Roblox\n" << std::flush;
             pid  = 0;
             proc = nullptr;
             lastJson.clear();
@@ -532,12 +532,12 @@ int main(int argc, char* argv[]) {
                 std::this_thread::sleep_for(std::chrono::seconds(2));
                 pid = find_roblox_pid();
             }
-            std::cout << "[dm-reader] Reconnected to PID: " << pid << "\n" << std::flush;
+            std::cout << "[external] Reconnected to PID: " << pid << "\n" << std::flush;
             try {
                 proc = std::make_unique<Process>(pid);
                 std::string versionHash = proc->get_version_hash();
                 if (!versionHash.empty()) {
-                    std::cout << "[dm-reader] Reconnected version hash: " << versionHash << "\n" << std::flush;
+                    std::cout << "[external] Reconnected version hash: " << versionHash << "\n" << std::flush;
                 }
                 fetch_offsets(versionHash);
                 clear_stubs_dir(stubDir, emitStubs);

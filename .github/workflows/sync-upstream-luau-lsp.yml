@@ -78,10 +78,10 @@ jobs:
 
             **Excluded from sync** (custom modifications preserved):
             - `editors/code/` — entire extension (executor, relay, picker UI)
-            - `CMakeLists.txt` — dm-reader/zstd build integration
+            - `CMakeLists.txt` — external provider/zstd build integration
             - `RobloxSourcemap.cpp` — magic type inference
-            - `RobloxStudioPlugin.cpp` — dm-reader integration
-            - `RobloxPlatform.hpp` — dm-reader headers
+            - `RobloxStudioPlugin.cpp` — external provider integration
+            - `RobloxPlatform.hpp` — external provider headers
 
             > [!WARNING]
             > If upstream modified any excluded file, those changes are **not** included here.

@@ -117,17 +117,21 @@ export const downloadExternalFiles = async (
       );
 
       const failures = results
-        .map((r, i) => (r.status === "rejected" ? { file: files[i], reason: r.reason } : null))
+        .map((r, i) =>
+          r.status === "rejected" ? { file: files[i], reason: r.reason } : null,
+        )
         .filter((f) => f !== null);
 
       if (failures.length > 0) {
-        const failedUrls = failures.map((f) => {
-          try {
-            return new URL(f.file.url).pathname;
-          } catch {
-            return f.file.url;
-          }
-        }).join(", ");
+        const failedUrls = failures
+          .map((f) => {
+            try {
+              return new URL(f.file.url).pathname;
+            } catch {
+              return f.file.url;
+            }
+          })
+          .join(", ");
         const firstErr = failures[0].reason;
         const causeMsg = firstErr?.cause ? `, cause: ${firstErr.cause}` : "";
         const action = await vscode.window.showErrorMessage(
@@ -176,9 +180,7 @@ const manualDownloadFallback = async (files: DownloadFileDefinition[]) => {
           `Imported ${fileName} successfully.`,
         );
       } catch (err) {
-        vscode.window.showErrorMessage(
-          `Failed to import ${fileName}: ${err}`,
-        );
+        vscode.window.showErrorMessage(`Failed to import ${fileName}: ${err}`);
       }
     }
   }

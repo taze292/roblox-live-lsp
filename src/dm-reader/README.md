@@ -1,4 +1,4 @@
-# dm-reader
+# External DataModel provider
 
 Windows-only DataModel reader that produces a `sourcemap.json` for luau-lsp, fed by live memory reads of the running Roblox process. No executor required — reads purely from external memory via raw NT syscalls (same technique as RobloxMemoryAPI).
 
@@ -16,12 +16,12 @@ cmake -B out -G "Visual Studio 17 2022" -A x64
 cmake --build out --config Release
 ```
 
-Output: `out/Release/dm-reader.exe` — statically linked, no runtime deps.
+Output: `out/Release/external.exe` — statically linked, no runtime deps.
 
 ## Usage
 
 ```
-dm-reader.exe [--out sourcemap.json] [--poll-ms 500] [--pid <pid>]
+external.exe [--out sourcemap.json] [--poll-ms 500] [--pid <pid>]
 ```
 
 | Flag | Default | Description |

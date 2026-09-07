@@ -211,7 +211,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
     std::string sessionUuid = generate_uuid();
     g_pollThread = std::thread([workspace, processInfo, sessionUuid]() {
         int currentPid = processInfo.pid;
-        std::cerr << "[EmbeddedDmReader] Started polling thread, target PID " << currentPid << "\n" << std::flush;
+        std::cerr << "[External] Started polling thread, target PID " << currentPid << "\n" << std::flush;
         
         std::uintptr_t lastDmAddr = 0;
         size_t lastHash = 0;
@@ -248,7 +248,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     }
                     continue;
                 }
-                std::cerr << "[EmbeddedDmReader] Auto-detected Roblox PID: " << currentPid << "\n" << std::flush;
+                std::cerr << "[External] Auto-detected Roblox PID: " << currentPid << "\n" << std::flush;
                 if (workspace && workspace->client) {
                     nlohmann::json info = {
                         {"pid", currentPid},
@@ -275,10 +275,10 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         hashToUse = procVersion;
                     }
                     
-                    std::cerr << "[EmbeddedDmReader] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
+                    std::cerr << "[External] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
                     bool versionSpecific = fetch_offsets(hashToUse);
                     auto t1 = std::chrono::steady_clock::now();
-                    std::cerr << "[EmbeddedDmReader] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
+                    std::cerr << "[External] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
                     
                     if (!versionSpecific && !hashToUse.empty() && workspace && workspace->client) {
                         nlohmann::json warn = {
@@ -330,7 +330,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     unchangedCount = 0;
                     auto findMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_dmFound - t_dmFind).count();
                     auto buildMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_treeBuilt - t_treeBuild).count();
-                    std::cerr << "[EmbeddedDmReader] Tree changed! find_dm=" << findMs << "ms, build_tree=" << buildMs << "ms\n" << std::flush;
+                    std::cerr << "[External] Tree changed! find_dm=" << findMs << "ms, build_tree=" << buildMs << "ms\n" << std::flush;
                     
                     std::string playerName = "";
                     std::int64_t userId = 0;
@@ -356,7 +356,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         
                         auto t_end = std::chrono::steady_clock::now();
                         auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_end - t_loopStart).count();
-                        std::cerr << "[EmbeddedDmReader] Total poll cycle: " << totalMs << "ms (queued for hydration)\n" << std::flush;
+                        std::cerr << "[External] Total poll cycle: " << totalMs << "ms (queued for hydration)\n" << std::flush;
                         
                         nlohmann::json info = {
                             {"pid", currentPid},
@@ -372,10 +372,10 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 }
                 
             } catch (const std::exception& e) {
-                std::cerr << "[EmbeddedDmReader] Read error: " << e.what() << "\n" << std::flush;
+                std::cerr << "[External] Read error: " << e.what() << "\n" << std::flush;
                 try {
                     if (!Process(currentPid).is_alive()) {
-                        std::cerr << "[EmbeddedDmReader] Roblox PID " << currentPid << " died. Waiting for new process...\n" << std::flush;
+                        std::cerr << "[External] Roblox PID " << currentPid << " died. Waiting for new process...\n" << std::flush;
                         publishDisconnected();
                         currentPid = 0;
                         lastDmAddr = 0;

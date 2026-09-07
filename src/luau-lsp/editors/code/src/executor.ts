@@ -253,9 +253,7 @@ function sendActiveTreeToLsp(): void {
 function getClientId(req: express.Request): string {
   const ip = req.ip || req.socket.remoteAddress || "unknown";
   const session = req.header("x-roblox-lsp-session");
-  return session && /^[0-9a-f-]{36}$/i.test(session)
-    ? `${ip}:${session}`
-    : ip;
+  return session && /^[0-9a-f-]{36}$/i.test(session) ? `${ip}:${session}` : ip;
 }
 
 function closeCommandWaiter(clientId: string): void {
@@ -312,14 +310,12 @@ export const invalidateDmReaderRelayTree = (): void => {
   dmReaderRelayTreeDirty = true;
 };
 
-export const setRemoteRelayInfo = (
-  info?: {
-    url: string;
-    connected: boolean;
-    username?: string;
-    userId?: number;
-  },
-): void => {
+export const setRemoteRelayInfo = (info?: {
+  url: string;
+  connected: boolean;
+  username?: string;
+  userId?: number;
+}): void => {
   remoteRelayInfo = info;
 };
 
@@ -649,8 +645,8 @@ export const startExecutorServer = async (
       }
       res.json(dmReaderRelayTree);
     } catch (error) {
-      console.error("Failed to read DM-reader tree for relay", error);
-      res.status(503).send("DM-reader tree unavailable");
+      console.error("Failed to read external tree for relay", error);
+      res.status(503).send("External tree unavailable");
     }
   });
 
@@ -669,7 +665,7 @@ export const startExecutorServer = async (
     }));
     if (relayInfo) {
       clients.push({
-        id: `dm-reader:${relayInfo.pid}`,
+        id: `external:${relayInfo.pid}`,
         username: relayInfo.username,
         userId: relayInfo.userId,
         ip: "localhost",

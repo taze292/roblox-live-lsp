@@ -12,7 +12,14 @@ log() { echo -e "${GREEN}$1${NC}"; }
 err() { echo -e "${RED}$1${NC}" >&2; exit 1; }
 
 # Detect CPU count for parallel builds
-JOBS=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+JOBS=${BUILD_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) TARGET=darwin-arm64 ;;
+    Darwin-x86_64) TARGET=darwin-x64 ;;
+    Linux-x86_64) TARGET=linux-x64 ;;
+    Linux-aarch64) TARGET=linux-arm64 ;;
+    *) err "Unsupported native packaging platform" ;;
+esac
 
 # --- Step 1: Configure & build luau-lsp ---
 log "Configuring luau-lsp..."
@@ -42,34 +49,21 @@ cp "$BUILT_BIN" "$EXT_BIN/server"
 chmod +x "$EXT_BIN/server"
 log "Copied $(du -h "$EXT_BIN/server" | cut -f1) binary to bin/server"
 
-# Note: dm-reader is Windows-only (uses wininet/psapi). On macOS, use executor or remote provider.
+# Note: the external provider is Windows-only (uses wininet/psapi). On macOS, use executor or remote provider.
 
 # --- Step 3: Install deps & package extension ---
 log "Installing extension dependencies..."
 cd "$ROOT_DIR/src/luau-lsp/editors/code"
+cp "$ROOT_DIR/README.md" "$ROOT_DIR/LICENSE.md" .
 
-if [ -f "package-lock.json" ]; then
-    npm ci 2>/dev/null || npm install
-elif [ -f "pnpm-lock.yaml" ] && command -v pnpm &>/dev/null; then
-    pnpm install --no-frozen-lockfile
-else
-    npm install
-fi
+npm ci
 
 log "Bundling extension..."
 npm run package
 
 log "Creating VSIX..."
-npx -y @vscode/vsce package --allow-missing-repository
+VSIX="$ROOT_DIR/roblox-live-lsp-$TARGET.vsix"
+npx -y @vscode/vsce package --allow-missing-repository --target "$TARGET" --out "$VSIX"
 
-# --- Step 4: Move VSIX to root ---
-log "Moving VSIX to workspace root..."
-mv roblox-live-lsp-*.vsix "$ROOT_DIR/" 2>/dev/null || true
-
-cd "$ROOT_DIR"
-VSIX=$(ls -1t roblox-live-lsp-*.vsix 2>/dev/null | head -1)
-if [ -n "$VSIX" ]; then
-    log "Done! Package: $VSIX ($(du -h "$VSIX" | cut -f1))"
-else
-    err "VSIX not found after packaging!"
-fi
+[ -f "$VSIX" ] || err "VSIX not found after packaging!"
+log "Done! Package: $VSIX ($(du -h "$VSIX" | cut -f1))"

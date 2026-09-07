@@ -1,7 +1,7 @@
 --#region Helper types
 type GenericFunction<A..., R...> = (A...) -> R...
 type GenericScript = LocalScript | ModuleScript
-type AnyFunction = <A..., R...>(A...) -> R...
+type AnyFunction = (...any) -> (...any)
 type AnyTable = { [any]: any }
 type AnyArray = { any }
 type BuiltIn = nil | string | number | boolean

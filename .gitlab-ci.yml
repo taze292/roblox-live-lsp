@@ -1,0 +1,282 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - when: never
+
+include:
+  - local: .gitlab/maintenance.yml
+
+stages:
+  - verify
+  - package
+  - publish
+  - maintenance
+
+default:
+  interruptible: true
+  timeout: 60 minutes
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+  GIT_SUBMODULE_DEPTH: "1"
+  MACOSX_DEPLOYMENT_TARGET: "10.15"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  BUILD_JOBS: "3"
+
+.linux:
+  image: node:22-bookworm
+  tags:
+    - saas-linux-small-amd64
+  before_script:
+    - apt-get update -qq
+    - >-
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+      build-essential cmake ninja-build python3 zip curl ca-certificates
+
+verify_native_linux:
+  extends: .linux
+  stage: verify
+  script:
+    - cmake -S src/luau-lsp -B build/luau-lsp -G Ninja -DCMAKE_BUILD_TYPE=Release -DLSP_STATIC_CRT=ON
+    - cmake --build build/luau-lsp --target Luau.LanguageServer.CLI Luau.LanguageServer.Test -j 3
+    - cd src/luau-lsp
+    - ../../build/luau-lsp/Luau.LanguageServer.Test
+    - ../../build/luau-lsp/Luau.LanguageServer.Test --new-solver
+    - ../../build/luau-lsp/Luau.LanguageServer.Test --fflags=true
+    - touch test.luau
+    - ../../build/luau-lsp/luau-lsp analyze --defs=scripts/globalTypes.d.luau test.luau
+
+verify_native_windows:
+  stage: verify
+  tags:
+    - saas-windows-medium-amd64
+  script:
+    - cmake -S src/luau-lsp -B build/luau-lsp -A x64 -DLSP_STATIC_CRT=ON
+    - cmake --build build/luau-lsp --config Release --target Luau.LanguageServer.CLI Luau.LanguageServer.Test -j 3
+    - Set-Location src/luau-lsp
+    - '& "../../build/luau-lsp/Release/Luau.LanguageServer.Test.exe"'
+    - '& "../../build/luau-lsp/Release/Luau.LanguageServer.Test.exe" --new-solver'
+    - '& "../../build/luau-lsp/Release/Luau.LanguageServer.Test.exe" --fflags=true'
+
+verify_native_macos:
+  stage: verify
+  tags:
+    - roblox-live-lsp-macos-arm64
+  resource_group: local-macos
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
+    - if: '$ENABLE_MACOS_CI == "true" && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/)'
+  script:
+    - cmake -S src/luau-lsp -B build/luau-lsp -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build/luau-lsp --target Luau.LanguageServer.CLI Luau.LanguageServer.Test -j 3
+    - cd src/luau-lsp
+    - ../../build/luau-lsp/Luau.LanguageServer.Test
+    - ../../build/luau-lsp/Luau.LanguageServer.Test --new-solver
+    - ../../build/luau-lsp/Luau.LanguageServer.Test --fflags=true
+
+verify_extension:
+  image: node:22-bookworm
+  tags:
+    - saas-linux-small-amd64
+  stage: verify
+  before_script:
+    - apt-get update -qq
+    - >-
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
+      xvfb xauth libgtk-3-0 libnss3 libxss1 libasound2 libgbm1 libatk-bridge2.0-0
+      libdrm2 libxkbcommon0 ca-certificates
+  script:
+    - cd src/luau-lsp/editors/code
+    - npm ci
+    - npm run check-types
+    - npm run lint
+    - npm run check:format
+    - node ../../../../scripts/test_gitlab_ci.cjs
+    - xvfb-run -a npm test
+  cache:
+    key: npm-$CI_COMMIT_REF_SLUG
+    paths:
+      - .npm/
+
+package_linux:
+  extends: .linux
+  stage: package
+  dependencies: []
+  rules:
+    - if: $MAINTENANCE
+      when: never
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: '$CI_PIPELINE_SOURCE == "web" && $PACKAGE == "true"'
+  script:
+    - |
+      version="${PACKAGE_VERSION:-}"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then version="${CI_COMMIT_TAG#v}"; fi
+      if [ -z "$version" ] && [ "$CI_PIPELINE_SOURCE" = "schedule" ]; then
+        version="0.$(date -u +%Y%m%d).$CI_PIPELINE_IID"
+      fi
+      if [ -n "$version" ]; then
+        sed -i.bak "s/set(LSP_VERSION .*/set(LSP_VERSION \"$version\")/" src/luau-lsp/CMakeLists.txt
+        npm version --prefix src/luau-lsp/editors/code --no-git-tag-version --allow-same-version "$version"
+      fi
+    - ./scripts/build_and_package.sh
+    - mkdir -p dist
+    - mv roblox-live-lsp-linux-x64.vsix dist/
+    - zip -j dist/luau-lsp-linux-x64.zip src/luau-lsp/build/luau-lsp
+  artifacts:
+    name: package-linux-$CI_COMMIT_REF_SLUG
+    expire_in: 14 days
+    paths:
+      - dist/
+
+package_windows:
+  stage: package
+  dependencies: []
+  tags:
+    - saas-windows-medium-amd64
+  rules:
+    - if: $MAINTENANCE
+      when: never
+    - if: $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: '$CI_PIPELINE_SOURCE == "web" && $PACKAGE == "true"'
+  script:
+    - |
+      $version = $env:PACKAGE_VERSION
+      if ($env:CI_COMMIT_TAG) { $version = $env:CI_COMMIT_TAG -replace '^v', '' }
+      if (-not $version -and $env:CI_PIPELINE_SOURCE -eq "schedule") {
+          $version = "0.$(Get-Date -AsUTC -Format yyyyMMdd).$env:CI_PIPELINE_IID"
+      }
+      if ($version) {
+          $cmake = Get-Content "src/luau-lsp/CMakeLists.txt" -Raw
+          $cmake = $cmake -replace 'set\(LSP_VERSION .*', "set(LSP_VERSION `"$version`")"
+          Set-Content "src/luau-lsp/CMakeLists.txt" $cmake -NoNewline
+          npm version --prefix src/luau-lsp/editors/code --no-git-tag-version --allow-same-version $version
+      }
+    - cmake -S src/luau-lsp -B src/luau-lsp/build -A x64 -DLSP_STATIC_CRT=ON
+    - cmake -S src/dm-reader -B src/dm-reader/build -A x64
+    - npm ci --prefix src/luau-lsp/editors/code
+    - ./scripts/build_and_package.ps1
+    - New-Item -ItemType Directory -Force -Path dist | Out-Null
+    - Move-Item roblox-live-lsp-win32-x64.vsix dist/
+    - Compress-Archive -Path src/luau-lsp/build/Release/luau-lsp.exe -DestinationPath dist/luau-lsp-win32-x64.zip -Force
+  artifacts:
+    name: package-windows-$CI_COMMIT_REF_SLUG
+    expire_in: 14 days
+    paths:
+      - dist/
+
+package_macos:
+  stage: package
+  dependencies: []
+  tags:
+    - roblox-live-lsp-macos-arm64
+  resource_group: local-macos
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
+    - if: $MAINTENANCE
+      when: never
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/ && $ENABLE_MACOS_CI == "true"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule" && $ENABLE_MACOS_CI == "true"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web" && $PACKAGE == "true" && $ENABLE_MACOS_CI == "true"'
+  script:
+    - |
+      version="${PACKAGE_VERSION:-}"
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then version="${CI_COMMIT_TAG#v}"; fi
+      if [ -z "$version" ] && [ "$CI_PIPELINE_SOURCE" = "schedule" ]; then
+        version="0.$(date -u +%Y%m%d).$CI_PIPELINE_IID"
+      fi
+      if [ -n "$version" ]; then
+        sed -i.bak "s/set(LSP_VERSION .*/set(LSP_VERSION \"$version\")/" src/luau-lsp/CMakeLists.txt
+        npm version --prefix src/luau-lsp/editors/code --no-git-tag-version --allow-same-version "$version"
+      fi
+    - ./scripts/build_and_package.sh
+    - mkdir -p dist
+    - mv roblox-live-lsp-darwin-arm64.vsix dist/
+    - zip -j dist/luau-lsp-darwin-arm64.zip src/luau-lsp/build/luau-lsp
+  artifacts:
+    name: package-macos-$CI_COMMIT_REF_SLUG
+    expire_in: 14 days
+    paths:
+      - dist/
+
+publish_gitlab_release:
+  stage: publish
+  interruptible: false
+  resource_group: gitlab-release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  variables:
+    GLAB_ENABLE_CI_AUTOLOGIN: "true"
+  tags:
+    - saas-linux-small-amd64
+  rules:
+    - if: $MAINTENANCE
+      when: never
+    - if: $CI_COMMIT_TAG
+  needs:
+    - job: package_linux
+      artifacts: true
+    - job: package_windows
+      artifacts: true
+    - job: package_macos
+      artifacts: true
+      optional: true
+  script:
+    - |
+      for file in dist/*; do
+        curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$file" \
+          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/roblox-live-lsp/$CI_COMMIT_TAG/$(basename "$file")"
+      done
+      links='['
+      separator=''
+      for file in dist/*; do
+        name="$(basename "$file")"
+        links="$links$separator{\"name\":\"$name\",\"url\":\"$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/roblox-live-lsp/$CI_COMMIT_TAG/$name\",\"link_type\":\"package\"}"
+        separator=','
+      done
+      glab release create "$CI_COMMIT_TAG" --name "Roblox Live LSP $CI_COMMIT_TAG" \
+        --notes "Automated release for $CI_COMMIT_TAG." --assets-links "$links]"
+
+publish_extension_registries:
+  stage: publish
+  interruptible: false
+  resource_group: extension-registries
+  image: node:22-bookworm
+  tags:
+    - saas-linux-small-amd64
+  rules:
+    - if: $MAINTENANCE
+      when: never
+    - if: '$CI_COMMIT_TAG && ($MARKETPLACE_TOKEN || $OVSX_TOKEN)'
+  needs:
+    - job: package_linux
+      artifacts: true
+    - job: package_windows
+      artifacts: true
+    - job: package_macos
+      artifacts: true
+      optional: true
+  script:
+    - npm install --global @vscode/vsce ovsx
+    - |
+      for file in dist/*.vsix; do
+        if [ -n "${MARKETPLACE_TOKEN:-}" ]; then
+          vsce publish --packagePath "$file" --pat "$MARKETPLACE_TOKEN"
+        fi
+        if [ -n "${OVSX_TOKEN:-}" ]; then
+          ovsx publish "$file" --pat "$OVSX_TOKEN"
+        fi
+      done

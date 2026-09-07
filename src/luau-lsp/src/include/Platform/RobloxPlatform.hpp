@@ -169,6 +169,7 @@ public:
     void mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata) override;
 
     std::optional<RemoteTypeRequest> parseRemoteTypeRequest(const Luau::Module& module, Luau::AstExpr* expression);
+    bool hasRemoteTypeRequest(const Luau::Module& module);
     std::optional<Luau::ModuleName> getRemoteTypeModule(const RemoteTypeRequest& request) const;
     bool isRemoteTypeModule(const Luau::ModuleName& moduleName) const;
     void requestRemoteType(const RemoteTypeRequest& request);
@@ -176,7 +177,7 @@ public:
 
     void onDidChangeWatchedFiles(const lsp::FileEvent& change) override;
 
-    // --- dm-reader integration (begin) ---
+    // --- external provider integration (begin) ---
     std::mutex pendingPluginMutex;
     struct PendingPluginData
     {
@@ -184,7 +185,7 @@ public:
         Luau::TypedAllocator<PluginNode> allocator;
     };
     std::optional<PendingPluginData> pendingPluginData;
-    // --- dm-reader integration (end) ---
+    // --- external provider integration (end) ---
 
     void setupWithConfiguration(const ClientConfiguration& config) override;
 
@@ -242,9 +243,9 @@ public:
     lsp::ColorPresentationResult colorPresentation(const lsp::ColorPresentationParams& params) override;
 
     void onStudioPluginFullChange(const json& dataModel, bool isOverlay = false);
-    // --- dm-reader integration ---
+    // --- external provider integration ---
     void onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator<PluginNode>&& alloc);
-    // --- end dm-reader ---
+    // --- end external provider ---
     void onStudioPluginClear();
     bool handleNotification(const std::string& method, std::optional<json> params) override;
     std::optional<json> getDataModelTree() const override;

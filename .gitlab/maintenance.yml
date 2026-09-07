@@ -1,0 +1,125 @@
+# Updates are downloadable patches, never automatic overwrites of the fork.
+update_definitions:
+  extends: .linux
+  stage: maintenance
+  rules:
+    - if: '$MAINTENANCE == "types" || $MAINTENANCE == "syntax"'
+  script:
+    - mkdir -p dist
+    - |
+      if [ "$MAINTENANCE" = syntax ]; then
+        curl --fail --location https://raw.githubusercontent.com/JohnnyMorganz/Luau.tmLanguage/main/Luau.tmLanguage.json \
+          --output src/luau-lsp/editors/code/syntaxes/Luau.tmLanguage.json
+        node -e 'JSON.parse(require("fs").readFileSync("src/luau-lsp/editors/code/syntaxes/Luau.tmLanguage.json", "utf8"))'
+      else
+        cd src/luau-lsp/scripts
+        python3 dumpRobloxTypes.py > globalTypes.d.luau
+        for security in None LocalUserSecurity PluginSecurity RobloxScriptSecurity; do
+          python3 dumpRobloxTypes.py "$security" > "globalTypes.$security.d.luau"
+        done
+        python3 mergeEnvironmentTypes.py globalTypes*.d.luau
+        mkdir -p api-docs
+        curl --fail --location https://raw.githubusercontent.com/MaximumADHD/Roblox-Client-Tracker/roblox/api-docs/en-us.json --output api-docs/en-us.json
+        python3 extractLuauDocs.py
+        cd ../../..
+      fi
+    - git add -- src/luau-lsp/scripts/globalTypes*.d.luau src/luau-lsp/scripts/api-docs src/luau-lsp/editors/code/syntaxes
+    - git diff --cached --binary > "dist/update-$MAINTENANCE.patch"
+  artifacts:
+    paths: [dist/]
+    expire_in: 30 days
+
+upstream_changes:
+  extends: .linux
+  stage: maintenance
+  rules:
+    - if: '$MAINTENANCE == "upstream" || $MAINTENANCE == "luau"'
+  script:
+    - mkdir -p dist
+    - |
+      upstream_dir=$(mktemp -d)
+      git clone --filter=blob:none https://github.com/JohnnyMorganz/luau-lsp.git "$upstream_dir/lsp"
+      baseline=$(cat src/luau-lsp/.upstream-commit)
+      git -C "$upstream_dir/lsp" rev-parse HEAD > dist/upstream-commit.txt
+      if [ "$MAINTENANCE" = upstream ]; then
+        git -C "$upstream_dir/lsp" diff --binary --src-prefix=a/src/luau-lsp/ --dst-prefix=b/src/luau-lsp/ \
+          "$baseline" HEAD -- . ':(exclude)luau' ':(exclude)editors/code' > dist/upstream.patch
+      else
+        # Luau is vendored here, not a submodule. Compare the pinned upstream versions.
+        luau_base=$(git -C "$upstream_dir/lsp" rev-parse "$baseline:luau")
+        git clone --filter=blob:none https://github.com/luau-lang/luau.git "$upstream_dir/luau"
+        git -C "$upstream_dir/luau" rev-parse HEAD > dist/luau-commit.txt
+        git -C "$upstream_dir/luau" diff --binary --src-prefix=a/src/luau-lsp/luau/ --dst-prefix=b/src/luau-lsp/luau/ \
+          "$luau_base" HEAD > dist/luau.patch
+      fi
+  artifacts:
+    paths: [dist/]
+    expire_in: 30 days
+
+.roblox_tools:
+  extends: .linux
+  before_script:
+    - !reference [.linux, before_script]
+    - apt-get install -y --no-install-recommends unzip
+    - |
+      tool_dir=$(mktemp -d)
+      curl --fail --location https://github.com/LPGhatguy/aftman/releases/download/v0.3.0/aftman-0.3.0-linux-x86_64.zip --output "$tool_dir/aftman.zip"
+      unzip -q "$tool_dir/aftman.zip" -d "$tool_dir"
+      chmod +x "$tool_dir/aftman"
+      "$tool_dir/aftman" self-install
+      export PATH="$HOME/.aftman/bin:$PATH"
+      cd src/luau-lsp
+      aftman install --no-trust-check
+      cd ../..
+
+verify_plugin:
+  extends: .roblox_tools
+  stage: verify
+  script:
+    - mkdir -p dist
+    - cd src/luau-lsp
+    - rojo build plugin --output ../../dist/Luau.rbxm
+  artifacts:
+    paths: [dist/Luau.rbxm]
+    expire_in: 14 days
+
+lint_luau:
+  extends: .roblox_tools
+  stage: verify
+  script:
+    - cd src/luau-lsp
+    # The Roblox standard does not describe executor globals in Connect.luau.
+    - selene plugin scripts
+    - stylua --check .
+
+lint_cpp:
+  extends: .linux
+  stage: maintenance
+  rules:
+    - if: '$MAINTENANCE == "lint"'
+  script:
+    - apt-get install -y --no-install-recommends clang-format-14
+    - cd src/luau-lsp
+    - find src -type f \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format-14 --dry-run --Werror
+
+# Publishing uploads a place and replaces a plugin asset: explicit, protected, manual only.
+publish_roblox_plugin:
+  extends: .roblox_tools
+  stage: publish
+  interruptible: false
+  resource_group: roblox-plugin
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $ROBLOX_API_KEY && $ROBLOX_UNIVERSE_ID && $ROBLOX_PLACE_ID && $ROBLOX_ASSET_ID && $ROBLOX_CREATOR_ID'
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      for id in "$ROBLOX_UNIVERSE_ID" "$ROBLOX_PLACE_ID" "$ROBLOX_ASSET_ID" "$ROBLOX_CREATOR_ID"; do
+        case "$id" in ''|*[!0-9]*|0) echo 'Roblox target IDs must be positive integers' >&2; exit 1 ;; esac
+      done
+      cd src/luau-lsp/plugin
+      # Replace upstream-owned target IDs only in this disposable CI checkout.
+      sed -i "s/^local UNIVERSE_ID = .*/local UNIVERSE_ID = $ROBLOX_UNIVERSE_ID/; s/^local PLACE_ID = .*/local PLACE_ID = $ROBLOX_PLACE_ID/" cloud/execute_task.luau
+      sed -i "s/^local ASSET_ID = .*/local ASSET_ID = $ROBLOX_ASSET_ID/; s/^local CREATOR_ID = .*/local CREATOR_ID = $ROBLOX_CREATOR_ID/" cloud/publishing_task.luau
+      rojo build test.project.json --output plugin_place.rbxl
+      lune run cloud/execute_task.luau plugin_place.rbxl cloud/publishing_task.luau

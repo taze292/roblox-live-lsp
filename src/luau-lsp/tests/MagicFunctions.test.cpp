@@ -1,5 +1,6 @@
 #include "doctest.h"
 #include "Fixture.h"
+#include "Luau/BuiltinDefinitions.h"
 #include "Platform/RobloxPlatform.hpp"
 
 struct FindLibraryIndex final : Luau::AstVisitor
@@ -609,7 +610,13 @@ TEST_CASE_FIXTURE(Fixture, "remote cache outside workspace is registered as a mo
     CHECK_MESSAGE(Luau::is<Luau::FunctionType>(Luau::follow(*value)), Luau::toString(*value));
 
     auto invalid = newDocument(
-        "external-invalid.luau", fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\nvalue(nil, {})");
+        "external-invalid.luau", fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\n"
+                                      "local _graphValue: number = diagnosticGraphMarker\nvalue(nil, {})");
+    Luau::addGlobalBinding(
+        workspace.frontend.globals, "diagnosticGraphMarker", workspace.frontend.globals.builtinTypes->numberType, "@test");
+    Luau::addGlobalBinding(workspace.frontend.globalsForAutocomplete, "diagnosticGraphMarker",
+        workspace.frontend.globalsForAutocomplete.builtinTypes->stringType, "@test");
+    workspace.frontend.markDirty(workspace.fileResolver.getModuleName(invalid));
     auto invalidDiagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{invalid}}, nullptr);
     CHECK_EQ(invalidDiagnostics.items.size(), 1);
 
@@ -620,6 +627,20 @@ TEST_CASE_FIXTURE(Fixture, "remote cache outside workspace is registered as a mo
     REQUIRE(workspace.frontend.getSourceModule(invalidNonstrictName));
     CHECK(workspace.frontend.getSourceModule(invalidNonstrictName)->mode == Luau::Mode::Nonstrict);
     CHECK_EQ(invalidNonstrictDiagnostics.items.size(), 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "remote types do not use the autocomplete graph for unrelated diagnostics")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    Luau::addGlobalBinding(
+        workspace.frontend.globals, "diagnosticGraphMarker", workspace.frontend.globals.builtinTypes->numberType, "@test");
+    Luau::addGlobalBinding(workspace.frontend.globalsForAutocomplete, "diagnosticGraphMarker",
+        workspace.frontend.globalsForAutocomplete.builtinTypes->stringType, "@test");
+
+    auto document = newDocument("unrelated-diagnostics.luau", "local value: number = diagnosticGraphMarker\nreturn value");
+    auto diagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{document}}, nullptr);
+    CHECK(diagnostics.items.empty());
 }
 
 TEST_SUITE_END();

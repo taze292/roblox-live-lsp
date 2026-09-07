@@ -17,6 +17,7 @@ local player = game
     REQUIRE(extracted);
     CHECK_EQ(extracted->source.size(), source.size());
     CHECK(extracted->source.find("local player = game") != std::string::npos);
+    CHECK(extracted->source.find("--!check") == std::string::npos);
     CHECK(extracted->source.compare(0, 2, "--") == 0);
     CHECK(extracted->source.rfind("--") != std::string::npos);
 }
@@ -47,6 +48,37 @@ TEST_CASE_FIXTURE(Fixture, "ordinary_long_string_remains_a_string")
 
     REQUIRE(document);
     CHECK_EQ(document->getText(), "local source = [[local nope = Instance.new(\\\"Part\\\")]]");
+}
+
+TEST_CASE_FIXTURE(Fixture, "checked_formatted_string_ignores_format_specifiers")
+{
+    auto uri = newDocument("formatted-checked.luau", R"luau(--!strict
+run_on_actor(actor, ([[
+--!check
+local raw: number = %s
+local quoted: string = %q
+local padded: number = %04d
+local size = 3
+local modulo = 10 % size
+local compact = 10%size
+print(raw, quoted, padded, modulo, compact)
+]]):format("5", "hello", 4))
+)luau");
+
+    auto diagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{uri}}, nullptr);
+    std::string firstMessage = diagnostics.items.empty() ? "" : diagnostics.items.front().message;
+    CHECK_MESSAGE(diagnostics.items.empty(), firstMessage);
+
+    auto exact = newDocument("formatted-checked-exact.luau", R"luau(--!strict
+local source = [[
+--!check
+
+local _value = %q
+]]:format("abc")
+)luau");
+    auto exactDiagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{exact}}, nullptr);
+    std::string exactMessage = exactDiagnostics.items.empty() ? "" : exactDiagnostics.items.front().message;
+    CHECK_MESSAGE(exactDiagnostics.items.empty(), exactMessage);
 }
 
 TEST_SUITE_END();

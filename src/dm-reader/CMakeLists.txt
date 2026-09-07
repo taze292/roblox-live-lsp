@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dm-reader CXX)
+project(external CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,22 +23,22 @@ set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(ZSTD_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(zstd)
 
-add_executable(dm-reader
+add_executable(external
     src/main.cpp
 )
 
-target_include_directories(dm-reader PRIVATE
+target_include_directories(external PRIVATE
     src
     vendor/json
 )
 
-target_link_libraries(dm-reader PRIVATE
+target_link_libraries(external PRIVATE
     libzstd_static
     wininet
     psapi
     ws2_32
 )
 
-target_compile_options(dm-reader PRIVATE
+target_compile_options(external PRIVATE
     $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX- /permissive->
 )
