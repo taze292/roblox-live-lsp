@@ -68,7 +68,8 @@ struct FindAllFunctionsVisitor : public Luau::AstVisitor
 
     bool visit(class Luau::AstStatLocalFunction* node) override
     {
-        funcs.emplace_back(FunctionName{node->name->name.value, std::nullopt}, node->location, node->name->location, node->func);
+        const FunctionName name{node->name->name.value, std::nullopt};
+        funcs.emplace_back(name, node->location, node->name->location, node->func);
         return true;
     }
 
