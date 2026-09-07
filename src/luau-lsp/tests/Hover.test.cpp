@@ -445,7 +445,7 @@ TEST_CASE_FIXTURE(Fixture, "includes_documentation_for_external_type_references"
     CHECK_EQ(result->contents.value, codeBlock("luau", "type Types.Value = string") + kDocumentationBreaker + "This is a type\n");
 }
 
-TEST_CASE_FIXTURE(Fixture, "show_type_of_global_variable")
+TEST_CASE_FIXTURE(Fixture, "show_type_and_documentation_of_global_variable")
 {
     auto source = R"(
         print(DocumentedGlobalVariable)
@@ -459,7 +459,8 @@ TEST_CASE_FIXTURE(Fixture, "show_type_of_global_variable")
 
     auto result = workspace.hover(params, nullptr);
     REQUIRE(result);
-    CHECK_EQ(result->contents.value, codeBlock("luau", "type DocumentedGlobalVariable = number"));
+    CHECK_EQ(result->contents.value,
+        codeBlock("luau", "type DocumentedGlobalVariable = number") + kDocumentationBreaker + "This is a documented global variable\n");
 }
 
 TEST_CASE_FIXTURE(Fixture, "includes_documentation_for_a_global_type_table_from_definitions_file")
@@ -609,24 +610,6 @@ TEST_CASE_FIXTURE(Fixture, "includes_documentation_when_hovering_over_class_type
     CHECK_EQ(result->contents.value,
         codeBlock("luau", "function DocumentedClass:function1(): number") + kDocumentationBreaker + "This is a documented function1 of the class\n");
 }
-
-// TEST_CASE_FIXTURE(Fixture, "includes_documentation_when_hovering_over_global_variable_from_definitions_file")
-//{
-//     auto source = R"(
-//          print(DocumentedGlobalVariable)
-//      )";
-//
-//     auto uri = newDocument("foo.luau", source);
-//
-//     lsp::HoverParams params;
-//     params.textDocument = lsp::TextDocumentIdentifier{uri};
-//     params.position = lsp::Position{1, 23};
-//
-//     auto result = workspace.hover(params, nullptr);
-//     REQUIRE(result);
-//     CHECK_EQ(result->contents.value,
-//         codeBlock("luau", "type DocumentedGlobalVariable = number") + kDocumentationBreaker + "This is a documented global variable\n");
-// }
 
 TEST_CASE_FIXTURE(Fixture, "includes_documentation_when_all_parts_of_union_point_to_same_location")
 {
