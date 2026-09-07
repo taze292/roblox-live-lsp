@@ -139,7 +139,8 @@ private:
 
 public:
     std::vector<std::string> getComments(const Luau::ModuleName& moduleName, const Luau::Location& node);
-    std::optional<std::string> getDocumentationForType(const Luau::TypeId ty);
+    std::optional<std::string> getDocumentationForType(
+        const Luau::TypeId ty, std::optional<std::string> documentationSymbol = std::nullopt);
     std::optional<std::string> getDocumentationForTypeReference(const Luau::ModuleName& moduleName, const Luau::ScopePtr& scope,
         const std::optional<Luau::AstName>& prefix, const Luau::Name& typeName, bool forAutocomplete);
     std::optional<std::string> getDocumentationForAstNode(const Luau::ModuleName& moduleName, const Luau::AstNode* node, const Luau::ScopePtr scope);

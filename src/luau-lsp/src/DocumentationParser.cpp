@@ -559,17 +559,21 @@ std::vector<std::string> WorkspaceFolder::getComments(const Luau::ModuleName& mo
     return comments;
 }
 
-std::optional<std::string> WorkspaceFolder::getDocumentationForType(const Luau::TypeId ty)
+std::optional<std::string> WorkspaceFolder::getDocumentationForType(const Luau::TypeId ty, std::optional<std::string> documentationSymbol)
 {
     auto followedTy = Luau::follow(ty);
-    if (followedTy->documentationSymbol)
+    // Aliases share a TypeId, but each binding retains its own documentation symbol.
+    if (!documentationSymbol)
+        documentationSymbol = followedTy->documentationSymbol;
+    if (documentationSymbol)
     {
-        const std::string& symbol = *followedTy->documentationSymbol;
+        const std::string& symbol = *documentationSymbol;
         constexpr std::string_view infix = "/global/";
         if (auto split = symbol.find(infix); split != std::string::npos)
         {
             const std::string moduleName = symbol.substr(0, split);
-            const std::string_view name = std::string_view(symbol).substr(split + infix.size());
+            auto name = std::string_view(symbol).substr(split + infix.size());
+            name = name.substr(0, name.find("/overload/"));
             if (auto state = definitionsFileState.find(moduleName); state != definitionsFileState.end())
                 for (auto statement : state->second.sourceModule.root->body)
                 {

@@ -350,7 +350,7 @@ std::optional<lsp::Hover> WorkspaceFolder::hover(const lsp::HoverParams& params,
         typeString += kDocumentationBreaker;
         typeString += *docs;
     }
-    else if (auto documentation = getDocumentationForType(*type); documentation && !documentation->empty())
+    else if (auto documentation = getDocumentationForType(*type, documentationSymbol); documentation && !documentation->empty())
     {
         typeString += kDocumentationBreaker;
         typeString += *documentation;

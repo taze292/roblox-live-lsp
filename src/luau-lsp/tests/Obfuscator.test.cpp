@@ -259,12 +259,39 @@ TEST_CASE_FIXTURE(Fixture, "provider definitions retain hover comments")
     REQUIRE(result);
     CHECK_MESSAGE(result->contents.value.find("Allocates a fixed-size stack-backed array") != std::string::npos, result->contents.value);
 
-    document = newDocument("obfuscator-overload-doc.luau", "local value = LPH_ENCSTR(\"x\")");
-    params.textDocument = {document};
-    params.position = {0, 20};
-    result = workspace.hover(params, nullptr);
-    REQUIRE(result);
-    CHECK_MESSAGE(result->contents.value.find("Encrypts a string constant") != std::string::npos, result->contents.value);
+    for (const auto& example : {std::pair{"LPH_ENCSTR", "Encrypts a string constant"}, {"LPH_STRENC", "Alias for `LPH_ENCSTR`"}})
+    {
+        const auto name = example.first;
+        const auto expected = example.second;
+        CAPTURE(name);
+        document = newDocument(std::string(name) + ".luau", std::string(name) + "(\"x\")");
+        params.textDocument = {document};
+        params.position = {0, 3};
+        result = workspace.hover(params, nullptr);
+        REQUIRE(result);
+        CHECK_MESSAGE(result->contents.value.find(expected) != std::string::npos, result->contents.value);
+
+        lsp::SignatureHelpParams signatureParams;
+        signatureParams.textDocument = {document};
+        signatureParams.position = {0, 11};
+        auto signatures = workspace.signatureHelp(signatureParams, nullptr);
+        REQUIRE(signatures);
+        REQUIRE_EQ(signatures->signatures.size(), 2);
+        for (const auto& signature : signatures->signatures)
+        {
+            REQUIRE(signature.documentation);
+            CHECK_MESSAGE(signature.documentation->value.find(expected) != std::string::npos, signature.documentation->value);
+        }
+
+        lsp::CompletionParams completionParams;
+        completionParams.textDocument = {document};
+        completionParams.position = {0, 3};
+        auto completions = workspace.completion(completionParams, nullptr);
+        auto item = std::find_if(completions.begin(), completions.end(), [&](const auto& completion) { return completion.label == name; });
+        REQUIRE(item != completions.end());
+        REQUIRE(item->documentation);
+        CHECK_MESSAGE(item->documentation->value.find(expected) != std::string::npos, item->documentation->value);
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "Luraph 15 stack allocations expose proxy methods")

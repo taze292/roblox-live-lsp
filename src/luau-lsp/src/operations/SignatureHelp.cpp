@@ -137,9 +137,8 @@ std::optional<lsp::SignatureHelp> WorkspaceFolder::signatureHelp(
         if (std::optional<std::string> docs;
             baseDocumentationSymbol && (docs = printDocumentation(client->documentation, *baseDocumentationSymbol)) && docs)
             documentation.value = *docs;
-        else if (ftv->definition && ftv->definition->definitionModuleName)
-            documentation.value =
-                printMoonwaveDocumentation(getComments(ftv->definition->definitionModuleName.value(), ftv->definition->definitionLocation));
+        else if (auto docs = getDocumentationForType(ty, documentationSymbol))
+            documentation.value = *docs;
 
         // Create each parameter label
         std::vector<lsp::ParameterInformation> parameters{};

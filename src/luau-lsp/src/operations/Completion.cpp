@@ -662,7 +662,7 @@ std::optional<std::string> WorkspaceFolder::getDocumentationForAutocompleteEntry
             return docs;
 
     if (entry.type.has_value())
-        if (auto documentation = getDocumentationForType(entry.type.value()))
+        if (auto documentation = getDocumentationForType(entry.type.value(), entry.documentationSymbol))
             return documentation;
 
     if (entry.kind == Luau::AutocompleteEntryKind::Type)
