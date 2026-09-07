@@ -35,7 +35,7 @@ variables:
   BUILD_JOBS: "3"
 
 .linux:
-  image: node:22-bookworm
+  image: node:22-trixie
   variables:
     CC: clang
     CXX: clang++
