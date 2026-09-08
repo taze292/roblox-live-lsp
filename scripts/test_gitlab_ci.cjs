@@ -27,6 +27,12 @@ for (const name of ["publish_gitlab_release", "publish_extension_registries"]) {
 }
 assert(read("scripts/build_and_package.sh").includes('--target "$TARGET"'));
 assert(read("scripts/build_and_package.ps1").includes("--target win32-x64"));
+const windowsSetup = ci.package_windows.before_script.join("\n");
+assert(windowsSetup.includes("https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip"));
+assert(windowsSetup.includes("Get-FileHash $nodeArchive -Algorithm SHA256"));
+assert(windowsSetup.includes('1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97'));
+const prefixSetup = windowsSetup.indexOf("New-Item -ItemType Directory -Force -Path $env:NPM_CONFIG_PREFIX");
+assert(prefixSetup >= 0 && windowsSetup.indexOf("npx -y @vscode/vsce --version") > prefixSetup);
 // macOS-only architecture flags must not accidentally enable Luau fuzz targets on Linux.
 const configureScript = read("scripts/build_and_package.sh").split('log "Building luau-lsp CLI')[0];
 for (const [system, arch] of [["Linux", "x86_64"], ["Linux", "aarch64"], ["Darwin", "arm64"], ["Darwin", "x86_64"]]) {

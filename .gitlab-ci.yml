@@ -149,6 +149,23 @@ package_windows:
   dependencies: []
   tags:
     - saas-windows-medium-amd64
+  before_script:
+    - |
+      $nodeArchive = Join-Path $env:CI_PROJECT_DIR "node-v22.23.2-win-x64.zip"
+      Invoke-WebRequest -UseBasicParsing "https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip" -OutFile $nodeArchive
+      if ((Get-FileHash $nodeArchive -Algorithm SHA256).Hash -ne "1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97") {
+          throw "Node.js archive checksum mismatch"
+      }
+      $toolsDir = Join-Path $env:CI_PROJECT_DIR ".ci-tools"
+      Expand-Archive $nodeArchive -DestinationPath $toolsDir -Force
+      $nodeDir = Join-Path $toolsDir "node-v22.23.2-win-x64"
+      $env:PATH = "$nodeDir;$env:PATH"
+      $env:NPM_CONFIG_PREFIX = Join-Path $env:CI_PROJECT_DIR ".npm-global"
+      New-Item -ItemType Directory -Force -Path $env:NPM_CONFIG_PREFIX | Out-Null
+      node --version
+      npm --version
+      npx -y @vscode/vsce --version
+      if ($LASTEXITCODE -ne 0) { throw "VSIX packaging tool setup failed" }
   rules:
     - if: $MAINTENANCE
       when: never
