@@ -262,6 +262,9 @@ publish_gitlab_release:
 
 publish_extension_registries:
   stage: publish
+  parallel:
+    matrix:
+      - REGISTRY: [marketplace, openvsx]
   interruptible: false
   resource_group: extension-registries
   image: node:22-bookworm
@@ -283,10 +286,10 @@ publish_extension_registries:
     - npm install --global @vscode/vsce ovsx
     - |
       for file in dist/*.vsix; do
-        if [ -n "${MARKETPLACE_TOKEN:-}" ]; then
+        if [ "$REGISTRY" = "marketplace" ] && [ -n "${MARKETPLACE_TOKEN:-}" ]; then
           vsce publish --packagePath "$file" --pat "$MARKETPLACE_TOKEN"
         fi
-        if [ -n "${OVSX_TOKEN:-}" ]; then
+        if [ "$REGISTRY" = "openvsx" ] && [ -n "${OVSX_TOKEN:-}" ]; then
           ovsx publish "$file" --pat "$OVSX_TOKEN"
         fi
       done

@@ -13,6 +13,7 @@ const ci = { ...yaml.load(read(".gitlab-ci.yml"), { schema }), ...yaml.load(read
 assert.equal(ci[".linux"].image, "node:22-trixie");
 assert.deepEqual(ci[".linux"].variables, { CC: "clang", CXX: "clang++" });
 assert(ci[".linux"].before_script.some(line => /\bclang\b/.test(line)));
+assert.deepEqual(ci.publish_extension_registries.parallel.matrix, [{ REGISTRY: ["marketplace", "openvsx"] }]);
 for (const platform of ["linux", "windows", "macos"]) {
     const script = ci[`verify_native_${platform}`].script;
     const cd = script.findIndex((line) => /^(cd|Set-Location) src\/luau-lsp$/.test(line));
