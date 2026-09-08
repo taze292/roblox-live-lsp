@@ -13,7 +13,8 @@ const ci = { ...yaml.load(read(".gitlab-ci.yml"), { schema }), ...yaml.load(read
 assert.equal(ci[".linux"].image, "node:22-trixie");
 assert.deepEqual(ci[".linux"].variables, { CC: "clang", CXX: "clang++" });
 assert(ci[".linux"].before_script.some(line => /\bclang\b/.test(line)));
-assert.deepEqual(ci.publish_extension_registries.parallel.matrix, [{ REGISTRY: ["marketplace", "openvsx"] }]);
+assert(!read(".gitlab-ci.yml").includes("MARKETPLACE_TOKEN"));
+assert.equal(ci.publish_openvsx.rules[1].if, '$CI_COMMIT_TAG && $OVSX_TOKEN');
 for (const platform of ["linux", "windows", "macos"]) {
     const script = ci[`verify_native_${platform}`].script;
     const cd = script.findIndex((line) => /^(cd|Set-Location) src\/luau-lsp$/.test(line));
@@ -21,7 +22,7 @@ for (const platform of ["linux", "windows", "macos"]) {
     assert.equal(tests.length, 3);
     assert(cd >= 0 && tests.every((line) => script.indexOf(line) > cd && line.includes("../../build/")));
 }
-for (const name of ["publish_gitlab_release", "publish_extension_registries"]) {
+for (const name of ["publish_gitlab_release", "publish_openvsx"]) {
     assert(ci[name].needs.some((need) => need.job === "package_macos" && need.optional && need.artifacts));
     assert.equal(ci[name].rules[0].if, "$MAINTENANCE");
     assert(!ci[name].script.join("\n").includes("--target"), "Publish the already-targeted VSIX unchanged");
@@ -80,6 +81,11 @@ for (const macos of [false, true]) {
         assert.deepEqual(args.slice(3, 3 + files.length), files.map(file => `dist/${file}`).sort());
         assert(args.includes("--use-package-registry"));
         assert.equal(args[args.indexOf("--package-name") + 1], "roblox-live-lsp");
+        const published = execFileSync("bash", ["-eu", "-c",
+            'ovsx() { test "$OVSX_PAT" = test-only; test "$1" = publish; printf "%s\\n" "$2"; }\n' + ci.publish_openvsx.script[1]], {
+            cwd: temp, encoding: "utf8", env: { ...process.env, OVSX_TOKEN: "test-only" },
+        });
+        assert.deepEqual(published.trim().split("\n"), files.filter(file => file.endsWith(".vsix")).map(file => `dist/${file}`).sort());
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
     }

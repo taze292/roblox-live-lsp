@@ -260,20 +260,17 @@ publish_gitlab_release:
         --notes "Automated release for $CI_COMMIT_TAG." \
         --use-package-registry --package-name roblox-live-lsp
 
-publish_extension_registries:
+publish_openvsx:
   stage: publish
-  parallel:
-    matrix:
-      - REGISTRY: [marketplace, openvsx]
   interruptible: false
-  resource_group: extension-registries
+  resource_group: openvsx
   image: node:22-bookworm
   tags:
     - saas-linux-small-amd64
   rules:
     - if: $MAINTENANCE
       when: never
-    - if: '$CI_COMMIT_TAG && ($MARKETPLACE_TOKEN || $OVSX_TOKEN)'
+    - if: '$CI_COMMIT_TAG && $OVSX_TOKEN'
   needs:
     - job: package_linux
       artifacts: true
@@ -283,13 +280,8 @@ publish_extension_registries:
       artifacts: true
       optional: true
   script:
-    - npm install --global @vscode/vsce ovsx
+    - npm install --global ovsx
     - |
       for file in dist/*.vsix; do
-        if [ "$REGISTRY" = "marketplace" ] && [ -n "${MARKETPLACE_TOKEN:-}" ]; then
-          vsce publish --packagePath "$file" --pat "$MARKETPLACE_TOKEN"
-        fi
-        if [ "$REGISTRY" = "openvsx" ] && [ -n "${OVSX_TOKEN:-}" ]; then
-          ovsx publish "$file" --pat "$OVSX_TOKEN"
-        fi
+        OVSX_PAT="$OVSX_TOKEN" ovsx publish "$file"
       done
