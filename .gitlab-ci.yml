@@ -256,19 +256,9 @@ publish_gitlab_release:
       optional: true
   script:
     - |
-      for file in dist/*; do
-        curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$file" \
-          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/roblox-live-lsp/$CI_COMMIT_TAG/$(basename "$file")"
-      done
-      links='['
-      separator=''
-      for file in dist/*; do
-        name="$(basename "$file")"
-        links="$links$separator{\"name\":\"$name\",\"url\":\"$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/roblox-live-lsp/$CI_COMMIT_TAG/$name\",\"link_type\":\"package\"}"
-        separator=','
-      done
-      glab release create "$CI_COMMIT_TAG" --name "Roblox Live LSP $CI_COMMIT_TAG" \
-        --notes "Automated release for $CI_COMMIT_TAG." --assets-links "$links]"
+      glab release create "$CI_COMMIT_TAG" dist/* --name "Roblox Live LSP $CI_COMMIT_TAG" \
+        --notes "Automated release for $CI_COMMIT_TAG." \
+        --use-package-registry --package-name roblox-live-lsp
 
 publish_extension_registries:
   stage: publish

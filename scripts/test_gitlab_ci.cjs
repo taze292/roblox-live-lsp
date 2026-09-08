@@ -68,7 +68,7 @@ for (const macos of [false, true]) {
         const targets = ["linux-x64", "win32-x64", ...(macos ? ["darwin-arm64"] : [])];
         const files = targets.flatMap((target) => [`roblox-live-lsp-${target}.vsix`, `luau-lsp-${target}.zip`]);
         for (const file of files) fs.writeFileSync(path.join(temp, "dist", file), "fixture");
-        const mock = 'curl() { :; }\nglab() { for arg in "$@"; do printf "%s\\n" "$arg"; done; }\n';
+        const mock = 'glab() { for arg in "$@"; do printf "%s\\n" "$arg"; done; }\n';
         const output = execFileSync("bash", ["-eu", "-c", mock + ci.publish_gitlab_release.script.join("\n")], {
             cwd: temp,
             encoding: "utf8",
@@ -76,9 +76,9 @@ for (const macos of [false, true]) {
         });
         const args = output.trim().split("\n");
         assert.deepEqual(args.slice(0, 3), ["release", "create", "v1.2.3"]);
-        const links = JSON.parse(args[args.indexOf("--assets-links") + 1]);
-        assert.deepEqual(links.map((link) => link.name).sort(), files.sort());
-        for (const link of links) assert.equal(link.url, `https://gitlab.example/api/v4/projects/1/packages/generic/roblox-live-lsp/v1.2.3/${link.name}`);
+        assert.deepEqual(args.slice(3, 3 + files.length), files.map(file => `dist/${file}`).sort());
+        assert(args.includes("--use-package-registry"));
+        assert.equal(args[args.indexOf("--package-name") + 1], "roblox-live-lsp");
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
     }
