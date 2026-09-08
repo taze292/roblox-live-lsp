@@ -168,7 +168,7 @@ public:
 
     void mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata) override;
 
-    std::optional<RemoteTypeRequest> parseRemoteTypeRequest(const Luau::Module& module, Luau::AstExpr* expression);
+    std::optional<RemoteTypeRequest> parseRemoteTypeRequest(Luau::AstStatBlock* root, Luau::AstExpr* expression);
     bool hasRemoteTypeRequest(const Luau::Module& module);
     std::optional<Luau::ModuleName> getRemoteTypeModule(const RemoteTypeRequest& request) const;
     bool isRemoteTypeModule(const Luau::ModuleName& moduleName) const;

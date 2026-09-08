@@ -8,7 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Fixed overlapping semantic highlighting in array type annotations such as `{ string }` (upstream #1601).
+- Corrected `BasePart:GetJoints()` to return `{ Instance }` (upstream #1585).
 - Fixed `@self` string-require aliases resolving from the filesystem instead of the sourcemap tree for non-DataModel roots ([#1511](https://github.com/JohnnyMorganz/luau-lsp/issues/1511))
+
+### Changed
+
+- Sync to upstream Luau 0.735
+- Synced luau-lsp through `265acd8962be133315ac0a07f866e238e794726b`, including current Roblox definitions/documentation, `InstanceHandle`, syntax updates, and extension dependency fixes. Preserved fork-specific typing, executor, remote-source, and checked-string behavior.
 
 ## [1.69.0] - 2026-07-14
 

@@ -8,6 +8,34 @@ using namespace Luau::LanguageServer;
 
 TEST_SUITE_BEGIN("Definitions");
 
+TEST_CASE("upstream_instance_handle_and_get_joints_definitions")
+{
+    for (const auto* file : {"globalTypes.d.luau", "globalTypes.None.d.luau", "globalTypes.LocalUserSecurity.d.luau",
+             "globalTypes.PluginSecurity.d.luau", "globalTypes.RobloxScriptSecurity.d.luau"})
+    {
+        CAPTURE(file);
+        TestClient client;
+        WorkspaceFolder workspace(&client, "$TEST_WORKSPACE", Uri::file(*Luau::FileUtils::getCurrentWorkingDirectory()), std::nullopt);
+        client.definitionsFiles.emplace("@roblox", std::string("./scripts/") + file);
+        workspace.setupWithConfiguration(defaultTestClientConfiguration());
+        workspace.isReady = true;
+        auto document = newDocument(workspace, "upstream-definitions.luau", R"(
+--!strict
+local function inspect(handle: InstanceHandle, part: BasePart, joint: WeldConstraint)
+    local joints = part:GetJoints()
+    joints[1] = joint
+    local immediate: Instance? = handle:Get()
+    local waited: Instance? = handle:Wait(1)
+    return immediate, waited
+end
+)");
+        auto result = workspace.frontend.check(workspace.fileResolver.getModuleName(document));
+        for (const auto& error : result.errors)
+            INFO(Luau::toString(error));
+        CHECK(result.errors.empty());
+    }
+}
+
 TEST_CASE("use_platform_metadata_from_first_registered_definitions_file")
 {
     TestClient client;

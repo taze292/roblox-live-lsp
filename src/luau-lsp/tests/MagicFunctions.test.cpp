@@ -522,6 +522,44 @@ TEST_CASE_FIXTURE(Fixture, "remote loadstring requests constant concatenated URL
     CHECK((*posted->second)["headers"]["Authorization"] == "test");
 }
 
+TEST_CASE_FIXTURE(Fixture, "remote loadstring uses each cyclic module's URL bindings")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    client->notificationQueue.clear();
+    tempDir.touch_child("first.luau");
+    tempDir.touch_child("second.luau");
+
+    auto first = newDocument("first.luau", R"luau(
+        local other = require("./second")
+        local game = { HttpGet = function(_self, _url: string): string return "" end }
+        local url = "https://example.com/first.lua"
+        local loader = loadstring(game:HttpGet(url))
+        return { other = other, loader = loader }
+    )luau");
+    newDocument("second.luau", R"luau(
+        local other = require("./first")
+        local game = { HttpGet = function(_self, _url: string): string return "" end }
+        local url = "https://example.com/second.lua"
+        local loader = loadstring(game:HttpGet(url))
+        return { other = other, loader = loader }
+    )luau");
+    auto checked = workspace.frontend.check(workspace.fileResolver.getModuleName(first));
+    std::string details;
+    for (const auto& error : checked.errors)
+        details += Luau::toString(error) + "\n";
+    for (const auto& notification : client->notificationQueue)
+        if (notification.first == "$/remoteTypes/fetch" && notification.second)
+            details += notification.second->dump() + "\n";
+    INFO(details);
+    for (const auto* url : {"https://example.com/first.lua", "https://example.com/second.lua"})
+    {
+        CAPTURE(std::string(url));
+        CHECK(std::any_of(client->notificationQueue.begin(), client->notificationQueue.end(), [&](const auto& notification)
+            { return notification.first == "$/remoteTypes/fetch" && notification.second && (*notification.second)["url"] == url; }));
+    }
+}
+
 TEST_CASE_FIXTURE(Fixture, "nested remote loadstring waits for its returned field")
 {
     client->globalConfig.remoteTypes.enabled = true;

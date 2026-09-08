@@ -11,6 +11,8 @@
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
 
+LUAU_FASTFLAG(LuauSolverV2)
+
 namespace
 {
 struct RemoteCallFinder final : Luau::AstVisitor

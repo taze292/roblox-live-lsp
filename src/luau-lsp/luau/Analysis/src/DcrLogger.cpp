@@ -70,7 +70,7 @@ void write(JsonEmitter& emitter, const TypeBindingSnapshot& snapshot)
 }
 
 template<typename K, typename V>
-void write(JsonEmitter& emitter, const DenseHashMap<const K*, V>& map)
+void write(JsonEmitter& emitter, const DenseHashMap2<const K*, V>& map)
 {
     ObjectEmitter o = emitter.writeObject();
     for (const auto& [k, v] : map)
@@ -195,10 +195,13 @@ void write(JsonEmitter& emitter, const GeneralizeStepSnapshot& eg)
 
 void write(JsonEmitter& emitter, const StepSnapshot& snap)
 {
-    visit([&](const auto& s)
-    {
-        write(emitter, s);
-    }, snap);
+    visit(
+        [&](const auto& s)
+        {
+            write(emitter, s);
+        },
+        snap
+    );
 }
 
 void write(JsonEmitter& emitter, const TypeSolveLog& log)
@@ -377,7 +380,7 @@ void DcrLogger::popBlock(NotNull<const Constraint> block)
 static void snapshotTypeStrings(
     const std::vector<ExprTypesAtLocation>& interestedExprs,
     const std::vector<AnnotationTypesAtLocation>& interestedAnnots,
-    DenseHashMap<const void*, std::string>& map,
+    DenseHashMap2<const void*, std::string>& map,
     ToStringOptions& opts
 )
 {
@@ -429,7 +432,7 @@ ConstraintStepSnapshot DcrLogger::prepareStepSnapshot(
 )
 {
     ScopeSnapshot scopeSnapshot = snapshotScope(rootScope, opts);
-    DenseHashMap<const Constraint*, ConstraintSnapshot> constraints{nullptr};
+    DenseHashMap2<const Constraint*, ConstraintSnapshot> constraints;
 
     for (NotNull<const Constraint> c : unsolvedConstraints)
     {
@@ -440,7 +443,7 @@ ConstraintStepSnapshot DcrLogger::prepareStepSnapshot(
         };
     }
 
-    DenseHashMap<const void*, std::string> typeStrings{nullptr};
+    DenseHashMap2<const void*, std::string> typeStrings;
     snapshotTypeStrings(generationLog.exprTypeLocations, generationLog.annotationTypeLocations, typeStrings, opts);
 
     return ConstraintStepSnapshot{
@@ -459,7 +462,7 @@ GeneralizeStepSnapshot DcrLogger::prepareGeneralizationSnapshot(
 )
 {
     ScopeSnapshot scopeSnapshot = snapshotScope(rootScope, opts);
-    DenseHashMap<const Constraint*, ConstraintSnapshot> constraints{nullptr};
+    DenseHashMap2<const Constraint*, ConstraintSnapshot> constraints;
 
     for (NotNull<const Constraint> c : unsolvedConstraints)
     {
@@ -470,7 +473,7 @@ GeneralizeStepSnapshot DcrLogger::prepareGeneralizationSnapshot(
         };
     }
 
-    DenseHashMap<const void*, std::string> typeStrings{nullptr};
+    DenseHashMap2<const void*, std::string> typeStrings;
     snapshotTypeStrings(generationLog.exprTypeLocations, generationLog.annotationTypeLocations, typeStrings, opts);
 
     return GeneralizeStepSnapshot{

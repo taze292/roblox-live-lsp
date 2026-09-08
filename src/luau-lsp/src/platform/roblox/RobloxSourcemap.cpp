@@ -97,7 +97,7 @@ struct MagicChildLookup final : Luau::MagicFunction
 // ---------------------------------------------------------------------------
 static const SourceNode* resolveChildByNameExpr(
     const Luau::GlobalTypes& globals,
-    const Luau::DenseHashMap<const Luau::AstExpr*, Luau::TypeId>& astTypes,
+    const Luau::DenseHashMap2<const Luau::AstExpr*, Luau::TypeId>& astTypes,
     const Luau::AstExpr* argExpr,
     const SourceNode* parentNode,
     bool recursive = false)

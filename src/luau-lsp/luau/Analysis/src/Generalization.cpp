@@ -3,7 +3,7 @@
 #include "Luau/Generalization.h"
 
 #include "Luau/Common.h"
-#include "Luau/DenseHash.h"
+#include "Luau/DenseHash2.h"
 #include "Luau/InsertionOrderedMap.h"
 #include "Luau/OrderedSet.h"
 #include "Luau/Polarity.h"
@@ -18,7 +18,6 @@
 
 LUAU_FASTINTVARIABLE(LuauGenericCounterMaxDepth, 15)
 LUAU_FASTINTVARIABLE(LuauGenericCounterMaxSteps, 1500)
-LUAU_FASTFLAGVARIABLE(LuauCollapseDirectBoundCycles)
 
 namespace Luau
 {
@@ -26,9 +25,9 @@ namespace Luau
 struct FreeTypeSearcher : TypeVisitor
 {
     NotNull<Scope> scope;
-    NotNull<DenseHashSet<TypeId>> cachedTypes;
+    NotNull<DenseHashSet2<TypeId>> cachedTypes;
 
-    explicit FreeTypeSearcher(NotNull<Scope> scope, NotNull<DenseHashSet<TypeId>> cachedTypes)
+    explicit FreeTypeSearcher(NotNull<Scope> scope, NotNull<DenseHashSet2<TypeId>> cachedTypes)
         : TypeVisitor("FreeTypeSearcher", /* skipBoundTypes */ true)
         , scope(scope)
         , cachedTypes(cachedTypes)
@@ -43,8 +42,8 @@ struct FreeTypeSearcher : TypeVisitor
         polarity = invert(polarity);
     }
 
-    DenseHashSet<const void*> seenPositive{nullptr};
-    DenseHashSet<const void*> seenNegative{nullptr};
+    DenseHashSet2<const void*> seenPositive;
+    DenseHashSet2<const void*> seenNegative;
 
     bool seenWithCurrentPolarity(const void* ty)
     {
@@ -82,8 +81,8 @@ struct FreeTypeSearcher : TypeVisitor
         return false;
     }
 
-    DenseHashMap<const void*, size_t> negativeTypes{0};
-    DenseHashMap<const void*, size_t> positiveTypes{0};
+    DenseHashMap2<const void*, size_t> negativeTypes;
+    DenseHashMap2<const void*, size_t> positiveTypes;
 
     InsertionOrderedMap<TypeId, GeneralizationParams<TypeId>> types;
     InsertionOrderedMap<TypePackId, GeneralizationParams<TypePackId>> typePacks;
@@ -234,12 +233,12 @@ struct FreeTypeSearcher : TypeVisitor
 // cache.
 struct TypeCacher : TypeOnceVisitor
 {
-    NotNull<DenseHashSet<TypeId>> cachedTypes;
+    NotNull<DenseHashSet2<TypeId>> cachedTypes;
 
-    DenseHashSet<TypeId> uncacheable{nullptr};
-    DenseHashSet<TypePackId> uncacheablePacks{nullptr};
+    DenseHashSet2<TypeId> uncacheable;
+    DenseHashSet2<TypePackId> uncacheablePacks;
 
-    explicit TypeCacher(NotNull<DenseHashSet<TypeId>> cachedTypes)
+    explicit TypeCacher(NotNull<DenseHashSet2<TypeId>> cachedTypes)
         : TypeOnceVisitor("TypeCacher", /* skipBoundTypes */ true)
         , cachedTypes(cachedTypes)
     {
@@ -666,7 +665,7 @@ struct TypeRemover
     NotNull<TypeArena> arena;
 
     TypeId needle;
-    DenseHashSet<TypeId> seen{nullptr};
+    DenseHashSet2<TypeId> seen;
 
     void process(TypeId item)
     {
@@ -727,6 +726,47 @@ void removeType(NotNull<TypeArena> arena, NotNull<BuiltinTypes> builtinTypes, Ty
     tr.process(haystack);
 }
 
+struct FreeTypeFinder : TypeOnceVisitor
+{
+    NotNull<TypeArena> arena;
+    TypeIds freeTys;
+
+    explicit FreeTypeFinder(NotNull<TypeArena> arena)
+        : TypeOnceVisitor("FreeTypeFinder", /*skipBoundTypes*/ true)
+        , arena(arena)
+    {
+    }
+
+    bool visit(TypeId ty, const FreeType&) override
+    {
+        if (ty->owningArena != arena)
+            return false;
+
+        freeTys.insert(ty);
+        return true;
+    }
+
+    bool visit(TypeId ty, const TableType&) override
+    {
+        return false;
+    }
+
+    bool visit(TypeId ty, const MetatableType&) override
+    {
+        return false;
+    }
+
+    bool visit(TypeId ty, const FunctionType&) override
+    {
+        return false;
+    }
+
+    bool visit(TypeId ty, const ExternType&) override
+    {
+        return false;
+    }
+};
+
 TypeId getDirectFreeNeighbor(TypeId ty)
 {
     ty = follow(ty);
@@ -734,6 +774,24 @@ TypeId getDirectFreeNeighbor(TypeId ty)
         return ty;
     return nullptr;
 }
+
+void collapseInvariantFreeType(NotNull<TypeArena> arena, TypeId ty)
+{
+    FreeTypeFinder ftf{arena};
+    ftf.traverse(ty);
+
+    for (TypeId t : ftf.freeTys)
+    {
+        const FreeType* ft = get<FreeType>(t);
+        LUAU_ASSERT(ft);
+
+        auto ub = follow(ft->upperBound);
+        auto lb = follow(ft->lowerBound);
+        if (ub == lb && ub != t)
+            emplaceType<BoundType>(asMutable(t), ub);
+    }
+}
+
 
 // Walk direct free-type bounds starting from `startTy`.  If a cycle is
 // reachable, collapse every member into one representative free type whose
@@ -750,7 +808,11 @@ TypeId getDirectFreeNeighbor(TypeId ty)
 // Returns true if any types were collapsed.
 bool collapseDirectBoundCycleAt(NotNull<TypeArena> arena, NotNull<BuiltinTypes> builtinTypes, TypeId startTy)
 {
+    if (FFlag::LuauRemovePrimitiveTypeConstraintAndSubtypingUnifier)
+        collapseInvariantFreeType(arena, startTy);
+
     startTy = follow(startTy);
+
     if (!get<FreeType>(startTy))
         return false;
 
@@ -861,6 +923,7 @@ void collapseFreeTypeCycles(
 
 } // namespace
 
+
 GeneralizationResult<TypeId> generalizeType(
     NotNull<TypeArena> arena,
     NotNull<BuiltinTypes> builtinTypes,
@@ -877,14 +940,17 @@ GeneralizationResult<TypeId> generalizeType(
     // generalize() -- and is a no-op when the cycle has already been collapsed
     // by that pre-pass.  When this fires, freeTy may be re-bound to the
     // representative of the cycle, so we re-follow it.
-    if (FFlag::LuauCollapseDirectBoundCycles)
+    if (FFlag::LuauRemovePrimitiveTypeConstraintAndSubtypingUnifier)
     {
-        if (collapseDirectBoundCycleAt(arena, builtinTypes, freeTy))
-            freeTy = follow(freeTy);
-
-        if (!get<FreeType>(freeTy))
-            return {freeTy, /*wasReplacedByGeneric*/ false};
+        // Run this and unconditionally re-follow.
+        collapseDirectBoundCycleAt(arena, builtinTypes, freeTy);
+        freeTy = follow(freeTy);
     }
+    else if (collapseDirectBoundCycleAt(arena, builtinTypes, freeTy))
+        freeTy = follow(freeTy);
+
+    if (!get<FreeType>(freeTy))
+        return {freeTy, /*wasReplacedByGeneric*/ false};
 
     FreeType* ft = getMutable<FreeType>(freeTy);
     LUAU_ASSERT(ft);
@@ -915,24 +981,7 @@ GeneralizationResult<TypeId> generalizeType(
     else if (isPositive(params.polarity) && !hasUpperBound)
     {
         TypeId lb = follow(ft->lowerBound);
-        if (FFlag::LuauCollapseDirectBoundCycles)
-            removeType(arena, builtinTypes, lb, freeTy);
-        else
-        {
-            if (FreeType* lowerFree = getMutable<FreeType>(lb); lowerFree && lowerFree->upperBound == freeTy)
-            {
-                // If we are generalizing 'a in:
-                //
-                //  LO <: 'b <: 'a <: UP
-                //
-                // ... we can hold onto the bound UP and forward it to 'b.
-                TypeId upperBound = follow(ft->upperBound);
-                removeType(arena, builtinTypes, upperBound, freeTy);
-                lowerFree->upperBound = follow(upperBound);
-            }
-            else
-                removeType(arena, builtinTypes, lb, freeTy);
-        }
+        removeType(arena, builtinTypes, lb, freeTy);
 
         if (follow(lb) != freeTy)
             emplaceType<BoundType>(asMutable(freeTy), lb);
@@ -948,27 +997,10 @@ GeneralizationResult<TypeId> generalizeType(
     else
     {
         TypeId ub = follow(ft->upperBound);
-        // When LuauCollapseDirectBoundCycles is on, the pre-pass
-        // collapseDirectBoundCycleAt has already collapsed any 2-cycle here,
-        // so the forwarding branch below would never fire -- skip it.
-        if (FFlag::LuauCollapseDirectBoundCycles)
-            removeType(arena, builtinTypes, ub, freeTy);
-        else
-        {
-            if (FreeType* upperFree = getMutable<FreeType>(ub); upperFree && upperFree->lowerBound == freeTy)
-            {
-                // If we are generalizing 'a in:
-                //
-                //  LO <: 'a <: 'b <: UP
-                //
-                // ... we can hold onto the bound LO and forward it to 'b.
-                TypeId lowerBound = follow(ft->lowerBound);
-                removeType(arena, builtinTypes, lowerBound, freeTy);
-                upperFree->lowerBound = follow(lowerBound);
-            }
-            else
-                removeType(arena, builtinTypes, ub, freeTy);
-        }
+        // The pre-pass collapseDirectBoundCycleAt has already collapsed any
+        // 2-cycle here, so there is no neighbor bound to forward -- just
+        // strip the free type from the upper bound.
+        removeType(arena, builtinTypes, ub, freeTy);
 
         if (follow(ub) != freeTy)
             emplaceType<BoundType>(asMutable(freeTy), ub);
@@ -976,7 +1008,7 @@ GeneralizationResult<TypeId> generalizeType(
         {
             // If we have some free type:
             //
-            //  A <: 'b < C
+            //  A <: 'b <: C
             //
             // We can approximately generalize this to the intersection of its
             // bounds, taking care to avoid constructing a degenerate
@@ -1046,7 +1078,7 @@ std::optional<TypeId> generalize(
     NotNull<TypeArena> arena,
     NotNull<BuiltinTypes> builtinTypes,
     NotNull<Scope> scope,
-    NotNull<DenseHashSet<TypeId>> cachedTypes,
+    NotNull<DenseHashSet2<TypeId>> cachedTypes,
     TypeId ty,
     std::optional<TypeId> generalizationTarget
 )
@@ -1072,72 +1104,52 @@ std::optional<TypeId> generalize(
             functionTy->genericPacks.push_back(tp);
     };
 
-    if (FFlag::LuauCollapseDirectBoundCycles && !generalizationTarget)
+    if (!generalizationTarget)
         collapseFreeTypeCycles(arena, builtinTypes, fts.types);
 
-    if (FFlag::LuauCollapseDirectBoundCycles)
+    auto generalizeJustOne = [&](TypeId freeTy, const auto& params)
     {
-        auto generalizeJustOne = [&](TypeId freeTy, const auto& params)
-        {
-            if (!get<FreeType>(follow(freeTy)))
-                return GeneralizationResult<TypeId>{};
+        if (!get<FreeType>(follow(freeTy)))
+            return GeneralizationResult<TypeId>{};
 
-            GeneralizationResult<TypeId> res = generalizeType(arena, builtinTypes, scope, freeTy, params);
+        GeneralizationResult<TypeId> res = generalizeType(arena, builtinTypes, scope, freeTy, params);
 
-            if (res.resourceLimitsExceeded)
-                return res;
-
-            if (res && res.wasReplacedByGeneric)
-                pushGeneric(*res.result);
-
+        if (res.resourceLimitsExceeded)
             return res;
-        };
 
-        if (generalizationTarget)
+        if (res && res.wasReplacedByGeneric)
+            pushGeneric(*res.result);
+
+        return res;
+    };
+
+    if (generalizationTarget)
+    {
+        auto it = fts.types.find(*generalizationTarget);
+        if (it != fts.types.end())
         {
-            auto it = fts.types.find(*generalizationTarget);
-            if (it != fts.types.end())
-            {
-                const auto [freeTy, params] = *it;
-                auto res = generalizeJustOne(freeTy, params);
-                if (res.resourceLimitsExceeded)
-                    return std::nullopt;
-            }
-        }
-        else
-        {
-            for (const auto& [freeTy, params] : fts.types)
-            {
-                auto res = generalizeJustOne(freeTy, params);
-                if (res.resourceLimitsExceeded)
-                    return std::nullopt;
-            }
+            const auto [freeTy, params] = *it;
+            auto res = generalizeJustOne(freeTy, params);
+            if (res.resourceLimitsExceeded)
+                return std::nullopt;
         }
     }
     else
     {
         for (const auto& [freeTy, params] : fts.types)
         {
-            if (!generalizationTarget || freeTy == *generalizationTarget)
-            {
-                if (FFlag::LuauCollapseDirectBoundCycles && !get<FreeType>(follow(freeTy)))
-                    continue;
-
-                GeneralizationResult<TypeId> res = generalizeType(arena, builtinTypes, scope, freeTy, params);
-
-                if (res.resourceLimitsExceeded)
-                    return std::nullopt;
-
-                if (res && res.wasReplacedByGeneric)
-                    pushGeneric(*res.result);
-            }
+            auto res = generalizeJustOne(freeTy, params);
+            if (res.resourceLimitsExceeded)
+                return std::nullopt;
         }
     }
 
     for (TypeId unsealedTableTy : fts.unsealedTables)
     {
-        if (!generalizationTarget || unsealedTableTy == *generalizationTarget)
-            sealTable(scope, unsealedTableTy);
+        if (generalizationTarget && unsealedTableTy != *generalizationTarget)
+            continue;
+
+        sealTable(scope, unsealedTableTy);
     }
 
     for (const auto& [freePackId, params] : fts.typePacks)
@@ -1173,18 +1185,18 @@ struct GenericCounter : TypeVisitor
     // care about generics that are only referred to once. If a type is present
     // more than once, however, we don't care exactly how many times, so we also
     // track counts in our "seen set."
-    DenseHashMap<TypeId, size_t> seenCounts{nullptr};
+    DenseHashMap2<TypeId, size_t> seenCounts;
 
-    NotNull<DenseHashSet<TypeId>> cachedTypes;
-    DenseHashMap<TypeId, CounterState> generics{nullptr};
-    DenseHashMap<TypePackId, CounterState> genericPacks{nullptr};
+    NotNull<DenseHashSet2<TypeId>> cachedTypes;
+    DenseHashMap2<TypeId, CounterState> generics;
+    DenseHashMap2<TypePackId, CounterState> genericPacks;
 
     Polarity polarity = Polarity::Positive;
 
     int steps = 0;
     bool hitLimits = false;
 
-    explicit GenericCounter(NotNull<DenseHashSet<TypeId>> cachedTypes)
+    explicit GenericCounter(NotNull<DenseHashSet2<TypeId>> cachedTypes)
         : TypeVisitor("GenericCounter", /* skipBoundTypes */ true)
         , cachedTypes(cachedTypes)
     {
@@ -1315,7 +1327,7 @@ void pruneUnnecessaryGenerics(
     NotNull<TypeArena> arena,
     NotNull<BuiltinTypes> builtinTypes,
     NotNull<Scope> scope,
-    NotNull<DenseHashSet<TypeId>> cachedTypes,
+    NotNull<DenseHashSet2<TypeId>> cachedTypes,
     TypeId ty
 )
 {
@@ -1373,7 +1385,7 @@ void pruneUnnecessaryGenerics(
     }
 
     // Remove duplicates and types that aren't actually generics.
-    DenseHashSet<TypeId> seen{nullptr};
+    DenseHashSet2<TypeId> seen;
     auto it = std::remove_if(
         functionTy->generics.begin(),
         functionTy->generics.end(),
@@ -1408,7 +1420,7 @@ void pruneUnnecessaryGenerics(
     }
 
 
-    DenseHashSet<TypePackId> seen2{nullptr};
+    DenseHashSet2<TypePackId> seen2;
     auto it2 = std::remove_if(
         functionTy->genericPacks.begin(),
         functionTy->genericPacks.end(),

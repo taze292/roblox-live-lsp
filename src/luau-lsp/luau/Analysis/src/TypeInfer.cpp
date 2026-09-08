@@ -223,7 +223,7 @@ TypeChecker::TypeChecker(const ScopePtr& globalScope, ModuleResolver* resolver, 
     , anyTypePack(builtinTypes->anyTypePack)
     , neverTypePack(builtinTypes->neverTypePack)
     , uninhabitableTypePack(builtinTypes->uninhabitableTypePack)
-    , duplicateTypeAliases{{false, {}}}
+    , duplicateTypeAliases{}
 {
 }
 
@@ -246,10 +246,10 @@ ModulePtr TypeChecker::checkWithoutRecursionCheck(const SourceModule& module, Mo
     LUAU_TIMETRACE_ARGUMENT("module", module.name.c_str());
     LUAU_TIMETRACE_ARGUMENT("name", module.humanReadableName.c_str());
 
-    currentModule.reset(new Module);
+    currentModule = std::make_shared<Module>(std::make_shared<TypeArena>());
     currentModule->name = module.name;
     currentModule->humanReadableName = module.humanReadableName;
-    currentModule->internalTypes.owningModule = currentModule.get();
+    currentModule->internalTypes->owningModule = currentModule.get();
     currentModule->interfaceTypes.owningModule = currentModule.get();
     currentModule->type = module.type;
     currentModule->allocator = module.allocator;
@@ -257,7 +257,7 @@ ModulePtr TypeChecker::checkWithoutRecursionCheck(const SourceModule& module, Mo
     currentModule->root = module.root;
 
     iceHandler->moduleName = module.name;
-    normalizer.arena = &currentModule->internalTypes;
+    normalizer.arena = currentModule->internalTypes.get();
 
     unifierState.counters.recursionLimit = FInt::LuauTypeInferRecursionLimit;
     unifierState.counters.iterationLimit = unifierIterationLimit ? *unifierIterationLimit : FInt::LuauTypeInferIterationLimit;
@@ -308,7 +308,7 @@ ModulePtr TypeChecker::checkWithoutRecursionCheck(const SourceModule& module, Mo
 
     currentModule->clonePublicInterface(builtinTypes, *iceHandler, SolverMode::Old);
 
-    freeze(currentModule->internalTypes);
+    freeze(*currentModule->internalTypes);
     freeze(currentModule->interfaceTypes);
 
     // Clear unifier cache since it's keyed off internal typeArguments that get deallocated
@@ -874,7 +874,7 @@ ControlFlow TypeChecker::check(const ScopePtr& scope, const AstStatReturn& retur
         }
     }
 
-    Demoter demoter{&currentModule->internalTypes, builtinTypes};
+    Demoter demoter{currentModule->internalTypes.get(), builtinTypes};
     demoter.demote(expectedTypes);
 
     TypePackId retPack = checkExprList(scope, return_.location, return_.list, false, {}, expectedTypes).type;
@@ -902,12 +902,12 @@ ErrorVec TypeChecker::tryUnify_(Id subTy, Id superTy, const ScopePtr& scope, con
     Unifier state = mkUnifier(scope, location);
 
     if (FFlag::DebugLuauFreezeDuringUnification)
-        freeze(currentModule->internalTypes);
+        freeze(*currentModule->internalTypes);
 
     state.tryUnify(subTy, superTy);
 
     if (FFlag::DebugLuauFreezeDuringUnification)
-        unfreeze(currentModule->internalTypes);
+        unfreeze(*currentModule->internalTypes);
 
     if (state.errors.empty())
         state.log.commit();
@@ -1478,7 +1478,7 @@ ControlFlow TypeChecker::check(const ScopePtr& scope, TypeId ty, const ScopePtr&
 
         checkFunctionBody(funScope, ty, *function.func);
 
-        InplaceDemoter demoter{funScope->level, &currentModule->internalTypes};
+        InplaceDemoter demoter{funScope->level, currentModule->internalTypes.get()};
         demoter.traverse(ty);
 
         if (ttv && ttv->state != TableState::Sealed)
@@ -1562,7 +1562,7 @@ ControlFlow TypeChecker::check(const ScopePtr& scope, const AstStatTypeAlias& ty
     {
         // If the table is already named and we want to rename the type function, we have to bind new alias to a copy
         // Additionally, we can't modify typeArguments that come from other modules
-        if (ttv->name || follow(ty)->owningArena != &currentModule->internalTypes)
+        if (ttv->name || follow(ty)->owningArena != currentModule->internalTypes.get())
         {
             bool sameTys = std::equal(
                 ttv->instantiatedTypeParams.begin(),
@@ -1619,7 +1619,7 @@ ControlFlow TypeChecker::check(const ScopePtr& scope, const AstStatTypeAlias& ty
     else if (auto mtv = getMutable<MetatableType>(follow(ty)))
     {
         // We can't modify typeArguments that come from other modules
-        if (follow(ty)->owningArena == &currentModule->internalTypes)
+        if (follow(ty)->owningArena == currentModule->internalTypes.get())
             mtv->syntheticName = name;
     }
 
@@ -2571,7 +2571,7 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
         if (get<AnyType>(operandType) || get<ErrorType>(operandType) || get<NeverType>(operandType))
             return WithPredicate{numberType};
 
-        DenseHashSet<TypeId> seen{nullptr};
+        DenseHashSet2<TypeId> seen;
 
         if (typeCouldHaveMetatable(operandType))
         {
@@ -2812,7 +2812,7 @@ TypeId TypeChecker::checkRelationalOperation(
             //
             // eg it is okay to compare string? == number? because the two typeArguments
             // have nil in common, but string == number is not allowed.
-            std::optional<bool> eqTestResult = areEqComparable(NotNull{&currentModule->internalTypes}, NotNull{&normalizer}, lhsType, rhsType);
+            std::optional<bool> eqTestResult = areEqComparable(NotNull{currentModule->internalTypes.get()}, NotNull{&normalizer}, lhsType, rhsType);
             if (!eqTestResult)
             {
                 reportErrorCodeTooComplex(expr.location);
@@ -3727,7 +3727,7 @@ TypeId TypeChecker::checkLValueBinding(const ScopePtr& scope, const AstExprIndex
 
         if (value)
         {
-            DenseHashSet<TypeId> propTypes{{}};
+            DenseHashSet2<TypeId> propTypes;
 
             for (auto table : tableTypes)
             {
@@ -3768,7 +3768,7 @@ TypeId TypeChecker::checkLValueBinding(const ScopePtr& scope, const AstExprIndex
             }
         }
 
-        DenseHashSet<TypeId> resultTypes{{}};
+        DenseHashSet2<TypeId> resultTypes;
 
         for (auto table : tableTypes)
         {
@@ -4511,9 +4511,7 @@ WithPredicate<TypePackId> TypeChecker::checkExprPackHelper(const ScopePtr& scope
             functionType = *propTy;
             actualFunctionType = instantiate(
                 scope,
-                expr.typeArguments.size
-                    ? instantiateTypeParameters(scope, functionType, expr.typeArguments, expr.func, expr.location)
-                    : functionType,
+                expr.typeArguments.size ? instantiateTypeParameters(scope, functionType, expr.typeArguments, expr.func, expr.location) : functionType,
                 expr.func->location
             );
         }
@@ -4662,7 +4660,7 @@ std::vector<std::optional<TypeId>> TypeChecker::getExpectedTypesForCall(const st
         }
     }
 
-    Demoter demoter{&currentModule->internalTypes, builtinTypes};
+    Demoter demoter{currentModule->internalTypes.get(), builtinTypes};
     demoter.demote(expectedTypes);
 
     return expectedTypes;
@@ -5283,7 +5281,7 @@ TypeId TypeChecker::instantiate(const ScopePtr& scope, TypeId ty, Location locat
 
     std::optional<TypeId> instantiated;
 
-    reusableInstantiation.resetState(log, &currentModule->internalTypes, builtinTypes, scope->level, /*scope*/ nullptr);
+    reusableInstantiation.resetState(log, currentModule->internalTypes.get(), builtinTypes, scope->level, /*scope*/ nullptr);
 
     if (instantiationChildLimit)
         reusableInstantiation.childLimit = *instantiationChildLimit;
@@ -5301,7 +5299,7 @@ TypeId TypeChecker::instantiate(const ScopePtr& scope, TypeId ty, Location locat
 
 TypeId TypeChecker::anyify(const ScopePtr& scope, TypeId ty, Location location)
 {
-    Anyification anyification{&currentModule->internalTypes, scope, builtinTypes, iceHandler, anyType, anyTypePack};
+    Anyification anyification{currentModule->internalTypes.get(), scope, builtinTypes, iceHandler, anyType, anyTypePack};
     std::optional<TypeId> any = anyification.substitute(ty);
     if (anyification.normalizationTooComplex)
         reportError(location, NormalizationTooComplex{});
@@ -5316,7 +5314,7 @@ TypeId TypeChecker::anyify(const ScopePtr& scope, TypeId ty, Location location)
 
 TypePackId TypeChecker::anyify(const ScopePtr& scope, TypePackId ty, Location location)
 {
-    Anyification anyification{&currentModule->internalTypes, scope, builtinTypes, iceHandler, anyType, anyTypePack};
+    Anyification anyification{currentModule->internalTypes.get(), scope, builtinTypes, iceHandler, anyType, anyTypePack};
     std::optional<TypePackId> any = anyification.substitute(ty);
     if (any.has_value())
         return *any;
@@ -5523,7 +5521,7 @@ TypeId TypeChecker::freshType(const ScopePtr& scope)
 
 TypeId TypeChecker::freshType(TypeLevel level)
 {
-    return currentModule->internalTypes.freshType(builtinTypes, level);
+    return currentModule->internalTypes->freshType(builtinTypes, level);
 }
 
 TypeId TypeChecker::singletonType(bool value)
@@ -5534,7 +5532,7 @@ TypeId TypeChecker::singletonType(bool value)
 TypeId TypeChecker::singletonType(std::string value)
 {
     // TODO: cache singleton typeArguments
-    return currentModule->internalTypes.addType(Type(SingletonType(StringSingleton{std::move(value)})));
+    return currentModule->internalTypes->addType(Type(SingletonType(StringSingleton{std::move(value)})));
 }
 
 TypeId TypeChecker::errorRecoveryType(const ScopePtr& scope)
@@ -5603,12 +5601,12 @@ std::pair<std::optional<TypeId>, bool> TypeChecker::pickTypesFromSense(TypeId ty
 
 TypeId TypeChecker::addTV(Type&& tv)
 {
-    return currentModule->internalTypes.addType(std::move(tv));
+    return currentModule->internalTypes->addType(std::move(tv));
 }
 
 TypePackId TypeChecker::addTypePack(TypePackVar&& tv)
 {
-    return currentModule->internalTypes.addTypePack(std::move(tv));
+    return currentModule->internalTypes->addTypePack(std::move(tv));
 }
 
 TypePackId TypeChecker::addTypePack(TypePack&& tp)
@@ -5779,7 +5777,7 @@ TypeId TypeChecker::resolveTypeWorker(const ScopePtr& scope, const AstType& anno
         if (notEnoughParameters && hasDefaultParameters)
         {
             // 'applyTypeFunction' is used to substitute default typeArguments that reference previous generic typeArguments
-            ApplyTypeFunction applyTypeFunction{&currentModule->internalTypes};
+            ApplyTypeFunction applyTypeFunction{currentModule->internalTypes.get()};
 
             for (size_t i = 0; i < typesProvided; ++i)
                 applyTypeFunction.typeArguments[tf->typeParams[i].ty] = typeParams[i];
@@ -6095,7 +6093,7 @@ TypeId TypeChecker::instantiateTypeFun(
     if (tf.typeParams.empty() && tf.typePackParams.empty())
         return tf.type;
 
-    ApplyTypeFunction applyTypeFunction{&currentModule->internalTypes};
+    ApplyTypeFunction applyTypeFunction{currentModule->internalTypes.get()};
 
     for (size_t i = 0; i < tf.typeParams.size(); ++i)
         applyTypeFunction.typeArguments[tf.typeParams[i].ty] = typeParams[i];

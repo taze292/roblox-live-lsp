@@ -5,6 +5,8 @@
 #include "Luau/TypeInfer.h"
 #include "LSP/Workspace.hpp"
 
+LUAU_FASTFLAG(LuauCyclicRequireTypeInference)
+
 namespace
 {
 struct LocalInitializerFinder final : Luau::AstVisitor
@@ -40,7 +42,7 @@ static Luau::AstExpr* unwrap(Luau::AstExpr* expression)
 }
 
 static std::optional<std::string> constantString(
-    const Luau::Module& module, Luau::AstExpr* expression, std::unordered_set<Luau::AstLocal*>& visiting)
+    Luau::AstStatBlock* root, Luau::AstExpr* expression, std::unordered_set<Luau::AstLocal*>& visiting)
 {
     expression = unwrap(expression);
     if (auto string = expression->as<Luau::AstExprConstantString>())
@@ -48,8 +50,8 @@ static std::optional<std::string> constantString(
 
     if (auto binary = expression->as<Luau::AstExprBinary>(); binary && binary->op == Luau::AstExprBinary::Concat)
     {
-        auto left = constantString(module, binary->left, visiting);
-        auto right = constantString(module, binary->right, visiting);
+        auto left = constantString(root, binary->left, visiting);
+        auto right = constantString(root, binary->right, visiting);
         if (left && right)
             return *left + *right;
     }
@@ -57,18 +59,18 @@ static std::optional<std::string> constantString(
     if (auto local = expression->as<Luau::AstExprLocal>(); local && visiting.insert(local->local).second)
     {
         LocalInitializerFinder finder(local->local);
-        module.root->visit(&finder);
-        auto result = finder.value ? constantString(module, finder.value, visiting) : std::nullopt;
+        root->visit(&finder);
+        auto result = finder.value ? constantString(root, finder.value, visiting) : std::nullopt;
         visiting.erase(local->local);
         return result;
     }
     return std::nullopt;
 }
 
-static std::optional<std::string> constantString(const Luau::Module& module, Luau::AstExpr* expression)
+static std::optional<std::string> constantString(Luau::AstStatBlock* root, Luau::AstExpr* expression)
 {
     std::unordered_set<Luau::AstLocal*> visiting;
-    return constantString(module, expression, visiting);
+    return constantString(root, expression, visiting);
 }
 
 static bool isRequestFunction(Luau::AstExpr* expression)
@@ -115,9 +117,11 @@ static Luau::TypeId makeLoaderType(Luau::TypeArena& arena, Luau::TypeId result)
 struct MagicRemoteLoadstring final : Luau::MagicFunction
 {
     RobloxPlatform* platform;
+    Luau::Frontend* frontend;
 
-    explicit MagicRemoteLoadstring(RobloxPlatform* platform)
+    MagicRemoteLoadstring(RobloxPlatform* platform, Luau::Frontend* frontend)
         : platform(platform)
+        , frontend(frontend)
     {
     }
 
@@ -126,11 +130,11 @@ struct MagicRemoteLoadstring final : Luau::MagicFunction
     {
         if (call.args.size < 1)
             return std::nullopt;
-        auto request = platform->parseRemoteTypeRequest(*typeChecker.currentModule, call.args.data[0]);
+        auto request = platform->parseRemoteTypeRequest(typeChecker.currentModule->root, call.args.data[0]);
         if (!request)
             return std::nullopt;
 
-        Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+        Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
         Luau::TypeId result;
         if (auto moduleName = platform->getRemoteTypeModule(*request))
             result = typeChecker.checkRequire(scope, Luau::ModuleInfo{*moduleName}, call.location);
@@ -147,17 +151,29 @@ struct MagicRemoteLoadstring final : Luau::MagicFunction
     {
         if (context.callSite->args.size < 1)
             return false;
-        auto request = platform->parseRemoteTypeRequest(*context.solver->module, context.callSite->args.data[0]);
+        const auto& origin = FFlag::LuauCyclicRequireTypeInference ? *context.constraint->moduleName : context.solver->module->name;
+        auto root = context.solver->module->root;
+        if (FFlag::LuauCyclicRequireTypeInference)
+        {
+            // One solver may now check several cyclic modules; use this call's source, not the representative module.
+            auto source = frontend ? frontend->getSourceModule(origin) : nullptr;
+            if (!source)
+                return false;
+            root = source->root;
+        }
+        auto request = platform->parseRemoteTypeRequest(root, context.callSite->args.data[0]);
         if (!request)
             return false;
 
         Luau::TypeId result;
         if (auto moduleName = platform->getRemoteTypeModule(*request))
-            result = context.solver->resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location);
+            result = FFlag::LuauCyclicRequireTypeInference
+                         ? context.solver->resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location, *context.constraint->moduleName)
+                         : context.solver->DEPRECATED_resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location);
         else
         {
             result = makeDeferredRemoteType(*context.solver->arena, *context.solver->builtinTypes, request->id);
-            if (!platform->isRemoteTypeModule(context.solver->module->name))
+            if (!platform->isRemoteTypeModule(origin))
                 platform->requestRemoteType(*request);
         }
         asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(
@@ -167,7 +183,7 @@ struct MagicRemoteLoadstring final : Luau::MagicFunction
 };
 } // namespace
 
-std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Luau::Module& module, Luau::AstExpr* expression)
+std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(Luau::AstStatBlock* root, Luau::AstExpr* expression)
 {
     if (!remoteTypesEnabled)
         return std::nullopt;
@@ -181,7 +197,7 @@ std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Lu
                          index->index == "HttpPostAsync") &&
             call->args.size >= 1)
         {
-            auto url = constantString(module, call->args.data[0]);
+            auto url = constantString(root, call->args.data[0]);
             if (!url)
                 return std::nullopt;
             request.url = *url;
@@ -189,7 +205,7 @@ std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Lu
             {
                 request.method = "POST";
                 if (call->args.size >= 2)
-                    request.body = constantString(module, call->args.data[1]);
+                    request.body = constantString(root, call->args.data[1]);
             }
         }
     }
@@ -199,7 +215,7 @@ std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Lu
         requestCall = unwrap(body->expr)->as<Luau::AstExprCall>();
     else if (auto body = expression->as<Luau::AstExprIndexExpr>())
     {
-        auto key = constantString(module, body->index);
+        auto key = constantString(root, body->index);
         if (key && *key == "Body")
             requestCall = unwrap(body->expr)->as<Luau::AstExprCall>();
     }
@@ -212,21 +228,21 @@ std::optional<RemoteTypeRequest> RobloxPlatform::parseRemoteTypeRequest(const Lu
         auto urlExpr = options->getRecord("Url");
         if (!urlExpr)
             urlExpr = options->getRecord("URL");
-        auto url = urlExpr ? constantString(module, *urlExpr) : std::nullopt;
+        auto url = urlExpr ? constantString(root, *urlExpr) : std::nullopt;
         if (!url)
             return std::nullopt;
         request.url = *url;
         if (auto method = options->getRecord("Method"))
-            request.method = constantString(module, *method).value_or("GET");
+            request.method = constantString(root, *method).value_or("GET");
         if (auto body = options->getRecord("Body"))
-            request.body = constantString(module, *body);
+            request.body = constantString(root, *body);
         if (auto headers = options->getRecord("Headers"))
             if (auto table = unwrap(*headers)->as<Luau::AstExprTable>())
                 for (const auto& item : table->items)
                     if (item.key)
                     {
-                        auto name = constantString(module, item.key);
-                        auto value = constantString(module, item.value);
+                        auto name = constantString(root, item.key);
+                        auto value = constantString(root, item.value);
                         if (name && value)
                             request.headers[*name] = *value;
                     }
@@ -260,7 +276,7 @@ bool RobloxPlatform::hasRemoteTypeRequest(const Luau::Module& module)
                 return false;
             auto global = unwrap(call->func)->as<Luau::AstExprGlobal>();
             found = global && global->name == "loadstring" && call->args.size >= 1 &&
-                    platform->parseRemoteTypeRequest(module, call->args.data[0]).has_value();
+                    platform->parseRemoteTypeRequest(module.root, call->args.data[0]).has_value();
             return !found;
         }
     } finder{this, module};
@@ -481,7 +497,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicInstanceIsA::handleOld
 
     auto type = Luau::follow(tfun->type);
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
     Luau::TypePackId booleanPack = arena.addTypePack({typeChecker.booleanType});
     return Luau::WithPredicate<Luau::TypePackId>{booleanPack, {Luau::IsAPredicate{std::move(*lvalue), expr.location, type}}};
 }
@@ -499,8 +515,14 @@ bool MagicInstanceIsA::infer(const Luau::MagicFunctionCallContext& context)
     std::string className(str->value.data, str->value.size);
     std::optional<Luau::TypeFun> tfun = context.solver->rootScope->lookupType(className);
     if (!tfun)
-        context.solver->reportError(
-            Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
+    {
+        if (FFlag::LuauCyclicRequireTypeInference)
+            context.solver->reportError(
+                Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, context.callSite->args.data[0]->location, *context.constraint->moduleName);
+        else
+            context.solver->DEPRECATED_reportError(
+                Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
+    }
 
     return false;
 }
@@ -543,7 +565,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicInstanceClone::handleO
     if (!index)
         return std::nullopt;
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
     auto instanceType = typeChecker.checkExpr(scope, *index->expr);
     return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({instanceType.type})};
 }
@@ -577,7 +599,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicInstanceFromExisting::
     if (expr.args.size < 1)
         return std::nullopt;
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
     auto instanceType = typeChecker.checkExpr(scope, *expr.args.data[0]);
     return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({instanceType.type})};
 }
@@ -625,7 +647,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicInstanceFindFirstXWhic
 
     auto type = Luau::follow(tfun->type);
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
     Luau::TypeId nillableClass = Luau::makeOption(typeChecker.builtinTypes, arena, type);
     return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({nillableClass})};
 }
@@ -643,7 +665,10 @@ bool MagicInstanceFindFirstXWhichIsA::infer(const Luau::MagicFunctionCallContext
     std::optional<Luau::TypeFun> tfun = context.solver->rootScope->lookupType(className);
     if (!tfun || !tfun->typeParams.empty() || !tfun->typePackParams.empty())
     {
-        context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location);
+        if (FFlag::LuauCyclicRequireTypeInference)
+            context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location, *context.constraint->moduleName);
+        else
+            context.solver->DEPRECATED_reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location);
         return false;
     }
 
@@ -689,7 +714,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicEnumItemIsA::handleOld
 
     auto type = Luau::follow(tfun->type);
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
     Luau::TypePackId booleanPack = arena.addTypePack({typeChecker.booleanType});
     return Luau::WithPredicate<Luau::TypePackId>{booleanPack, {Luau::IsAPredicate{std::move(*lvalue), expr.location, type}}};
 }
@@ -707,8 +732,14 @@ bool MagicEnumItemIsA::infer(const Luau::MagicFunctionCallContext& context)
     std::string enumItem(str->value.data, str->value.size);
     std::optional<Luau::TypeFun> tfun = context.constraint->scope->lookupImportedType("Enum", enumItem);
     if (!tfun)
-        context.solver->reportError(
-            Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{enumItem, Luau::UnknownSymbol::Type}});
+    {
+        if (FFlag::LuauCyclicRequireTypeInference)
+            context.solver->reportError(
+                Luau::UnknownSymbol{enumItem, Luau::UnknownSymbol::Type}, context.callSite->args.data[0]->location, *context.constraint->moduleName);
+        else
+            context.solver->DEPRECATED_reportError(
+                Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{enumItem, Luau::UnknownSymbol::Type}});
+    }
 
     return false;
 }
@@ -796,7 +827,11 @@ bool MagicInstancePropertyCheck::infer(const Luau::MagicFunctionCallContext& con
     std::string property(str->value.data, str->value.size);
     if (!Luau::lookupExternTypeProp(ctv, property))
     {
-        context.solver->reportError(Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownProperty{*selfTy, property}});
+        if (FFlag::LuauCyclicRequireTypeInference)
+            context.solver->reportError(
+                Luau::UnknownProperty{*selfTy, property}, context.callSite->args.data[0]->location, *context.constraint->moduleName);
+        else
+            context.solver->DEPRECATED_reportError(Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownProperty{*selfTy, property}});
     }
 
     return false;
@@ -858,10 +893,10 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicQueryDescendants::hand
             typeChecker.reportError(Luau::TypeError{expr.args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
             return std::nullopt;
         }
-        classTypes.push_back(makeSelectorType(match, Luau::follow(tfun->type), typeChecker.globalScope, typeChecker.currentModule->internalTypes));
+        classTypes.push_back(makeSelectorType(match, Luau::follow(tfun->type), typeChecker.globalScope, *typeChecker.currentModule->internalTypes));
     }
 
-    Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+    Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
 
     Luau::TypeId elementType;
     if (classTypes.size() == 1)
@@ -898,7 +933,10 @@ bool MagicQueryDescendants::infer(const Luau::MagicFunctionCallContext& context)
         std::optional<Luau::TypeFun> tfun = context.solver->rootScope->lookupType(className);
         if (!tfun || !tfun->typeParams.empty() || !tfun->typePackParams.empty())
         {
-            context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location);
+            if (FFlag::LuauCyclicRequireTypeInference)
+                context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location, *context.constraint->moduleName);
+            else
+                context.solver->DEPRECATED_reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, str->location);
             return false;
         }
         classTypes.push_back(
@@ -979,7 +1017,7 @@ std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicTypeLookup::handleOldS
 
             auto type = Luau::follow(tfun->type);
 
-            Luau::TypeArena& arena = typeChecker.currentModule->internalTypes;
+            Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
             Luau::TypePackId classTypePack = arena.addTypePack({type});
             return Luau::WithPredicate<Luau::TypePackId>{classTypePack};
         }
@@ -1005,8 +1043,12 @@ bool MagicTypeLookup::infer(const Luau::MagicFunctionCallContext& context)
             std::optional<Luau::TypeFun> tfun = context.solver->rootScope->lookupType(className);
             if (!tfun || !tfun->typeParams.empty() || !tfun->typePackParams.empty())
             {
-                context.solver->reportError(
-                    Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
+                if (FFlag::LuauCyclicRequireTypeInference)
+                    context.solver->reportError(Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}, context.callSite->args.data[0]->location,
+                        *context.constraint->moduleName);
+                else
+                    context.solver->DEPRECATED_reportError(
+                        Luau::TypeError{context.callSite->args.data[0]->location, Luau::UnknownSymbol{className, Luau::UnknownSymbol::Type}});
                 return false;
             }
 
@@ -1017,8 +1059,12 @@ bool MagicTypeLookup::infer(const Luau::MagicFunctionCallContext& context)
         }
         else
         {
-            context.solver->reportError(
-                Luau::TypeError{context.callSite->args.data[0]->location, Luau::GenericError{errorMessagePrefix + " '" + className + "'"}});
+            if (FFlag::LuauCyclicRequireTypeInference)
+                context.solver->reportError(Luau::GenericError{errorMessagePrefix + " '" + className + "'"},
+                    context.callSite->args.data[0]->location, *context.constraint->moduleName);
+            else
+                context.solver->DEPRECATED_reportError(
+                    Luau::TypeError{context.callSite->args.data[0]->location, Luau::GenericError{errorMessagePrefix + " '" + className + "'"}});
         }
     }
 
@@ -1047,7 +1093,7 @@ static void attachTagSafe(Luau::TableType::Props& props, const char* property, c
 void RobloxPlatform::mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata)
 {
     if (auto loadstring = globals.globalScope->lookup(Luau::AstName("loadstring")); loadstring && Luau::is<Luau::FunctionType>(*loadstring))
-        Luau::attachMagicFunction(*loadstring, std::make_shared<MagicRemoteLoadstring>(this));
+        Luau::attachMagicFunction(*loadstring, std::make_shared<MagicRemoteLoadstring>(this, workspaceFolder ? &workspaceFolder->frontend : nullptr));
 
     // HACK: Mark "debug" using `@luau` symbol instead
     if (auto it = globals.globalScope->bindings.find(Luau::AstName("debug")); it != globals.globalScope->bindings.end())
