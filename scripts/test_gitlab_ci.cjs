@@ -29,6 +29,9 @@ for (const name of ["publish_gitlab_release", "publish_openvsx"]) {
 }
 assert(read("scripts/build_and_package.sh").includes('--target "$TARGET"'));
 assert(read("scripts/build_and_package.ps1").includes("--target win32-x64"));
+assert(!ci.package_windows.script.join("\n").includes("src/dm-reader"));
+assert(!read("scripts/build_and_package.ps1").includes("src/dm-reader"));
+assert(read("src/luau-lsp/editors/code/.vscodeignore").split("\n").includes("bin/external.exe"));
 const windowsSetup = ci.package_windows.before_script.join("\n");
 assert(windowsSetup.includes("https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip"));
 assert(windowsSetup.includes("Get-FileHash $nodeArchive -Algorithm SHA256"));

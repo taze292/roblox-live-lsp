@@ -53,7 +53,7 @@ npm run lint
 
 The executor provider starts a local HTTP relay. The LAN option listens on all network interfaces, so only use it on a trusted network and never expose its port to the public internet. Review executor scripts before running them.
 
-The external provider is Windows-only and reads the Roblox process from external memory. See [its documentation](src/dm-reader/README.md) before enabling it.
+The external provider is built into the Windows language server and reads the Roblox process from external memory.
 
 ## Upstream and license
 

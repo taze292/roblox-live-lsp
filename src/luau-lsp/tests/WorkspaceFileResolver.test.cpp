@@ -9,6 +9,35 @@
 
 TEST_SUITE_BEGIN("WorkspaceFileResolverTests");
 
+TEST_CASE_FIXTURE(Fixture, "resolveModule preserves live LocalPlayer paths")
+{
+    loadSourcemap(R"({
+        "name": "Game", "className": "DataModel", "children": [{
+            "name": "Players", "className": "Players", "children": [{
+                "name": "LocalPlayer", "className": "Player", "children": [
+                    {"name": "PlayerScripts", "className": "PlayerScripts"},
+                    {"name": "PlayerGui", "className": "PlayerGui"},
+                    {"name": "StarterGear", "className": "StarterGear"}
+                ]
+            }]
+        }]
+    })");
+
+    for (const auto* container : {"PlayerScripts", "PlayerGui", "StarterGear"})
+    {
+        Luau::ModuleInfo context{std::string("game/Players/LocalPlayer/") + container};
+        for (const auto* expression : {"node.PlayerModule", "node[\"PlayerModule\"]", "node:WaitForChild(\"PlayerModule\")",
+                 "node:FindFirstChild(\"PlayerModule\")"})
+        {
+            auto block = parse(std::string("local module = ") + expression);
+            auto local = block->body.data[0]->as<Luau::AstStatLocal>();
+            auto resolved = workspace.fileResolver.resolveModule(&context, local->values.data[0], workspace.limits);
+            REQUIRE(resolved);
+            CHECK_EQ(resolved->name, context.name + "/PlayerModule");
+        }
+    }
+}
+
 TEST_CASE("resolveModule handles LocalPlayer PlayerScripts")
 {
     Luau::TypeCheckLimits limits;

@@ -12,7 +12,6 @@ test.luau
 /dist/
 /.npm/
 
-src/dm-reader/build/
 src/luau-lsp/build/
 src/luau-lsp/editors/code/.vscode-test/
 src/luau-lsp/editors/code/bin/

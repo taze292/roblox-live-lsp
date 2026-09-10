@@ -27,7 +27,6 @@ static bool isAbsolutePath(const std::string& path)
     return false;
 }
 
-
 #include <random>
 
 static std::string generate_uuid() {
@@ -35,7 +34,7 @@ static std::string generate_uuid() {
     static std::mt19937 gen(rd());
     static std::uniform_int_distribution<> dis(0, 15);
     static std::uniform_int_distribution<> dis2(8, 11);
-    
+
     const char* v = "0123456789abcdef";
     std::string res;
     for (int i = 0; i < 36; ++i) {
@@ -52,43 +51,73 @@ static std::string generate_uuid() {
     return res;
 }
 
-// Boost-style hash combine for order-dependent hashing
 static inline void hash_combine(size_t& seed, size_t value) {
     seed ^= value + 0x9e3779b9 + (seed << 6) + (seed >> 2);
 }
 
-// Cache: instance addr → (bytecodeHash, stubPath) — avoids re-decompressing unchanged scripts
 static std::unordered_map<uintptr_t, std::pair<size_t, std::string>> g_stubCache;
+
+static bool discover_bytecode_offsets(const RBXInstance& dm) {
+    auto packages = dm.FindFirstChildOfClass("CorePackages");
+    for (const char* name : {"Workspace", "Packages"}) {
+        if (!packages) return false;
+        packages = packages->FindFirstChild(name);
+    }
+    if (!packages) return false;
+    auto core = packages->FindFirstChild("UserLib");
+    if (!core || core->ClassName() != "ModuleScript") return false;
+
+    unsigned checked = 0;
+    for (const auto& other : packages->GetChildren()) {
+        if (other.addr == core->addr || other.ClassName() != "ModuleScript") continue;
+        try {
+            if (bc::decode_and_parse(core->RawBytecode()) && bc::decode_and_parse(other.RawBytecode()))
+                return true;
+        } catch (const std::exception&) {}
+
+        if (auto layout = find_module_bytecode_layout(*core, other)) {
+            g_offsets["ModuleScript"]["ByteCode"] = layout->first;
+            g_offsets["ByteCode"]["Pointer"] = layout->second;
+            g_offsets["ByteCode"]["Size"] = layout->second + 0x10;
+            std::cerr << "[External] Discovered ModuleScript bytecode offsets using UserLib and " << other.Name()
+                      << ": module=" << layout->first << ", data=" << layout->second
+                      << ", size=" << layout->second + 0x10 << "\n";
+            return true;
+        }
+        if (++checked == 8) break;
+    }
+    if (!checked) return false;
+    std::cerr << "[External] No unique bytecode layout shared by CorePackages modules\n";
+    return true;
+}
 
 static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocator<PluginNode>& alloc, const std::string& stubDir, const std::string& nameOverride, const std::string& sessionUuid, size_t& outHash) {
     std::string name = nameOverride.empty() ? inst.Name() : nameOverride;
     std::string className = inst.ClassName();
-    
-    // Skip building CorePackages entirely since they bloat the LSP tree and autocomplete
+
     if (className == "CorePackages") {
         return nullptr;
     }
-    
+
     std::vector<std::string> filePaths;
-    
-    // Generate stubs for ModuleScripts
+
     if (!stubDir.empty() && className == "ModuleScript" && !inst.is_under_core_gui_or_packages()) {
         try {
             auto raw_bytes = inst.RawBytecode();
             if (!raw_bytes.empty()) {
-                // Hash bytecode to check stub cache
+
                 size_t bcHash = 0;
                 for (size_t i = 0; i < raw_bytes.size(); i += 64) {
                     hash_combine(bcHash, std::hash<uint8_t>{}(raw_bytes[i]));
                 }
                 hash_combine(bcHash, raw_bytes.size());
-                
+
                 auto cacheIt = g_stubCache.find(inst.addr);
                 if (cacheIt != g_stubCache.end() && cacheIt->second.first == bcHash) {
-                    // Cache hit — reuse existing stub path
+
                     filePaths.push_back(cacheIt->second.second);
                 } else {
-                    // Cache miss — generate stub and cache it
+
                     std::string stub_path = stub::process_module_script(raw_bytes, name, inst.addr, stubDir);
                     if (!stub_path.empty()) {
                         std::filesystem::path p(stub_path);
@@ -99,16 +128,14 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
                 }
             }
         } catch (...) {
-            // Ignore stub errors
+
         }
     }
-    
-    // Virtual script paths
+
     if (className == "LocalScript" || className == "Script" || className == "ModuleScript") {
         filePaths.push_back("internal://" + sessionUuid + "/" + inst.GetFullName());
     }
-    
-    // Local stub paths fallback
+
     if (!stubDir.empty()) {
         std::string expectedStub = stubDir + "/" + name;
         if (className == "ModuleScript") {
@@ -128,9 +155,9 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
             }
         }
     }
-    
+
     std::vector<PluginNode*> children;
-    
+
     if (className == "Players") {
         for (auto& child : inst.GetChildren()) {
             size_t childHash = 0;
@@ -166,18 +193,13 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
             if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
     }
-    
-    // Include this node's identity in the hash
+
     hash_combine(outHash, std::hash<std::string>{}(name));
     hash_combine(outHash, std::hash<std::string>{}(className));
     hash_combine(outHash, children.size());
-    
+
     return alloc.allocate(PluginNode{name, className, "", filePaths, children, true});
 }
-
-
-
-
 
 #include <tlhelp32.h>
 
@@ -207,16 +229,17 @@ static int findRobloxPid() {
 void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProcessInfo& processInfo) {
     stopPolling(workspace);
     g_stopPolling = false;
-    
+
     std::string sessionUuid = generate_uuid();
     g_pollThread = std::thread([workspace, processInfo, sessionUuid]() {
         int currentPid = processInfo.pid;
         std::cerr << "[External] Started polling thread, target PID " << currentPid << "\n" << std::flush;
-        
+
         std::uintptr_t lastDmAddr = 0;
         size_t lastHash = 0;
         std::string currentVersionHash = processInfo.versionHash;
         bool offsetsLoaded = false;
+        bool bytecodeOffsetsChecked = false;
         int unchangedCount = 0;
         int missingDataModelCount = 0;
         bool dataModelConnected = false;
@@ -238,7 +261,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
             }
         };
-        
+
         while (!g_stopPolling) {
             if (currentPid == 0) {
                 currentPid = findRobloxPid();
@@ -256,30 +279,31 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     };
                     workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
                 }
-                offsetsLoaded = false; // Need to re-load offsets for the new process
+                offsetsLoaded = false;
             }
-            
+
             try {
                 auto t_loopStart = std::chrono::steady_clock::now();
                 Process proc(currentPid);
-                
+
                 if (!offsetsLoaded) {
+                    bytecodeOffsetsChecked = false;
                     auto t0 = std::chrono::steady_clock::now();
                     std::string procVersion = proc.get_version_hash();
                     if (procVersion.empty()) {
                         procVersion = get_cached_version(proc.get_exe_hash());
                     }
-                    
+
                     std::string hashToUse = currentVersionHash;
                     if (hashToUse.empty() && !procVersion.empty()) {
                         hashToUse = procVersion;
                     }
-                    
+
                     std::cerr << "[External] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
                     bool versionSpecific = fetch_offsets(hashToUse);
                     auto t1 = std::chrono::steady_clock::now();
                     std::cerr << "[External] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
-                    
+
                     if (!versionSpecific && !hashToUse.empty() && workspace && workspace->client) {
                         nlohmann::json warn = {
                             {"status", "warning"},
@@ -287,7 +311,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         };
                         workspace->client->sendNotification("$/roblox/dmReaderInfo", warn);
                     }
-                    
+
                     if (!procVersion.empty()) {
                         save_cached_version(proc.get_exe_hash(), procVersion);
                     }
@@ -302,8 +326,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     continue;
                 }
                 auto t_dmFound = std::chrono::steady_clock::now();
-                
-                // Skip LuaApp home screen
+
                 if (is_lua_app(*dm)) {
                     if (++missingDataModelCount >= 2)
                         publishDisconnected();
@@ -311,19 +334,21 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     continue;
                 }
                 missingDataModelCount = 0;
-                
-                // Resolve stubDir
+
+                if (!bytecodeOffsetsChecked)
+                    bytecodeOffsetsChecked = discover_bytecode_offsets(*dm);
+
                 std::string stubDir = processInfo.stubsDir;
                 if (!stubDir.empty() && !isAbsolutePath(stubDir)) {
                     stubDir = workspace->rootUri.resolvePath(stubDir).fsPath();
                 }
-                
+
                 auto t_treeBuild = std::chrono::steady_clock::now();
                 Luau::TypedAllocator<PluginNode> newAlloc;
                 size_t currentHash = 0;
                 PluginNode* tree = build_plugin_node(*dm, newAlloc, stubDir, "game", sessionUuid, currentHash);
                 auto t_treeBuilt = std::chrono::steady_clock::now();
-                
+
                 if (currentHash != lastHash || dm->addr != lastDmAddr) {
                     lastHash = currentHash;
                     lastDmAddr = dm->addr;
@@ -331,7 +356,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     auto findMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_dmFound - t_dmFind).count();
                     auto buildMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_treeBuilt - t_treeBuild).count();
                     std::cerr << "[External] Tree changed! find_dm=" << findMs << "ms, build_tree=" << buildMs << "ms\n" << std::flush;
-                    
+
                     std::string playerName = "";
                     std::int64_t userId = 0;
                     auto players = dm->FindFirstChildOfClass("Players");
@@ -342,22 +367,22 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                             userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
                         }
                     }
-                    
+
                     if (workspace && workspace->client) {
                         auto rbxPlatform = dynamic_cast<RobloxPlatform*>(workspace->platform.get());
                         if (rbxPlatform) {
                             {
                                 std::lock_guard<std::mutex> lock(rbxPlatform->pendingPluginMutex);
-                                rbxPlatform->pendingPluginData = std::nullopt; // Prevents TypedAllocator move-assignment leak
+                                rbxPlatform->pendingPluginData = std::nullopt;
                                 rbxPlatform->pendingPluginData = RobloxPlatform::PendingPluginData{tree, std::move(newAlloc)};
                             }
                             workspace->client->sendNotification("$/roblox/dmReaderTreeChanged", {});
                         }
-                        
+
                         auto t_end = std::chrono::steady_clock::now();
                         auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(t_end - t_loopStart).count();
                         std::cerr << "[External] Total poll cycle: " << totalMs << "ms (queued for hydration)\n" << std::flush;
-                        
+
                         nlohmann::json info = {
                             {"pid", currentPid},
                             {"username", playerName},
@@ -370,7 +395,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 } else {
                     unchangedCount = std::min(unchangedCount + 1, 10);
                 }
-                
+
             } catch (const std::exception& e) {
                 std::cerr << "[External] Read error: " << e.what() << "\n" << std::flush;
                 try {
@@ -390,7 +415,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     g_stubCache.clear();
                 }
             }
-            // Adaptive poll: 500ms base, ramps to 2s when tree is stable
+
             int sleepMs = 500 + unchangedCount * 150;
             for (int i = 0; i < sleepMs / 100 && !g_stopPolling; ++i) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -406,4 +431,4 @@ void EmbeddedDmReader::stopPolling(WorkspaceFolder* workspace) {
     }
 }
 
-#endif // _WIN32
+#endif

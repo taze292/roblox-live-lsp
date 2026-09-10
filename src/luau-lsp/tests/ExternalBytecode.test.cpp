@@ -1,0 +1,143 @@
+#include "doctest.h"
+#include "ScopedFlags.h"
+#include "Luau/BytecodeBuilder.h"
+#include "Luau/Compiler.h"
+#include "stub_gen.hpp"
+#ifdef _WIN32
+#include "instance.hpp"
+#include <array>
+#endif
+
+LUAU_FASTFLAG(LuauBytecodeCostModel)
+LUAU_FASTFLAG(LuauCompileEmitVectorDouble)
+LUAU_FASTFLAG(LuauCompileFastpcall)
+LUAU_FASTFLAG(LuauEmitCallFeedback)
+
+namespace {
+
+struct RobloxEncoder : Luau::BytecodeEncoder {
+    void encode(uint32_t* data, size_t count) override {
+        for (size_t i = 0; i < count; ) {
+            uint8_t op = LUAU_INSN_OP(data[i]);
+            data[i] = (data[i] & 0xffffff00) | ((op * 227) & 0xff);
+            i += Luau::getOpLength(LuauOpcode(op));
+        }
+    }
+};
+
+std::vector<uint8_t> encrypt(const std::string& raw) {
+    std::vector<uint8_t> result(8 + ZSTD_compressBound(raw.size()));
+    std::memcpy(result.data(), "RSB1", 4);
+    uint32_t size = static_cast<uint32_t>(raw.size());
+    std::memcpy(result.data() + 4, &size, 4);
+    size_t compressed = ZSTD_compress(result.data() + 8, result.size() - 8, raw.data(), raw.size(), 1);
+    REQUIRE_FALSE(ZSTD_isError(compressed));
+    result.resize(8 + compressed);
+    const uint8_t key[] = {0x12, 0x34, 0x56, 0x78};
+    for (size_t i = 0; i < result.size(); ++i)
+        result[i] ^= static_cast<uint8_t>(key[i % 4] + i * 41);
+    return result;
+}
+
+}
+
+TEST_CASE("external_bytecode_uses_bundled_luau") {
+    RobloxEncoder encoder;
+    const char* userdataTypes[] = {"Instance", nullptr};
+    Luau::CompileOptions options;
+    options.typeInfoLevel = 1;
+    options.debugLevel = 2;
+    options.userdataTypes = userdataTypes;
+    options.vectorPrecision = 1;
+    const std::string source = R"(
+local module = {}
+local captured = ...
+function module.add(a: number, b: number)
+    return a + b
+end
+function module.use(value: Instance, ...)
+    return captured, value, ...
+end
+module.vector = vector.create(1, 2, 3)
+return module
+)";
+
+    for (int version : {9, 11, 12, 13, 14}) {
+        CAPTURE(version);
+        ScopedFastFlag feedback{FFlag::LuauEmitCallFeedback, version >= 11};
+        ScopedFastFlag cost{FFlag::LuauBytecodeCostModel, version >= 12};
+        ScopedFastFlag vector{FFlag::LuauCompileEmitVectorDouble, version >= 13};
+        ScopedFastFlag fastpcall{FFlag::LuauCompileFastpcall, version >= 14};
+        for (bool scrambled : {false, true}) {
+            CAPTURE(scrambled);
+            std::string raw = Luau::compile(source, options, {}, scrambled ? &encoder : nullptr);
+            REQUIRE(static_cast<uint8_t>(raw[0]) == version);
+            auto parsed = bc::decode_and_parse(encrypt(raw));
+            REQUIRE(parsed.has_value());
+            auto exports = stub::extract_exports(*parsed);
+            REQUIRE(exports.size() == 2);
+            CHECK(exports[0].name == "add");
+            CHECK(exports[0].param_types == std::vector<std::string>{"number", "number"});
+            CHECK(exports[1].name == "use");
+            CHECK(exports[1].param_types == std::vector<std::string>{"Instance"});
+            CHECK(exports[1].isvararg == 1);
+            auto stub = stub::generate_stub("Module", exports);
+            CHECK(stub.find("function module.add(arg1: number, arg2: number) end") != std::string::npos);
+            CHECK(stub.find("function module.use(arg1: Instance, ...: any) end") != std::string::npos);
+            CHECK(Luau::compile(stub)[0] != 0);
+            auto withTrailer = bc::decode_and_parse(encrypt(raw + std::string(24, '\xff')));
+            REQUIRE(withTrailer.has_value());
+            CHECK(withTrailer->protos[withTrailer->main_proto].code == parsed->protos[parsed->main_proto].code);
+            auto trailerExports = stub::extract_exports(*withTrailer);
+            REQUIRE(trailerExports.size() == exports.size());
+            CHECK(trailerExports[0].name == "add");
+            CHECK(trailerExports[1].name == "use");
+            std::string coreBytes = std::string(8, '\x93') + raw;
+            auto core = bc::decode_and_parse({coreBytes.begin(), coreBytes.end()});
+            REQUIRE(core.has_value());
+            CHECK(core->protos[core->main_proto].code == parsed->protos[parsed->main_proto].code);
+            for (size_t end = 0; end < raw.size(); ++end) {
+                std::vector<uint8_t> truncated(raw.begin(), raw.begin() + end);
+                REQUIRE_FALSE(bc::parse_luau_bytecode(truncated).has_value());
+            }
+        }
+    }
+
+    CHECK_FALSE(bc::parse_luau_bytecode({LBC_VERSION_TARGET, LBC_TYPE_VERSION_TARGET, 0xff, 0xff, 0xff, 0xff, 0x7f}));
+    CHECK_FALSE(bc::decode_and_parse({1, 2, 3}));
+    CHECK_FALSE(bc::decode_and_parse(encrypt("broken")));
+    CHECK_FALSE(bc::parse_luau_bytecode({7, 3}, 8));
+    CHECK_FALSE(bc::decode_and_parse(std::vector<uint8_t>(8, 0x93)));
+    CHECK(stub::process_module_script(encrypt("broken"), "Module", 1, "unused").empty());
+}
+
+#ifdef _WIN32
+TEST_CASE("external_bytecode_layout_requires_two_modules_and_a_unique_match") {
+    RobloxEncoder encoder;
+    std::string raw = Luau::compile("return {value = 1}", {}, {}, &encoder);
+    std::string core = std::string(8, '\x93') + raw;
+    auto game = encrypt(raw);
+    std::array<std::uintptr_t, 0x200 / sizeof(std::uintptr_t)> coreModule{}, gameModule{};
+    std::array<std::uintptr_t, 0x60 / sizeof(std::uintptr_t)> coreStorage{}, gameStorage{};
+    coreStorage[0x18 / 8] = reinterpret_cast<std::uintptr_t>(core.data());
+    coreStorage[0x28 / 8] = core.size();
+    gameStorage[0x18 / 8] = reinterpret_cast<std::uintptr_t>(game.data());
+    gameStorage[0x28 / 8] = game.size();
+    coreModule[0x138 / 8] = reinterpret_cast<std::uintptr_t>(coreStorage.data());
+    gameModule[0x138 / 8] = reinterpret_cast<std::uintptr_t>(gameStorage.data());
+    Process proc(GetCurrentProcessId());
+    RBXInstance first{reinterpret_cast<std::uintptr_t>(coreModule.data()), &proc};
+    RBXInstance second{reinterpret_cast<std::uintptr_t>(gameModule.data()), &proc};
+    auto layout = find_module_bytecode_layout(first, second);
+    REQUIRE(layout);
+    CHECK(layout->first == 0x138);
+    CHECK(layout->second == 0x18);
+
+    gameStorage[0x28 / 8] = game.size() - 1;
+    CHECK_FALSE(find_module_bytecode_layout(first, second));
+    gameStorage[0x28 / 8] = game.size();
+    coreModule[0x140 / 8] = coreModule[0x138 / 8];
+    gameModule[0x140 / 8] = gameModule[0x138 / 8];
+    CHECK_FALSE(find_module_bytecode_layout(first, second));
+}
+#endif

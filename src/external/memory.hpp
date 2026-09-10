@@ -1,5 +1,3 @@
-// memory.hpp — thin NT syscall wrapper, ported from RobloxMemoryAPI/memory.cpp
-// (pybind11 stripped, pure C++ standalone)
 #pragma once
 
 #ifndef NOMINMAX
@@ -86,7 +84,7 @@ inline SyscallTable& syscalls() {
     return tbl;
 }
 
-} // namespace detail
+}
 
 class Process {
 public:
@@ -189,7 +187,6 @@ public:
     std::uintptr_t read_ptr(std::uintptr_t addr) const { return read<std::uintptr_t>(addr); }
     std::uintptr_t read_ptr(std::uintptr_t addr, std::uintptr_t offset) const { return read_ptr(addr + offset); }
 
-    // MSVC std::string: [0x00] inline buf / heap ptr, [0x10] int32 len, [0x14] int32 cap
     std::string read_string(std::uintptr_t addr) const {
         int32_t len = read<int32_t>(addr + 0x10);
         if (len <= 0 || len > 1 << 20) return {};

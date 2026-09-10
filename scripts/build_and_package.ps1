@@ -8,16 +8,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "luau-lsp build failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "Building external provider..." -ForegroundColor Green
-cmake --build src/dm-reader/build --config Release
-if ($LASTEXITCODE -ne 0) {
-    throw "external provider build failed with exit code $LASTEXITCODE"
-}
-
 Write-Host "Preparing extension binaries..." -ForegroundColor Green
 $null = New-Item -ItemType Directory -Force -Path "src/luau-lsp/editors/code/bin"
 Copy-Item -Path "src/luau-lsp/build/Release/luau-lsp.exe" -Destination "src/luau-lsp/editors/code/bin/server.exe" -Force
-Copy-Item -Path "src/dm-reader/build/Release/external.exe" -Destination "src/luau-lsp/editors/code/bin/external.exe" -Force
+Remove-Item -Path "src/luau-lsp/editors/code/bin/external.exe" -ErrorAction SilentlyContinue
 
 Write-Host "Packaging extension..." -ForegroundColor Green
 Copy-Item README.md, LICENSE.md -Destination src/luau-lsp/editors/code -Force

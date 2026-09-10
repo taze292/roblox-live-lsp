@@ -67,7 +67,7 @@ target_sources(Luau.LanguageServer PRIVATE
         src/platform/StringRequireAutoImporter.cpp
         src/platform/StringRequireSuggester.cpp
         # External provider integration (lives outside luau-lsp tree for clean upstream merges)
-        ../dm-reader-lsp/EmbeddedDmReader.cpp
+        ../external/EmbeddedDmReader.cpp
         src/platform/roblox/InstanceRequireAutoImporter.cpp
         src/platform/roblox/RobloxCodeAction.cpp
         src/platform/roblox/RobloxColorProvider.cpp
@@ -123,6 +123,7 @@ target_sources(Luau.LanguageServer.Test PRIVATE
         tests/Autocomplete.test.cpp
         tests/AutoImports.test.cpp
         tests/Bytecode.test.cpp
+        tests/ExternalBytecode.test.cpp
         tests/MagicFunctions.test.cpp
         tests/Documentation.test.cpp
         tests/TextDocument.test.cpp
@@ -234,16 +235,12 @@ target_include_directories(Luau.LanguageServer SYSTEM PUBLIC ${EXTERN_INCLUDES})
 target_link_libraries(Luau.LanguageServer PUBLIC Luau.Ast Luau.Compiler Luau.Config Luau.Analysis)
 
 # External provider headers (needed on all platforms for stub_gen/bytecode)
-target_include_directories(Luau.LanguageServer PRIVATE ../dm-reader/src)
+target_include_directories(Luau.LanguageServer PRIVATE ../external)
 
 # zstd is needed on all platforms for bytecode decompression (stub_gen.hpp)
 target_link_libraries(Luau.LanguageServer PUBLIC libzstd_static)
 
 if(WIN32)
-    # External provider bridge code (Windows-only)
-    target_include_directories(Luau.LanguageServer PRIVATE
-        ../dm-reader-lsp
-    )
     target_link_libraries(Luau.LanguageServer PUBLIC wininet psapi)
 endif()
 target_link_libraries(Luau.LanguageServer PRIVATE Luau.VM Luau.CodeGen)
@@ -255,7 +252,7 @@ target_include_directories(Luau.LanguageServer.CLI SYSTEM PRIVATE ${EXTERN_INCLU
 target_link_libraries(Luau.LanguageServer.CLI PRIVATE Luau.LanguageServer Luau.Analysis)
 
 target_compile_options(Luau.LanguageServer.Test PRIVATE ${LUAU_LSP_OPTIONS})
-target_include_directories(Luau.LanguageServer.Test PRIVATE tests)
+target_include_directories(Luau.LanguageServer.Test PRIVATE tests ../external)
 target_include_directories(Luau.LanguageServer.Test SYSTEM PRIVATE ${EXTERN_INCLUDES} extern/doctest)
 target_link_libraries(Luau.LanguageServer.Test PRIVATE Luau.Ast Luau.Analysis Luau.LanguageServer)
 

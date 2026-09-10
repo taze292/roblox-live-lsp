@@ -1,5 +1,3 @@
-// offsets.hpp — runtime offset table, populated from imtheo.lol at startup
-// Uses nlohmann/json for robust parsing.
 #pragma once
 
 #include <cstdint>
@@ -9,16 +7,10 @@
 #include <string>
 #include <unordered_map>
 
-#if __has_include(<nlohmann/json.hpp>)
 #include <nlohmann/json.hpp>
-#else
-#include "json.hpp"
-#endif
 
-// Flat offset store: category -> { field -> value }
 using OffsetMap = std::unordered_map<std::string, std::unordered_map<std::string, std::uintptr_t>>;
 
-// Populated once by fetch_offsets(); everything else reads from here.
 inline OffsetMap g_offsets;
 
 inline std::uintptr_t offset(const std::string& category, const std::string& field) {
@@ -31,11 +23,8 @@ inline std::uintptr_t offset(const std::string& category, const std::string& fie
     return fld->second;
 }
 
-// ---------------------------------------------------------------------------
-// HTTP fetch (WinINet — no extra deps)
-// ---------------------------------------------------------------------------
 #ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN  // Prevent windows.h from pulling in winsock.h
+#define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 #include <wininet.h>
@@ -86,9 +75,7 @@ inline std::string wininet_get(const std::wstring& host, const std::wstring& pat
     return body;
 }
 
-} // namespace detail
-
-inline bool g_quiet = false;
+}
 
 inline std::filesystem::path get_version_cache_path() {
     wchar_t tempPath[MAX_PATH];
@@ -127,8 +114,6 @@ inline void save_cached_version(const std::string& exeHash, const std::string& v
     } catch (...) {}
 }
 
-// Call to populate offset table. Tries version-specific URL first if versionHash provided, otherwise falls back to LIVE.
-// Returns true if version-specific offsets were loaded, false if fell back to LIVE.
 inline bool fetch_offsets(const std::string& versionHash = "") {
     std::string body;
     bool loadedVersionSpecific = false;
@@ -141,13 +126,13 @@ inline bool fetch_offsets(const std::string& versionHash = "") {
         for (const auto& pathStr : candidatePaths) {
             std::wstring wpath(pathStr.begin(), pathStr.end());
             try {
-                if (!g_quiet) std::cerr << "[external] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
+                std::cerr << "[external] Fetching version-specific offsets from: https://offsets.imtheo.lol" << pathStr << "\n" << std::flush;
                 body = detail::wininet_get(L"offsets.imtheo.lol", wpath);
                 loadedVersionSpecific = true;
-                if (!g_quiet) std::cerr << "[external] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
+                std::cerr << "[external] Successfully loaded version-specific offsets for " << versionHash << "\n" << std::flush;
                 break;
             } catch (const std::exception& e) {
-                if (!g_quiet) std::cerr << "[external] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
+                std::cerr << "[external] Failed to fetch " << pathStr << ": " << e.what() << "\n" << std::flush;
             }
         }
     }
@@ -160,7 +145,7 @@ inline bool fetch_offsets(const std::string& versionHash = "") {
                       << "Please switch to the default Roblox channel.\n" << std::flush;
         }
 
-        if (!g_quiet) std::cerr << "[external] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
+        std::cerr << "[external] Fetching latest LIVE offsets from: https://offsets.imtheo.lol/Offsets.json\n" << std::flush;
         try {
             body = detail::wininet_get(L"offsets.imtheo.lol", L"/Offsets.json");
         } catch (...) {
@@ -196,6 +181,6 @@ inline bool fetch_offsets(const std::string& versionHash = "") {
 
     if (g_offsets.empty())
         throw std::runtime_error("Offset fetch returned empty — check imtheo.lol response format");
-    
+
     return loadedVersionSpecific;
 }

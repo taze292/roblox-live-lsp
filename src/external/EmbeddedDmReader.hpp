@@ -21,4 +21,4 @@ public:
     static void stopPolling(WorkspaceFolder* workspace);
 };
 
-#endif // _WIN32
+#endif

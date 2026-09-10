@@ -186,7 +186,6 @@ package_windows:
           npm version --prefix src/luau-lsp/editors/code --no-git-tag-version --allow-same-version $version
       }
     - cmake -S src/luau-lsp -B src/luau-lsp/build -A x64 -DLSP_STATIC_CRT=ON
-    - cmake -S src/dm-reader -B src/dm-reader/build -A x64
     - npm ci --prefix src/luau-lsp/editors/code
     - ./scripts/build_and_package.ps1
     - New-Item -ItemType Directory -Force -Path dist | Out-Null

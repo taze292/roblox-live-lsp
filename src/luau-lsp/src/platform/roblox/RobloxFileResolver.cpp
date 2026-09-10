@@ -189,9 +189,11 @@ std::optional<Luau::ModuleInfo> RobloxPlatform::resolveStringRequire(
     return Luau::ModuleInfo{base};
 }
 
-/// Modify the context so that game/Players/LocalPlayer items point to the correct place
-static std::string mapContext(const std::string& context)
+static std::string mapContext(const RobloxPlatform* platform, const std::string& context)
 {
+    if (platform->virtualPathsToSourceNodes.find(context) != platform->virtualPathsToSourceNodes.end())
+        return context;
+
     if (context == "game/Players/LocalPlayer/PlayerScripts")
         return "game/StarterPlayer/StarterPlayerScripts";
     else if (context == "game/Players/LocalPlayer/PlayerGui")
@@ -398,7 +400,7 @@ std::optional<Luau::ModuleInfo> RobloxPlatform::resolveModule(const Luau::Module
                     return Luau::ModuleInfo{parentPath.value(), context->optional};
             }
 
-            return Luau::ModuleInfo{mapContext(context->name) + '/' + i->index.value, context->optional};
+            return Luau::ModuleInfo{mapContext(this, context->name) + '/' + i->index.value, context->optional};
         }
     }
     else if (auto* i_expr = node->as<Luau::AstExprIndexExpr>())
@@ -406,7 +408,7 @@ std::optional<Luau::ModuleInfo> RobloxPlatform::resolveModule(const Luau::Module
         if (auto* index = i_expr->index->as<Luau::AstExprConstantString>())
         {
             if (context)
-                return Luau::ModuleInfo{mapContext(context->name) + '/' + std::string(index->value.data, index->value.size), context->optional};
+                return Luau::ModuleInfo{mapContext(this, context->name) + '/' + std::string(index->value.data, index->value.size), context->optional};
         }
     }
     else if (auto* call = node->as<Luau::AstExprCall>(); call && call->self && call->args.size >= 1 && context)
@@ -421,7 +423,7 @@ std::optional<Luau::ModuleInfo> RobloxPlatform::resolveModule(const Luau::Module
             }
             else if (func == "WaitForChild" || (func == "FindFirstChild" && call->args.size == 1)) // Don't allow recursive FFC
             {
-                return Luau::ModuleInfo{mapContext(context->name) + '/' + std::string(index->value.data, index->value.size), context->optional};
+                return Luau::ModuleInfo{mapContext(this, context->name) + '/' + std::string(index->value.data, index->value.size), context->optional};
             }
             else if (func == "FindFirstAncestor")
             {
