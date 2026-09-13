@@ -1458,6 +1458,74 @@ TEST_CASE_FIXTURE(Fixture, "executor_overlay_hydrates_globals_with_non_datamodel
     CHECK(platform->virtualPathsToSourceNodes.count("game/Workspace/asdklfjklasdfasdflk") == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "generated module sources stay internal across relay sync and clear")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    const std::string internal = "luau-internal-source://bytecode/test/Module.luau";
+    json tree = {
+        {"Name", "game"}, {"ClassName", "DataModel"},
+        {"Children", json::array({{
+            {"Name", "Module"}, {"ClassName", "ModuleScript"}, {"FilePaths", {internal}}
+        }})},
+        {"ModuleSources", {{internal, "return { GetControls = function(self: any) end }"}}}
+    };
+    CHECK(platform->handleNotification("$/executor/full", json{{"tree", tree}}));
+    CHECK(platform->resolveToRealPath("game/Module") == Uri::parse(internal));
+    auto source = workspace.fileResolver.readSource("game/Module");
+    REQUIRE(source);
+    CHECK(source->source == tree["ModuleSources"][internal]);
+    auto viewSource = workspace.fileResolver.readSource(workspace.fileResolver.getModuleName(Uri::parse(internal)));
+    REQUIRE(viewSource);
+    CHECK(viewSource->source == source->source);
+    auto relay = platform->getDataModelTree();
+    REQUIRE(relay);
+    CHECK((*relay)["ModuleSources"] == tree["ModuleSources"]);
+
+    auto uri = newDocument("internal-require.luau", "local M = require(game.Module)\nM:");
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = {1, 2};
+    for (const auto* method : {"GetControls", "GetCameras"})
+    {
+        tree["ModuleSources"][internal] = std::string("return { ") + method + " = function(self: any) end }";
+        CHECK(platform->handleNotification("$/executor/full", json{{"tree", tree}}));
+        auto results = workspace.completion(params, nullptr);
+        CHECK(std::any_of(results.begin(), results.end(), [&](const auto& item) { return item.label == method; }));
+    }
+    platform->generatedModuleBytecodes[internal] = "ZHVtbXk=";
+    CHECK(platform->handleNotification("$/roblox/moduleSourceProvider", json{{"enabled", true}}));
+    client->notificationQueue.clear();
+    REQUIRE(workspace.fileResolver.readSource("game/Module"));
+    uint64_t requestId = 0;
+    for (const auto& [method, params] : client->notificationQueue)
+        if (method == "$/roblox/decompileModule")
+        {
+            REQUIRE(params);
+            requestId = params->at("id").get<uint64_t>();
+            CHECK(params->at("bytecode") == "ZHVtbXk=");
+        }
+    REQUIRE(requestId != 0);
+    auto notifications = client->notificationQueue.size();
+    REQUIRE(workspace.fileResolver.readSource("game/Module"));
+    CHECK(client->notificationQueue.size() == notifications);
+    json response = {{"id", requestId}, {"uri", internal}, {"source", "return { DecompilerExport = function(self: any) end }"}};
+    CHECK(platform->handleNotification("$/roblox/moduleSource", response));
+    CHECK(workspace.fileResolver.readSource("game/Module")->source == response["source"]);
+    auto decompiled = workspace.completion(params, nullptr);
+    CHECK(std::any_of(decompiled.begin(), decompiled.end(), [](const auto& item) { return item.label == "DecompilerExport"; }));
+    CHECK(std::none_of(decompiled.begin(), decompiled.end(), [](const auto& item) { return item.label == "GetCameras"; }));
+    CHECK(platform->handleNotification("$/roblox/moduleSourceProvider", json{{"enabled", false}}));
+    CHECK(platform->handleNotification("$/roblox/moduleSource", response));
+    CHECK(workspace.fileResolver.readSource("game/Module")->source != response["source"]);
+    CHECK(platform->decompiledModuleSources.empty());
+    auto fallback = workspace.completion(params, nullptr);
+    CHECK(std::any_of(fallback.begin(), fallback.end(), [](const auto& item) { return item.label == "GetCameras"; }));
+    CHECK(std::none_of(fallback.begin(), fallback.end(), [](const auto& item) { return item.label == "DecompilerExport"; }));
+    platform->onStudioPluginClear();
+    CHECK(platform->generatedModuleSources.empty());
+    CHECK_FALSE(workspace.fileResolver.readSource(internal));
+}
+
 TEST_CASE_FIXTURE(Fixture, "dm_reader_relay_serializes_the_current_plugin_tree_on_demand")
 {
     auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());

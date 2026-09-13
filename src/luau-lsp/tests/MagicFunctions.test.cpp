@@ -586,6 +586,7 @@ TEST_CASE_FIXTURE(Fixture, "nested remote loadstring waits for its returned fiel
     REQUIRE(platform);
     CHECK(platform->handleNotification("$/remoteTypes/cacheReady", json{{"id", outerId}, {"path", remote.fsPath()}}));
     client->notificationQueue.clear();
+    workspace.checkStrict(workspace.fileResolver.getModuleName(remote), nullptr, true);
     auto sourceModule = workspace.frontend.getSourceModule(workspace.fileResolver.getModuleName(remote));
     auto checkedModule = workspace.getModule(workspace.fileResolver.getModuleName(remote), true);
     auto textDocument = workspace.fileResolver.getTextDocument(remote);
@@ -646,6 +647,10 @@ TEST_CASE_FIXTURE(Fixture, "remote cache outside workspace is registered as a mo
     auto value = getType(autocompleteModule, "value");
     REQUIRE(value);
     CHECK_MESSAGE(Luau::is<Luau::FunctionType>(Luau::follow(*value)), Luau::toString(*value));
+
+    platform->updateSourcemapTypes();
+    LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkSimple(resolvedName, nullptr));
+    LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(resolvedName, nullptr, true));
 
     auto invalid = newDocument(
         "external-invalid.luau", fakeGame + "local value = loadstring(game:HttpGet(\"" + url + "\"))()\n"

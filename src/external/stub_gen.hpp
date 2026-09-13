@@ -4,8 +4,6 @@
 
 #include <chrono>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -199,46 +197,37 @@ inline std::string generate_stub(const std::string& script_name,
     return out.str();
 }
 
-inline std::string write_stub(const std::string& stub_dir,
-                               const std::string& script_name,
-                               std::uintptr_t     address,
-                               const std::string& content) {
-    namespace fs = std::filesystem;
-    try {
-        fs::create_directories(stub_dir);
-
-        std::string safe_name = script_name;
-        for (char& c : safe_name)
-            if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
-                c == '"' || c == '<'  || c == '>' || c == '|')
-                c = '_';
-
-        std::string filename = safe_name + "-" + std::to_string(address) + ".d.luau";
-        std::string full_path = (fs::path(stub_dir) / filename).string();
-
-        std::ofstream f(full_path, std::ios::out | std::ios::trunc);
-        if (!f) return {};
-        f << content;
-        return full_path;
-    } catch (...) {
-        return {};
+inline std::string base64_encode(const std::vector<uint8_t>& bytes) {
+    const char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string result;
+    result.reserve((bytes.size() + 2) / 3 * 4);
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        uint32_t word = uint32_t(bytes[i]) << 16;
+        if (i + 1 < bytes.size()) word |= uint32_t(bytes[i + 1]) << 8;
+        if (i + 2 < bytes.size()) word |= bytes[i + 2];
+        result += alphabet[(word >> 18) & 63];
+        result += alphabet[(word >> 12) & 63];
+        result += i + 1 < bytes.size() ? alphabet[(word >> 6) & 63] : '=';
+        result += i + 2 < bytes.size() ? alphabet[word & 63] : '=';
     }
+    return result;
 }
 
-inline std::string process_module_script(const std::vector<uint8_t>& encrypted_bytes,
-                                          const std::string& script_name,
-                                          std::uintptr_t     address,
-                                          const std::string& stub_dir) {
-    if (stub_dir.empty() || encrypted_bytes.empty()) return {};
-
-    auto bc_data = bc::decode_and_parse(encrypted_bytes);
+inline std::string process_module_script(const std::vector<uint8_t>& encrypted_bytes, const std::string& script_name, std::vector<uint8_t>* decoded = nullptr) {
+    auto bc_data = bc::decode_and_parse(encrypted_bytes, decoded);
     if (!bc_data) return {};
 
+    if (decoded) {
+        for (const auto& proto : bc_data->protos) {
+            for (size_t i = 0; i < proto.code.size(); ) {
+                auto op = LuauOpcode(LUAU_INSN_OP(proto.code[i]));
+                (*decoded)[proto.code_offset + i * sizeof(uint32_t)] = static_cast<uint8_t>(op * 227);
+                i += Luau::getOpLength(op);
+            }
+        }
+    }
     auto exports = extract_exports(*bc_data);
-    if (exports.empty()) return {};
-
-    std::string content  = generate_stub(script_name, exports);
-    return write_stub(stub_dir, script_name, address, content);
+    return generate_stub(script_name, exports);
 }
 
 }

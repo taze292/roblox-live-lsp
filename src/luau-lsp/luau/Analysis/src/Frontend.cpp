@@ -2622,6 +2622,7 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName& 
             depIt->second->dependents.erase(sourceNode->name);
     }
 
+    auto previousRequires = std::move(sourceNode->requireSet);
     sourceNode->requireSet.clear();
     sourceNode->requireLocations.clear();
     sourceNode->dirtySourceModule = false;
@@ -2635,6 +2636,11 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName& 
     for (const auto& [moduleName, location] : require.requireList)
         sourceNode->requireSet.insert(moduleName);
 
+    if (previousRequires != sourceNode->requireSet)
+    {
+        sourceNode->setInvalidModuleDependency(true, false);
+        sourceNode->setInvalidModuleDependency(true, true);
+    }
     sourceNode->requireLocations = require.requireList;
 
     return {sourceNode.get(), sourceModule.get()};

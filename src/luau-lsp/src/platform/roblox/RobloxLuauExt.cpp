@@ -3,6 +3,7 @@
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/ConstraintSolver.h"
 #include "Luau/TypeInfer.h"
+#include "Luau/VisitType.h"
 #include "LSP/Workspace.hpp"
 
 LUAU_FASTFLAG(LuauCyclicRequireTypeInference)
@@ -109,8 +110,25 @@ static Luau::TypeId makeDeferredRemoteType(Luau::TypeArena& arena, Luau::Builtin
     return type;
 }
 
+struct MarkRemoteFunctionsChecked final : Luau::TypeOnceVisitor
+{
+    MarkRemoteFunctionsChecked()
+        : TypeOnceVisitor("MarkRemoteFunctionsChecked", true)
+    {
+    }
+
+    bool visit(Luau::TypeId ty, const Luau::FunctionType&) override
+    {
+        if (!Luau::hasTag(ty, "RemoteTypeFunction"))
+            Luau::attachTag(ty, "RemoteTypeFunction");
+        return true;
+    }
+};
+
 static Luau::TypeId makeLoaderType(Luau::TypeArena& arena, Luau::TypeId result)
 {
+    MarkRemoteFunctionsChecked visitor;
+    visitor.traverse(result);
     return arena.addType(Luau::FunctionType{arena.addTypePack(std::vector<Luau::TypeId>{}), arena.addTypePack({result})});
 }
 

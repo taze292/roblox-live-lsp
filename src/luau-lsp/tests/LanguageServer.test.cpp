@@ -2,6 +2,7 @@
 #include "LSP/LanguageServer.hpp"
 #include "Protocol/Lifecycle.hpp"
 #include "TestClient.h"
+#include "Platform/RobloxPlatform.hpp"
 
 TEST_SUITE_BEGIN("LanguageServer");
 
@@ -25,6 +26,26 @@ TEST_CASE("language_server_handles_fflags_in_initialization_options")
 
     // NOTE: Setting FFlags can virally affect other tests! We must reset here
     FFlag::DebugLuauTimeTracing.value = false;
+}
+
+TEST_CASE("live notifications initialize the platform before the first document opens")
+{
+    TestClient client;
+    LanguageServer server(&client, std::nullopt);
+    const auto workspaceUri = Uri::file("project");
+    lsp::InitializeParams params;
+    params.workspaceFolders = std::vector<lsp::WorkspaceFolder>{{workspaceUri, "project"}};
+    server.onRequest(0, "initialize", params);
+    server.onNotification("initialized", lsp::InitializedParams{});
+    server.onNotification("$/roblox/moduleSourceProvider", json{{"enabled", true}});
+    auto workspace = server.findWorkspace(workspaceUri, false);
+    REQUIRE(workspace->isReady);
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace->platform.get());
+    REQUIRE(platform);
+    CHECK(platform->decompileModules);
+    server.onNotification("$/executor/full", json{{"tree", {{"Name", "game"}, {"ClassName", "DataModel"}}}});
+    CHECK(platform->getDataModelTree().has_value());
+    server.shutdown();
 }
 
 TEST_CASE("language_server_lazily_initializes_workspace_folders")

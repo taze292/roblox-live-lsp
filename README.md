@@ -4,6 +4,8 @@ Roblox Live LSP is a fork of [luau-lsp](https://github.com/JohnnyMorganz/luau-ls
 
 This project is experimental and is not affiliated with Roblox or the upstream luau-lsp project.
 
+Join the [Discord community](https://discord.gg/FJcJMuze7S) for updates and announcements.
+
 ## Features
 
 - Luau diagnostics, autocomplete, navigation, and type information from luau-lsp
@@ -11,6 +13,12 @@ This project is experimental and is not affiliated with Roblox or the upstream l
 - Windows DataModel discovery through the bundled external provider
 - Remote DataModel connections for split-device setups
 - Additional executor and obfuscator-aware types
+
+## Module source providers
+
+Set `luau-lsp.bytecode.provider` to **Stub Generation** (default), **Luacid**, **lua.expert**, **Self Hosted Fission**, or **Self Hosted Shiny**. Required modules use read-only internal files; generated sources are kept in memory.
+
+Hosted providers receive bytecode for referenced modules. Luacid supports an optional key through **Roblox Live LSP: Set Luacid API Key**. Fission and Shiny download into extension storage and run locally, or you can set `luau-lsp.bytecode.fission.endpoint` / `luau-lsp.bytecode.shiny.endpoint` to an existing decompile endpoint. Unsupported bytecode or provider failures retain the built-in stubs.
 
 ## Build
 

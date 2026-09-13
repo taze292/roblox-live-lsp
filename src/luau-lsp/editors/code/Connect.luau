@@ -3,7 +3,7 @@ local Options = ...
 assert(type(Options) == "table", "Roblox Live LSP connector expects an options table")
 local Host = assert(Options.host, "Roblox Live LSP connector requires options.host")
 local BaseURL = `http://{Host}`
-local BytecodeEnabled = Options.syncBytecode == true
+local BytecodeEnabled = Options.syncBytecode ~= false
 local INITIAL_HIERARCHY_DEPTH = math.max(0, math.floor(tonumber(Options.initialHierarchyDepth) or 2))
 local LAZY_HIERARCHY_DEPTH = math.max(1, math.floor(tonumber(Options.lazyHierarchyDepth) or 2))
 

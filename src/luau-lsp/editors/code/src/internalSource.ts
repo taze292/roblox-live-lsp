@@ -73,7 +73,12 @@ export const registerViewInternalSource = (
       }
     }
 
-    async provideTextDocumentContent(_uri: vscode.Uri): Promise<string> {
+    async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+      if (uri.authority === "bytecode") {
+        return client.sendRequest(InternalSourceRequest, {
+          textDocument: { uri: uri.toString() },
+        });
+      }
       const editor = activeLuauEditor();
       if (!editor) {
         return "";

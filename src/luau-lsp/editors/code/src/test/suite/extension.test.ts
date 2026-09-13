@@ -68,7 +68,7 @@ suite("Extension Test Suite", () => {
       response.end(
         JSON.stringify({
           connected: true,
-          username: "upioisstinky",
+          username: "TestPlayer",
           userId: 123,
           upstreamUrl: "http://10.0.0.41:1373",
         }),
@@ -86,7 +86,7 @@ suite("Extension Test Suite", () => {
         relayUrl: `http://127.0.0.1:${port}`,
         connectUrl: "http://10.0.0.41:1373",
         connected: true,
-        username: "upioisstinky",
+        username: "TestPlayer",
         userId: 123,
       });
     } finally {

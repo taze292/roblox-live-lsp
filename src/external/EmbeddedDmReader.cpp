@@ -13,19 +13,11 @@
 #include <atomic>
 #include <iostream>
 #include <chrono>
-#include <filesystem>
 
 static std::atomic<bool> g_stopPolling{false};
 static std::thread g_pollThread;
 
-static bool isAbsolutePath(const std::string& path)
-{
-    if (path.length() >= 2 && path[1] == ':')
-        return true;
-    if (path.length() >= 1 && (path[0] == '/' || path[0] == '\\'))
-        return true;
-    return false;
-}
+
 
 #include <random>
 
@@ -55,7 +47,12 @@ static inline void hash_combine(size_t& seed, size_t value) {
     seed ^= value + 0x9e3779b9 + (seed << 6) + (seed >> 2);
 }
 
-static std::unordered_map<uintptr_t, std::pair<size_t, std::string>> g_stubCache;
+struct CachedModule {
+    size_t hash;
+    std::string source;
+    std::string bytecode;
+};
+static std::unordered_map<uintptr_t, CachedModule> g_stubCache;
 
 static bool discover_bytecode_offsets(const RBXInstance& dm) {
     auto packages = dm.FindFirstChildOfClass("CorePackages");
@@ -91,7 +88,7 @@ static bool discover_bytecode_offsets(const RBXInstance& dm) {
     return true;
 }
 
-static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocator<PluginNode>& alloc, const std::string& stubDir, const std::string& nameOverride, const std::string& sessionUuid, size_t& outHash) {
+static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocator<PluginNode>& alloc, std::unordered_map<std::string, std::string>& sources, std::unordered_map<std::string, std::string>& bytecodes, const std::string& nameOverride, const std::string& sessionUuid, size_t& outHash) {
     std::string name = nameOverride.empty() ? inst.Name() : nameOverride;
     std::string className = inst.ClassName();
 
@@ -101,7 +98,7 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
 
     std::vector<std::string> filePaths;
 
-    if (!stubDir.empty() && className == "ModuleScript" && !inst.is_under_core_gui_or_packages()) {
+    if (className == "ModuleScript" && !inst.is_under_core_gui_or_packages()) {
         try {
             auto raw_bytes = inst.RawBytecode();
             if (!raw_bytes.empty()) {
@@ -113,18 +110,19 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
                 hash_combine(bcHash, raw_bytes.size());
 
                 auto cacheIt = g_stubCache.find(inst.addr);
-                if (cacheIt != g_stubCache.end() && cacheIt->second.first == bcHash) {
-
-                    filePaths.push_back(cacheIt->second.second);
-                } else {
-
-                    std::string stub_path = stub::process_module_script(raw_bytes, name, inst.addr, stubDir);
-                    if (!stub_path.empty()) {
-                        std::filesystem::path p(stub_path);
-                        std::string esc_path = std::filesystem::absolute(p).generic_string();
-                        g_stubCache[inst.addr] = {bcHash, esc_path};
-                        filePaths.push_back(esc_path);
-                    }
+                if (cacheIt == g_stubCache.end() || cacheIt->second.hash != bcHash) {
+                    std::vector<uint8_t> decoded;
+                    auto source = stub::process_module_script(raw_bytes, name, &decoded);
+                    g_stubCache[inst.addr] = {bcHash, std::move(source), stub::base64_encode(decoded)};
+                    cacheIt = g_stubCache.find(inst.addr);
+                }
+                if (!cacheIt->second.source.empty()) {
+                    auto uri = Uri::parse("luau-internal-source://bytecode/" + sessionUuid + "/" + std::to_string(inst.addr));
+                    uri.path += "/" + name + ".luau";
+                    filePaths.push_back(uri.toString());
+                    sources.insert_or_assign(uri.toString(), cacheIt->second.source);
+                    bytecodes.insert_or_assign(uri.toString(), cacheIt->second.bytecode);
+                    hash_combine(outHash, bcHash);
                 }
             }
         } catch (...) {
@@ -136,32 +134,12 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
         filePaths.push_back("internal://" + sessionUuid + "/" + inst.GetFullName());
     }
 
-    if (!stubDir.empty()) {
-        std::string expectedStub = stubDir + "/" + name;
-        if (className == "ModuleScript") {
-            expectedStub += ".luau";
-            if (std::filesystem::exists(expectedStub)) {
-                filePaths.push_back(expectedStub);
-            } else {
-                expectedStub = stubDir + "/" + name + "/init.luau";
-                if (std::filesystem::exists(expectedStub)) {
-                    filePaths.push_back(expectedStub);
-                }
-            }
-        } else if (className == "LocalScript" || className == "Script") {
-            expectedStub += ".server.luau";
-            if (std::filesystem::exists(expectedStub)) {
-                filePaths.push_back(expectedStub);
-            }
-        }
-    }
-
     std::vector<PluginNode*> children;
 
     if (className == "Players") {
         for (auto& child : inst.GetChildren()) {
             size_t childHash = 0;
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            auto childNode = build_plugin_node(child, alloc, sources, bytecodes, "", sessionUuid, childHash);
             if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
         std::uintptr_t lpAddr = 0;
@@ -169,13 +147,13 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
         if (lpAddr) {
             RBXInstance lpInst{lpAddr, inst.proc};
             size_t lpHash = 0;
-            auto lpNode = build_plugin_node(lpInst, alloc, stubDir, "LocalPlayer", sessionUuid, lpHash);
+            auto lpNode = build_plugin_node(lpInst, alloc, sources, bytecodes, "LocalPlayer", sessionUuid, lpHash);
             if (lpNode) { children.push_back(lpNode); hash_combine(outHash, lpHash); }
         }
     } else if (className == "Player") {
         for (auto& child : inst.GetChildren()) {
             size_t childHash = 0;
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            auto childNode = build_plugin_node(child, alloc, sources, bytecodes, "", sessionUuid, childHash);
             if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
         std::uintptr_t charAddr = 0;
@@ -183,13 +161,13 @@ static PluginNode* build_plugin_node(const RBXInstance& inst, Luau::TypedAllocat
         if (charAddr) {
             RBXInstance charInst{charAddr, inst.proc};
             size_t charHash = 0;
-            auto charNode = build_plugin_node(charInst, alloc, stubDir, "Character", sessionUuid, charHash);
+            auto charNode = build_plugin_node(charInst, alloc, sources, bytecodes, "Character", sessionUuid, charHash);
             if (charNode) { children.push_back(charNode); hash_combine(outHash, charHash); }
         }
     } else {
         for (const auto& child : inst.GetChildren()) {
             size_t childHash = 0;
-            auto childNode = build_plugin_node(child, alloc, stubDir, "", sessionUuid, childHash);
+            auto childNode = build_plugin_node(child, alloc, sources, bytecodes, "", sessionUuid, childHash);
             if (childNode) { children.push_back(childNode); hash_combine(outHash, childHash); }
         }
     }
@@ -228,6 +206,7 @@ static int findRobloxPid() {
 
 void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProcessInfo& processInfo) {
     stopPolling(workspace);
+    if (processInfo.pid <= 0 && !processInfo.autoDetect) return;
     g_stopPolling = false;
 
     std::string sessionUuid = generate_uuid();
@@ -264,6 +243,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
 
         while (!g_stopPolling) {
             if (currentPid == 0) {
+                if (!processInfo.autoDetect) break;
                 currentPid = findRobloxPid();
                 if (currentPid == 0) {
                     for (int i = 0; i < 10 && !g_stopPolling; ++i) {
@@ -338,15 +318,11 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 if (!bytecodeOffsetsChecked)
                     bytecodeOffsetsChecked = discover_bytecode_offsets(*dm);
 
-                std::string stubDir = processInfo.stubsDir;
-                if (!stubDir.empty() && !isAbsolutePath(stubDir)) {
-                    stubDir = workspace->rootUri.resolvePath(stubDir).fsPath();
-                }
-
                 auto t_treeBuild = std::chrono::steady_clock::now();
                 Luau::TypedAllocator<PluginNode> newAlloc;
                 size_t currentHash = 0;
-                PluginNode* tree = build_plugin_node(*dm, newAlloc, stubDir, "game", sessionUuid, currentHash);
+                std::unordered_map<std::string, std::string> sources, bytecodes;
+                PluginNode* tree = build_plugin_node(*dm, newAlloc, sources, bytecodes, "game", sessionUuid, currentHash);
                 auto t_treeBuilt = std::chrono::steady_clock::now();
 
                 if (currentHash != lastHash || dm->addr != lastDmAddr) {
@@ -374,7 +350,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                             {
                                 std::lock_guard<std::mutex> lock(rbxPlatform->pendingPluginMutex);
                                 rbxPlatform->pendingPluginData = std::nullopt;
-                                rbxPlatform->pendingPluginData = RobloxPlatform::PendingPluginData{tree, std::move(newAlloc)};
+                                rbxPlatform->pendingPluginData = RobloxPlatform::PendingPluginData{tree, std::move(newAlloc), std::move(sources), std::move(bytecodes)};
                             }
                             workspace->client->sendNotification("$/roblox/dmReaderTreeChanged", {});
                         }

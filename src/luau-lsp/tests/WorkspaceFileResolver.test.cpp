@@ -5,9 +5,26 @@
 #include "Platform/RobloxPlatform.hpp"
 #include "Luau/Ast.h"
 #include "Luau/FileResolver.h"
+#include "Luau/RequireTracer.h"
 #include "LuauFileUtils.hpp"
 
 TEST_SUITE_BEGIN("WorkspaceFileResolverTests");
+
+TEST_CASE_FIXTURE(Fixture, "resolveModule traces cloneref service aliases")
+{
+    for (const auto* source : {
+             "local Players = cloneref(game:GetService('Players'))\nlocal M = require(Players.TestPlayer.PlayerScripts.PlayerModule)",
+             "local Players = game:GetService('Players')\nlocal M = require(cloneref(Players).TestPlayer.PlayerScripts.PlayerModule)",
+             "local M = require(cloneref(cloneref(game.Players.TestPlayer.PlayerScripts.PlayerModule)))"})
+    {
+        auto trace = Luau::traceRequires(&workspace.fileResolver, parse(source), "test", workspace.limits);
+        REQUIRE(trace.requireList.size() == 1);
+        CHECK(trace.requireList[0].first == "game/Players/TestPlayer/PlayerScripts/PlayerModule");
+    }
+    auto trace = Luau::traceRequires(&workspace.fileResolver,
+        parse("local cloneref = function(x) return x end\nlocal M = require(cloneref(game.Players))"), "test", workspace.limits);
+    CHECK(trace.requireList.empty());
+}
 
 TEST_CASE_FIXTURE(Fixture, "resolveModule preserves live LocalPlayer paths")
 {

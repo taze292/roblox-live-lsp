@@ -12,6 +12,7 @@ namespace Luau
 {
 
 class AstExpr;
+class AstStatBlock;
 
 using ModuleName = std::string;
 
@@ -116,6 +117,11 @@ struct FileResolver
     virtual std::optional<ModuleInfo> resolveModule(const ModuleInfo* context, AstExpr* expr, const TypeCheckLimits& limits)
     {
         return std::nullopt;
+    }
+
+    virtual std::vector<ModuleName> getAdditionalDependencies(AstStatBlock* root)
+    {
+        return {};
     }
 
     virtual std::string getHumanReadableModuleName(const ModuleName& name) const

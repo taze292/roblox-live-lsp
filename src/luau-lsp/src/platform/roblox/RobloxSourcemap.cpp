@@ -1022,7 +1022,7 @@ std::optional<Uri> RobloxPlatform::getRealPathFromSourceNode(const SourceNode* s
     // command was run from. Hence, we concatenate it to the end of the workspace path, and normalise the result
     // TODO: make sure this is correct once we make sourcemap.json generic
     if (auto filePath = sourceNode->getScriptFilePath())
-        return fileResolver->rootUri.resolvePath(*filePath);
+        return (Luau::startsWith(*filePath, "internal://") || Luau::startsWith(*filePath, "luau-internal-source://")) ? Uri::parse(*filePath) : fileResolver->rootUri.resolvePath(*filePath);
 
     return std::nullopt;
 }

@@ -36,6 +36,66 @@ static std::vector<lsp::CompletionItem> filterAutoImports(const std::vector<lsp:
 
 TEST_SUITE_BEGIN("AutoImports");
 
+TEST_CASE_FIXTURE(Fixture, "auto imports prefer LocalPlayer and preserve explicit require types")
+{
+    client->globalConfig.completion.imports.enabled = true;
+    loadSourcemap(R"({
+        "name": "Game", "className": "DataModel", "children": [
+            {"name": "ReplicatedStorage", "className": "ReplicatedStorage", "children": [
+                {"name": "Main", "className": "ModuleScript", "filePaths": ["main.luau"]}
+            ]},
+            {"name": "Players", "className": "Players", "children": [
+                {"name": "LocalPlayer", "className": "Player", "children": [
+                    {"name": "PlayerScripts", "className": "PlayerScripts", "children": [
+                        {"name": "PlayerModule", "className": "ModuleScript", "filePaths": ["player.luau"]}
+                    ]}
+                ]},
+                {"name": "TestPlayer", "className": "Player", "children": [
+                    {"name": "PlayerScripts", "className": "PlayerScripts", "children": [
+                        {"name": "PlayerModule", "className": "ModuleScript", "filePaths": ["player.luau"]}
+                    ]}
+                ]},
+                {"name": "OtherPlayer", "className": "Player", "children": [
+                    {"name": "PlayerScripts", "className": "PlayerScripts", "children": [
+                        {"name": "PlayerModule", "className": "ModuleScript", "filePaths": ["other.luau"]}
+                    ]}
+                ]}
+            ]},
+            {"name": "StarterPlayer", "className": "StarterPlayer", "children": [
+                {"name": "StarterPlayerScripts", "className": "StarterPlayerScripts", "children": [
+                    {"name": "PlayerModule", "className": "ModuleScript", "filePaths": ["starter.luau"]},
+                    {"name": "StarterOnly", "className": "ModuleScript", "filePaths": ["starter-only.luau"]}
+                ]}
+            ]}
+        ]
+    })");
+    for (const auto* file : {"player.luau", "other.luau", "starter.luau", "starter-only.luau"})
+        newDocument(file, "return { GetControls = function(self: any) return 42 end }");
+
+    auto uri = newDocument("main.luau", "");
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{uri};
+    params.position = {0, 0};
+    for (bool stringRequires : {false, true})
+    {
+        client->globalConfig.completion.imports.stringRequires.enabled = stringRequires;
+        auto results = workspace.completion(params, nullptr);
+        auto imports = filterAutoImports(results, "PlayerModule");
+        REQUIRE_EQ(imports.size(), 2);
+        CHECK(imports[0].detail->find("LocalPlayer") != std::string::npos);
+        CHECK(imports[1].detail->find("OtherPlayer") != std::string::npos);
+        CHECK_EQ(filterAutoImports(results, "StarterOnly").size(), 1);
+    }
+
+    for (const auto* path : {"Players.LocalPlayer.PlayerScripts", "Players.TestPlayer.PlayerScripts", "StarterPlayer.StarterPlayerScripts"})
+    {
+        auto source = std::string("local M = require(game.") + path + ".PlayerModule)\nM:";
+        updateDocument(uri, source);
+        params.position = {1, 2};
+        CHECK(getItem(workspace.completion(params, nullptr), "GetControls"));
+    }
+}
+
 TEST_CASE("make_valid_variable_names")
 {
     using namespace Luau::LanguageServer::AutoImports;

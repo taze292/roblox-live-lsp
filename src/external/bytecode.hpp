@@ -26,6 +26,7 @@ struct Proto {
     uint8_t isvararg = 0;
     std::optional<std::vector<uint8_t>> param_types;
     std::vector<uint32_t> code;
+    size_t code_offset = 0;
     std::vector<Constant> constants;
     std::vector<uint32_t> child_ids;
 };
@@ -205,6 +206,7 @@ inline Proto parse_proto(Reader& r, uint8_t bc_version, uint8_t type_version) {
     }
 
     size_t sizecode = r.count(sizeof(uint32_t));
+    p.code_offset = r.pos;
     p.code.resize(static_cast<size_t>(sizecode));
     for (size_t i = 0; i < sizecode; ++i)
         p.code[i] = r.read<uint32_t>();
@@ -312,7 +314,7 @@ inline Proto parse_proto(Reader& r, uint8_t bc_version, uint8_t type_version) {
     return p;
 }
 
-inline std::optional<LuauBytecode> parse_luau_bytecode(const std::vector<uint8_t>& raw, size_t start = 0) {
+inline std::optional<LuauBytecode> parse_luau_bytecode(const std::vector<uint8_t>& raw, size_t start = 0, std::vector<uint8_t>* decoded = nullptr) {
     try {
         if (start >= raw.size()) return std::nullopt;
 
@@ -373,16 +375,23 @@ inline std::optional<LuauBytecode> parse_luau_bytecode(const std::vector<uint8_t
             }
         }
 
+        if (decoded) {
+            decoded->assign(raw.begin() + start, raw.begin() + start + r.pos);
+            for (const auto& proto : bc.protos)
+                if (!proto.code.empty())
+                    std::memcpy(decoded->data() + proto.code_offset, proto.code.data(), proto.code.size() * sizeof(uint32_t));
+        }
         return bc;
     } catch (const std::exception&) {
         return std::nullopt;
     }
 }
 
-inline std::optional<LuauBytecode> decode_and_parse(const std::vector<uint8_t>& encrypted) {
+inline std::optional<LuauBytecode> decode_and_parse(const std::vector<uint8_t>& encrypted, std::vector<uint8_t>* decoded = nullptr) {
     if (encrypted.size() < 8) return std::nullopt;
 
-    if (auto raw = parse_luau_bytecode(encrypted, 8)) return raw;
+    if (auto raw = parse_luau_bytecode(encrypted, 0, decoded)) return raw;
+    if (auto raw = parse_luau_bytecode(encrypted, 8, decoded)) return raw;
 
     try {
         const uint8_t signature[] = {'R', 'S', 'B', '1'};
@@ -402,7 +411,7 @@ inline std::optional<LuauBytecode> decode_and_parse(const std::vector<uint8_t>& 
         size_t result = ZSTD_decompress(raw.data(), raw.size(), compressed.data() + 8, compressed.size() - 8);
         if (ZSTD_isError(result)) return std::nullopt;
         raw.resize(result);
-        return parse_luau_bytecode(raw);
+        return parse_luau_bytecode(raw, 0, decoded);
     } catch (const std::exception&) {
         return std::nullopt;
     }

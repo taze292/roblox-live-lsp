@@ -57,6 +57,27 @@ Luau::SourceCode::Type RobloxPlatform::sourceCodeTypeFromPath(const Uri& path) c
 std::optional<std::string> RobloxPlatform::readSourceCode(const Luau::ModuleName& name, const Uri& path) const
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::readSourceCode", "LSP");
+    const auto uri = path.toString();
+    if (auto it = generatedModuleSources.find(uri); it != generatedModuleSources.end())
+    {
+        if (decompileModules)
+            if (auto bytecode = generatedModuleBytecodes.find(uri); bytecode != generatedModuleBytecodes.end())
+            {
+                if (auto source = decompiledModuleSources.find(uri);
+                    source != decompiledModuleSources.end() && source->second.first == bytecode->second)
+                    return source->second.second;
+                auto requested = requestedModuleSources.find(uri);
+                if (requested == requestedModuleSources.end() || requested->second.second != bytecode->second)
+                {
+                    auto id = ++nextModuleSourceRequest;
+                    requestedModuleSources[uri] = {id, bytecode->second};
+                    workspaceFolder->client->sendNotification("$/roblox/decompileModule",
+                        json{{"id", id}, {"uri", uri}, {"bytecode", bytecode->second}});
+                }
+            }
+        return it->second;
+    }
+
     if (auto parentResult = LSPPlatform::readSourceCode(name, path))
         return parentResult;
 
@@ -324,6 +345,42 @@ static std::optional<std::pair<std::string, const char*>> computeSourcemapRequir
     return computeAbsolute();
 }
 
+bool RobloxPlatform::isPreferredAutoImportPath(const Luau::ModuleName& path) const
+{
+    const std::string starterPrefix = "game/StarterPlayer/StarterPlayerScripts/";
+    const std::string playersPrefix = "game/Players/";
+    const std::string localPlayerPrefix = playersPrefix + "LocalPlayer/";
+    std::string preferredPath;
+    bool starter = Luau::startsWith(path, starterPrefix);
+    if (starter)
+        preferredPath = localPlayerPrefix + "PlayerScripts/" + path.substr(starterPrefix.size());
+    else if (Luau::startsWith(path, playersPrefix) && !Luau::startsWith(path, localPlayerPrefix))
+    {
+        auto separator = path.find('/', playersPrefix.size());
+        if (separator == std::string::npos)
+            return true;
+        preferredPath = localPlayerPrefix + path.substr(separator + 1);
+    }
+    else
+        return true;
+
+    auto preferred = getSourceNodeFromVirtualPath(preferredPath);
+    if (!preferred || (*preferred)->className != "ModuleScript")
+        return true;
+    if (starter)
+        return false;
+
+    auto node = getSourceNodeFromVirtualPath(path);
+    if (!node)
+        return true;
+    if (!(*node)->debugId.empty() && (*node)->debugId == (*preferred)->debugId)
+        return false;
+    for (const auto& file : (*node)->filePaths)
+        if (contains((*preferred)->filePaths, file))
+            return false;
+    return true;
+}
+
 Luau::LanguageServer::AutoImports::ModuleVisitor RobloxPlatform::getAutoImportsModuleVisitor(const Luau::ModuleName& from)
 {
     if (!rootSourceNode || virtualPathsToSourceNodes.find(from) == virtualPathsToSourceNodes.end())
@@ -332,7 +389,8 @@ Luau::LanguageServer::AutoImports::ModuleVisitor RobloxPlatform::getAutoImportsM
     return [this](const std::function<void(const Luau::ModuleName&)>& visit)
     {
         for (const auto& [name, _] : virtualPathsToSourceNodes)
-            visit(name);
+            if (isPreferredAutoImportPath(name))
+                visit(name);
     };
 }
 
@@ -370,6 +428,12 @@ std::optional<Luau::ModuleInfo> RobloxPlatform::resolveModule(const Luau::Module
 
     if (auto parentResult = LSPPlatform::resolveModule(context, node, limits))
         return parentResult;
+
+    if (auto call = node->as<Luau::AstExprCall>(); call && !call->self && call->args.size == 1)
+    {
+        if (auto global = call->func->as<Luau::AstExprGlobal>(); global && global->name == "cloneref")
+            return context ? std::make_optional(*context) : std::nullopt;
+    }
 
     if (auto* g = node->as<Luau::AstExprGlobal>())
     {

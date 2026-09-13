@@ -2,7 +2,6 @@ import * as vscode from "vscode";
 import * as crypto from "crypto";
 import express from "express";
 import type { Server } from "http";
-import * as path from "path";
 import * as fs from "fs";
 import * as os from "os";
 import { exec } from "child_process";
@@ -78,8 +77,8 @@ let executorServer: Server | undefined;
 let executorLspClient: LanguageClient | undefined;
 const connectedClients = new Map<string, ExecutorClient>();
 let activeClientId: string | undefined;
+let executorSelected = true;
 const originValidator = crypto.randomUUID();
-let executorStubsDir: string | undefined;
 let heartbeatInterval: NodeJS.Timeout | undefined;
 let executorExpandDisposable: vscode.Disposable | undefined;
 const commandQueues = new Map<string, ExpandCommand[]>();
@@ -237,14 +236,11 @@ function extractPlayerInfo(dataModel: ExecutorNode): {
 // Send the active client's DataModel to the LSP
 function sendActiveTreeToLsp(): void {
   if (!executorLspClient) return;
-  const activeClient = activeClientId
-    ? connectedClients.get(activeClientId)
-    : undefined;
+  const activeClient = getActiveExecutorClient();
   if (!activeClient) return;
   const pluginTree = toPluginTree(activeClient.dataModel);
   executorLspClient.sendNotification("$/executor/full", {
     tree: pluginTree,
-    stubsDir: executorStubsDir ?? "",
   });
 }
 
@@ -332,9 +328,7 @@ export const startExecutorServer = async (
   executorExpandDisposable = client.onNotification(
     "$/executor/expand",
     (params: { debugId?: unknown; depth?: unknown }) => {
-      const activeClient = activeClientId
-        ? connectedClients.get(activeClientId)
-        : undefined;
+      const activeClient = getActiveExecutorClient();
       if (!activeClient || typeof params.debugId !== "string") return;
       const node = activeClient.nodeIndex.get(params.debugId);
       if (!node || node.childrenComplete) return;
@@ -368,15 +362,6 @@ export const startExecutorServer = async (
     ),
   );
   const maximumRequestBodySizeBytes = maximumRequestBodySizeMb * 1024 * 1024;
-
-  // Create stubs directory for bytecode processing
-  const tempDir = path.join(
-    os.tmpdir(),
-    `roblox-lsp-executor-${process.pid}`,
-    "stubs",
-  );
-  await fs.promises.mkdir(tempDir, { recursive: true });
-  executorStubsDir = tempDir;
 
   const app = express();
   app.use(
@@ -450,8 +435,8 @@ export const startExecutorServer = async (
           ) {
             activeClientId = clientId;
             sendActiveTreeToLsp();
-            _callbacks?.onActiveChanged?.(executorClient);
-          } else if (activeClientId === clientId) {
+            _callbacks?.onActiveChanged?.(getActiveExecutorClient());
+          } else if (executorSelected && activeClientId === clientId) {
             // Re-init of the active client
             sendActiveTreeToLsp();
           }
@@ -479,7 +464,7 @@ export const startExecutorServer = async (
             const playerInfo = extractPlayerInfo(existingClient.dataModel);
             existingClient.username = playerInfo.username;
             existingClient.userId = playerInfo.userId;
-            if (activeClientId === clientId) {
+            if (executorSelected && activeClientId === clientId) {
               executorLspClient?.sendNotification("$/executor/update", {
                 diffs: parsed.diff,
                 expanded,
@@ -534,10 +519,9 @@ export const startExecutorServer = async (
           }
 
           existingClient.lastSeen = new Date();
-          if (activeClientId === clientId) {
+          if (executorSelected && activeClientId === clientId) {
             executorLspClient?.sendNotification("$/executor/bytecode", {
               modules,
-              stubsDir: executorStubsDir ?? "",
               complete: parsed.complete !== false,
             });
           }
@@ -597,17 +581,7 @@ export const startExecutorServer = async (
     const clientId = getClientId(req);
     const wasConnected = connectedClients.has(clientId);
     if (wasConnected) {
-      closeCommandWaiter(clientId);
-      commandQueues.delete(clientId);
-      connectedClients.delete(clientId);
-      if (activeClientId === clientId) {
-        const remaining = Array.from(connectedClients.keys());
-        activeClientId = remaining.length > 0 ? remaining[0] : undefined;
-        if (activeClientId) {
-          sendActiveTreeToLsp();
-        }
-      }
-      _callbacks?.onDisconnected?.(clientId);
+      removeExecutorClient(clientId);
       executorLspClient?.info(
         `[Executor] Client ${clientId} disconnected (player left game)`,
       );
@@ -619,9 +593,7 @@ export const startExecutorServer = async (
   // Allows other VS Code instances to poll this extension for DataModel data
 
   app.get("/relay/data", async (_req, res) => {
-    const activeClient = activeClientId
-      ? connectedClients.get(activeClientId)
-      : undefined;
+    const activeClient = getActiveExecutorClient();
     if (activeClient) {
       res.json(toPluginTree(activeClient.dataModel));
       return;
@@ -651,9 +623,7 @@ export const startExecutorServer = async (
   });
 
   app.get("/relay/info", (_req, res) => {
-    const activeClient = activeClientId
-      ? connectedClients.get(activeClientId)
-      : undefined;
+    const activeClient = getActiveExecutorClient();
     const relayInfo = activeClient ? undefined : dmReaderRelayInfo;
     const clients = Array.from(connectedClients.values()).map((c) => ({
       id: c.id,
@@ -661,7 +631,7 @@ export const startExecutorServer = async (
       userId: c.userId,
       ip: c.ip,
       connectedAt: c.connectedAt.toISOString(),
-      isActive: c.id === activeClientId,
+      isActive: executorSelected && c.id === activeClientId,
     }));
     if (relayInfo) {
       clients.push({
@@ -736,20 +706,10 @@ export const startExecutorServer = async (
       const now = Date.now();
       for (const [clientId, ec] of connectedClients) {
         if (now - ec.lastSeen.getTime() > CLIENT_TIMEOUT_MS) {
-          closeCommandWaiter(clientId);
-          commandQueues.delete(clientId);
-          connectedClients.delete(clientId);
+          removeExecutorClient(clientId);
           executorLspClient?.info(
             `[Executor] Client ${clientId} (${ec.username || ec.ip}) timed out after ${Math.round(CLIENT_TIMEOUT_MS / 1000)}s`,
           );
-          if (activeClientId === clientId) {
-            const remaining = Array.from(connectedClients.keys());
-            activeClientId = remaining.length > 0 ? remaining[0] : undefined;
-            if (activeClientId) {
-              sendActiveTreeToLsp();
-            }
-          }
-          _callbacks?.onDisconnected?.(clientId);
         }
       }
     }, 30_000);
@@ -773,11 +733,13 @@ export const stopExecutorServer = (): void => {
     // Clean up firewall rule
     if (port) removeFirewallRule(port);
   }
+  if (getActiveExecutorClient()) {
+    executorLspClient?.sendNotification("$/plugin/clear");
+  }
   connectedClients.clear();
   for (const clientId of commandWaiters.keys()) closeCommandWaiter(clientId);
   commandQueues.clear();
   activeClientId = undefined;
-  executorStubsDir = undefined;
   executorLspClient = undefined;
   setDmReaderRelayInfo();
   setRemoteRelayInfo();
@@ -792,7 +754,16 @@ export const getConnectedExecutorClients = (): ExecutorClient[] => {
 };
 
 export const getActiveExecutorClient = (): ExecutorClient | undefined => {
-  return activeClientId ? connectedClients.get(activeClientId) : undefined;
+  return executorSelected && activeClientId
+    ? connectedClients.get(activeClientId)
+    : undefined;
+};
+
+export const setExecutorSelected = (selected: boolean): void => {
+  if (executorSelected === selected) return;
+  executorSelected = selected;
+  if (selected) sendActiveTreeToLsp();
+  _callbacks?.onActiveChanged?.(getActiveExecutorClient());
 };
 
 export const setActiveExecutorClient = (
@@ -801,6 +772,7 @@ export const setActiveExecutorClient = (
 ): void => {
   if (!connectedClients.has(clientId)) return;
   activeClientId = clientId;
+  executorSelected = true;
   if (lspClient) {
     executorLspClient = lspClient;
   }
@@ -810,15 +782,24 @@ export const setActiveExecutorClient = (
 };
 
 export const removeExecutorClient = (clientId: string): void => {
+  if (!connectedClients.has(clientId)) return;
   closeCommandWaiter(clientId);
   commandQueues.delete(clientId);
   connectedClients.delete(clientId);
   if (activeClientId === clientId) {
-    // Switch to another client if available
-    const remaining = Array.from(connectedClients.keys());
-    activeClientId = remaining.length > 0 ? remaining[0] : undefined;
-    _callbacks?.onDisconnected?.(clientId);
+    activeClientId = connectedClients.keys().next().value;
+    if (!executorSelected) {
+      _callbacks?.onDisconnected?.(clientId);
+      return;
+    }
+    if (activeClientId) {
+      sendActiveTreeToLsp();
+    } else {
+      executorLspClient?.sendNotification("$/plugin/clear");
+    }
+    _callbacks?.onActiveChanged?.(getActiveExecutorClient());
   }
+  _callbacks?.onDisconnected?.(clientId);
 };
 
 export const getExecutorPort = (): number | undefined => {
@@ -874,7 +855,7 @@ export const getAvailableHosts = (port: number): AvailableHost[] => {
 
 export const generateConnectorScript = (host: string): string => {
   const config = vscode.workspace.getConfiguration("luau-lsp.dataModel");
-  const syncBytecode = config.get<boolean>("syncBytecode", false);
+  const syncBytecode = config.get<boolean>("syncBytecode", true);
   return `loadstring(game:HttpGet("http://${host}/script"))({
     host = "${host}",
     syncBytecode = ${syncBytecode},

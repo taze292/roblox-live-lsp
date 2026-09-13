@@ -103,6 +103,11 @@
     ],
     "commands": [
       {
+        "command": "luau-lsp.setLuacidApiKey",
+        "title": "Set Luacid API Key",
+        "category": "Roblox Live LSP"
+      },
+      {
         "command": "luau-lsp.copyExecutorScript",
         "title": "Roblox Live LSP: Copy Executor Script"
       },
@@ -932,6 +937,44 @@
           "default": "auto",
           "scope": "resource"
         },
+        "luau-lsp.bytecode.provider": {
+          "type": "string",
+          "enum": [
+            "stub",
+            "luacid",
+            "luaexpert",
+            "fission",
+            "shiny"
+          ],
+          "enumItemLabels": [
+            "Stub Generation",
+            "Luacid",
+            "lua.expert",
+            "Self Hosted Fission",
+            "Self Hosted Shiny"
+          ],
+          "default": "stub",
+          "scope": "window",
+          "markdownDescription": "Source provider for required ModuleScripts. Hosted providers upload referenced bytecode. Generated stubs remain available while decompilation runs or if it fails. Self hosted providers download and run locally unless an endpoint is set."
+        },
+        "luau-lsp.bytecode.fission.endpoint": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "markdownDescription": "Existing Fission HTTP decompile endpoint. Leave empty to download and run Fission locally."
+        },
+        "luau-lsp.bytecode.shiny.endpoint": {
+          "type": "string",
+          "default": "",
+          "scope": "window",
+          "markdownDescription": "Existing Shiny HTTP decompile endpoint. Leave empty to download and run releases from ActualMasterOogway/shiny locally."
+        },
+        "luau-lsp.dataModel.autoDetect": {
+          "markdownDescription": "Automatically attach the external provider to a running Roblox process on Windows. When disabled, select a PID manually to read process memory.",
+          "type": "boolean",
+          "default": false,
+          "scope": "window"
+        },
         "luau-lsp.dataModel.executorPort": {
           "markdownDescription": "Port for the executor HTTP server when using executor DataModel provider.",
           "type": "number",
@@ -947,9 +990,9 @@
           "scope": "resource"
         },
         "luau-lsp.dataModel.syncBytecode": {
-          "markdownDescription": "Load ModuleScript bytecode in the executor connector. Disabled by default because scanning large live games can reduce FPS. Re-copy and run the connector after changing this setting.",
+          "markdownDescription": "Load ModuleScript bytecode in the executor connector. Enabled by default. Re-copy and run the connector after changing this setting.",
           "type": "boolean",
-          "default": false,
+          "default": true,
           "scope": "resource"
         },
         "luau-lsp.dataModel.remoteUrl": {

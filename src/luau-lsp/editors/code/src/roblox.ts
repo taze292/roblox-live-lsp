@@ -20,6 +20,7 @@ import {
   getConnectedExecutorClients,
   getActiveExecutorClient,
   setActiveExecutorClient,
+  setExecutorSelected,
   getAvailableHosts,
   generateConnectorScript,
   invalidateDmReaderRelayTree,
@@ -47,6 +48,7 @@ interface RobloxProcess {
 }
 
 let activePid: number | undefined = undefined;
+let manualPid: number | undefined;
 let activeCustomVersionHash: string | undefined = undefined;
 let pidStatusBarItem: vscode.StatusBarItem | undefined = undefined;
 let autoDetectMode: boolean = vscode.workspace
@@ -199,20 +201,24 @@ const updatePidStatusBar = async () => {
     pidStatusBarItem.command = "luau-lsp.selectRobloxPid";
   }
 
+  const executorClient =
+    activePid === undefined && !activeRemoteUrl
+      ? getActiveExecutorClient()
+      : undefined;
   const hasActiveClient =
+    executorClient !== undefined ||
     activePid !== undefined ||
     activeUsername !== undefined ||
     (activeRemoteUrl !== undefined && isInitialSyncDone);
-  const displayName =
-    activeUsername ||
-    (activePid !== undefined ? `Roblox (${activePid})` : "Roblox");
+  const displayName = executorClient
+    ? executorClient.username
+      ? `${executorClient.username} (Executor)`
+      : "Executor"
+    : activeUsername ||
+      (activePid !== undefined ? `Roblox (${activePid})` : "Roblox");
+  const userId = executorClient ? executorClient.userId : activeUserId;
 
-  let avatarPath: string | undefined = undefined;
-  if (activeUserId && activeUserId > 0) {
-    avatarPath =
-      avatarFileCache.get(activeUserId) ||
-      (await getLocalAvatarFilePath(activeUserId));
-  }
+  const avatarPath = userId ? avatarFileCache.get(userId) : undefined;
 
   const tooltipMarkdown = new vscode.MarkdownString();
   tooltipMarkdown.isTrusted = true;
@@ -220,7 +226,9 @@ const updatePidStatusBar = async () => {
 
   if (!hasActiveClient) {
     if (process.platform === "win32") {
-      pidStatusBarItem.text = "$(search~spin) Roblox Live LSP - Auto Detect";
+      pidStatusBarItem.text = autoDetectMode
+        ? "$(search~spin) Roblox Live LSP - Auto Detect"
+        : "$(debug-disconnect) Roblox Live LSP - Select a process";
       pidStatusBarItem.tooltip =
         "Click to select a specific Roblox process for autocompletion.";
     } else {
@@ -229,7 +237,7 @@ const updatePidStatusBar = async () => {
       pidStatusBarItem.tooltip = "Click to connect via Executor or Remote LSP.";
     }
     pidStatusBarItem.backgroundColor = undefined;
-  } else if (isSyncing || !isInitialSyncDone) {
+  } else if (!executorClient && (isSyncing || !isInitialSyncDone)) {
     pidStatusBarItem.text = `$(sync~spin) Roblox Live LSP - ${displayName}`;
     if (avatarPath && fs.existsSync(avatarPath)) {
       tooltipMarkdown.appendMarkdown(
@@ -265,6 +273,12 @@ const updatePidStatusBar = async () => {
     pidStatusBarItem.backgroundColor = undefined;
   }
   pidStatusBarItem.show();
+  if (userId && userId > 0 && !avatarPath) {
+    const downloadedAvatar = await getLocalAvatarFilePath(userId);
+    if (downloadedAvatar && pidStatusBarItem) {
+      void updatePidStatusBar();
+    }
+  }
 };
 
 const checkShowPidStatusBar = () => {
@@ -486,21 +500,6 @@ const cleanupSourcemapDisposables = async (
     }
   }
   sourcemapDisposables.delete(workspaceFolder);
-
-  // Clean up stubs and temporary live sourcemap on extension side
-  try {
-    const tempDir = path.join(
-      process.env.TEMP || process.env.TMP || os.tmpdir(),
-      `roblox-lsp-${process.pid}`,
-    );
-    const tempDirUri = vscode.Uri.file(tempDir);
-    await vscode.workspace.fs.delete(tempDirUri, {
-      recursive: true,
-      useTrash: false,
-    });
-  } catch (e) {
-    // Ignore error
-  }
 };
 
 const startSourcemapGeneration = async (
@@ -699,11 +698,7 @@ const startSourcemapGeneration = async (
   }
 };
 
-const startRemotePoller = (
-  client: LanguageClient,
-  remoteUrl: string,
-  stubsDir: string,
-) => {
+const startRemotePoller = (client: LanguageClient, remoteUrl: string) => {
   // Normalize URL (strip trailing slash)
   const baseUrl = remoteUrl.replace(/\/+$/, "");
   let isConnected = false;
@@ -765,7 +760,6 @@ const startRemotePoller = (
             const tree = JSON.parse(treeJson);
             client.sendNotification("$/executor/full", {
               tree,
-              stubsDir,
             });
             hasRemoteTree = true;
             isInitialSyncDone = true;
@@ -858,23 +852,39 @@ const connectToRemoteLsp = async (
   stopRemotePoller();
   platformContext.client?.sendNotification("$/plugin/clear");
   activeRemoteUrl = url;
+  autoDetectMode = false;
+  manualPid = undefined;
+  await updateExternalConnection(platformContext.client);
+  setExecutorSelected(false);
   activePid = undefined;
   activeUsername = undefined;
   activeUserId = undefined;
   isInitialSyncDone = false;
 
-  const tempDir = path.join(
-    os.tmpdir(),
-    `roblox-lsp-remote-${process.pid}`,
-    "stubs",
-  );
-  await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
   if (platformContext.client) {
-    startRemotePoller(platformContext.client, url, tempDir);
+    startRemotePoller(platformContext.client, url);
   }
 
   updatePidStatusBar();
   vscode.window.showInformationMessage(`Connecting to remote LSP: ${url}`);
+};
+
+const updateExternalConnection = async (client: LanguageClient | undefined) => {
+  if (!client || process.platform !== "win32") {
+    return;
+  }
+  setExecutorSelected(
+    !autoDetectMode && manualPid === undefined && !activeRemoteUrl,
+  );
+  if (autoDetectMode || manualPid !== undefined) {
+    stopRemotePoller();
+    activeRemoteUrl = undefined;
+  }
+  await client.sendNotification("$/roblox/attachProcess", {
+    pid: autoDetectMode ? 0 : (manualPid ?? 0),
+    autoDetect: autoDetectMode,
+    versionHash: activeCustomVersionHash ?? "",
+  });
 };
 
 // --- DataModel Provider ---
@@ -894,6 +904,8 @@ const startDataModelProvider = async (
   }
 
   if (provider === "none") return;
+  if (provider === "executor" || provider === "remote")
+    setExecutorSelected(provider === "executor");
 
   // Keep the old value working for existing user settings.
   if (provider === "external" || provider === "dm-reader") {
@@ -904,21 +916,7 @@ const startDataModelProvider = async (
       return;
     }
 
-    const tempDir = path.join(
-      process.env.TEMP || process.env.TMP || os.tmpdir(),
-      `roblox-lsp-${process.pid}`,
-    );
-    const tempDirUri = vscode.Uri.file(tempDir);
-    await vscode.workspace.fs.createDirectory(tempDirUri);
-
-    const stubsUri = vscode.Uri.joinPath(tempDirUri, "stubs");
-    await vscode.workspace.fs.createDirectory(stubsUri);
-
-    client.sendNotification("$/roblox/attachProcess", {
-      pid: activePid ?? 0,
-      versionHash: activeCustomVersionHash ?? "",
-      stubsDir: stubsUri.fsPath,
-    });
+    await updateExternalConnection(client);
   }
 
   // Always start the executor/relay server regardless of provider
@@ -926,6 +924,9 @@ const startDataModelProvider = async (
   if (provider !== "executor") {
     // Start it quietly alongside external/remote providers (don't set callbacks that conflict)
     await startExecutorServer(client, context, {
+      onActiveChanged: () => {
+        updatePidStatusBar();
+      },
       onConnected: (execClient) => {
         updatePidStatusBar();
         vscode.window.showInformationMessage(
@@ -964,14 +965,7 @@ const startDataModelProvider = async (
         updatePidStatusBar();
       },
       onDisconnected: (_clientId) => {
-        const remaining = getConnectedExecutorClients();
-        if (remaining.length === 0) {
-          client.sendNotification("$/plugin/clear");
-          activeUsername = undefined;
-          activeUserId = undefined;
-          isInitialSyncDone = false;
-          updatePidStatusBar();
-        }
+        updatePidStatusBar();
       },
     });
   }
@@ -985,14 +979,9 @@ const startDataModelProvider = async (
       return;
     }
 
-    // Create stubs directory for bytecode processing (same as executor)
-    const tempDir = path.join(
-      os.tmpdir(),
-      `roblox-lsp-remote-${process.pid}`,
-      "stubs",
-    );
-    await vscode.workspace.fs.createDirectory(vscode.Uri.file(tempDir));
-    startRemotePoller(client, remoteUrl, tempDir);
+    activeRemoteUrl = remoteUrl;
+    setExecutorSelected(false);
+    startRemotePoller(client, remoteUrl);
   }
 
   checkShowPidStatusBar();
@@ -1122,6 +1111,7 @@ export const onActivate = async (
 
       const items: vscode.QuickPickItem[] = [];
       const activeExecClient = getActiveExecutorClient();
+      const executorItems = new Map<vscode.QuickPickItem, string>();
       const executorClients = getConnectedExecutorClients();
       const isWin32 = process.platform === "win32";
       const execPort = getExecutorPort();
@@ -1230,13 +1220,15 @@ export const onActivate = async (
           }
         }
 
-        items.push({
+        const item: vscode.QuickPickItem = {
           label: `${ec.username || ec.ip}${isActive ? " $(check)" : ""}`,
           description: "Executor",
           detail: `Connected ${ec.connectedAt.toLocaleTimeString()} from ${ec.ip}`,
           iconPath,
           alwaysShow: true,
-        });
+        };
+        items.push(item);
+        executorItems.set(item, ec.id);
       }
 
       // External provider processes (Windows only)
@@ -1348,20 +1340,19 @@ export const onActivate = async (
       // --- Handle Auto Detect toggle ---
       if (label.includes("Auto Detect")) {
         autoDetectMode = !autoDetectMode;
-        // Persist to settings
-        vscode.workspace
-          .getConfiguration("luau-lsp.dataModel")
-          .update(
-            "autoDetect",
-            autoDetectMode,
-            vscode.ConfigurationTarget.Global,
-          );
-        if (autoDetectMode) {
-          activePid = undefined;
-          activeCustomVersionHash = undefined;
-        }
+        manualPid = undefined;
+        activePid = undefined;
+        activeCustomVersionHash = undefined;
         updatePidStatusBar();
-        restartSourcemapGeneration(platformContext);
+        await updateExternalConnection(platformContext.client);
+        const config = vscode.workspace.getConfiguration("luau-lsp.dataModel");
+        await config.update(
+          "autoDetect",
+          autoDetectMode,
+          config.inspect("autoDetect")?.workspaceValue === undefined
+            ? vscode.ConfigurationTarget.Global
+            : vscode.ConfigurationTarget.Workspace,
+        );
         return;
       }
 
@@ -1377,10 +1368,10 @@ export const onActivate = async (
           },
         });
         if (input) {
-          activePid = parseInt(input, 10);
+          manualPid = activePid = parseInt(input, 10);
           autoDetectMode = false;
           updatePidStatusBar();
-          restartSourcemapGeneration(platformContext);
+          await updateExternalConnection(platformContext.client);
         }
         return;
       }
@@ -1467,20 +1458,29 @@ export const onActivate = async (
         return;
       }
 
-      // --- Handle executor client selection ---
-      for (const ec of executorClients) {
-        const clientName = ec.username || ec.ip;
-        if (label.includes(clientName) && label.includes("$(plug)")) {
-          setActiveExecutorClient(ec.id, platformContext.client ?? undefined);
-          updatePidStatusBar();
-          return;
-        }
+      const executorId = executorItems.get(selected);
+      if (executorId) {
+        stopRemotePoller();
+        activeRemoteUrl = undefined;
+        autoDetectMode = false;
+        manualPid = activePid = undefined;
+        activeUsername = undefined;
+        activeUserId = undefined;
+        isSyncing = false;
+        await updateExternalConnection(platformContext.client);
+        setDmReaderRelayInfo();
+        setActiveExecutorClient(
+          executorId,
+          platformContext.client ?? undefined,
+        );
+        updatePidStatusBar();
+        return;
       }
 
       // --- Handle external provider PID selection ---
       const pidMatch = label.match(/\(PID:\s*(\d+)\)/);
       if (pidMatch) {
-        activePid = parseInt(pidMatch[1], 10);
+        manualPid = activePid = parseInt(pidMatch[1], 10);
         autoDetectMode = false;
         const foundProc = processes.find((p) => p.pid === activePid);
         if (foundProc && foundProc.dataModelFound === false) {
@@ -1495,25 +1495,11 @@ export const onActivate = async (
           }
         }
         updatePidStatusBar();
-        restartSourcemapGeneration(platformContext);
+        await updateExternalConnection(platformContext.client);
         return;
       }
     }),
   );
-
-  // Helper to restart sourcemap generation for all folders
-  const restartSourcemapGeneration = (ctx: PlatformContext) => {
-    if (
-      vscode.workspace.workspaceFolders &&
-      vscode.workspace.workspaceFolders.length > 0
-    ) {
-      for (const folder of vscode.workspace.workspaceFolders) {
-        startSourcemapGeneration(ctx.client, folder);
-      }
-    } else {
-      startSourcemapGeneration(ctx.client, undefined as any);
-    }
-  };
 
   checkShowPidStatusBar();
 
@@ -1544,7 +1530,21 @@ export const onActivate = async (
   );
 
   context.subscriptions.push(
-    vscode.workspace.onDidChangeConfiguration((e) => {
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (e.affectsConfiguration("luau-lsp.dataModel.autoDetect")) {
+        const enabled = vscode.workspace
+          .getConfiguration("luau-lsp.dataModel")
+          .get<boolean>("autoDetect", false);
+        if (enabled !== autoDetectMode) {
+          autoDetectMode = enabled;
+          manualPid = undefined;
+          activePid = undefined;
+          activeCustomVersionHash = undefined;
+          updatePidStatusBar();
+          await updateExternalConnection(platformContext.client);
+        }
+      }
+
       if (e.affectsConfiguration("luau-lsp.sourcemap")) {
         checkShowPidStatusBar();
         if (
@@ -1650,9 +1650,6 @@ export const postLanguageServerStart = async (
     startSourcemapGeneration(platformContext.client, undefined as any);
   }
 
-  // Start DataModel provider (external or executor) in parallel
-  await startDataModelProvider(platformContext.client, context);
-
   // Register copy executor script commands
   if (platformContext.client) {
     context.subscriptions.push(
@@ -1692,6 +1689,7 @@ export const postLanguageServerStart = async (
     platformContext.client.onNotification(
       "$/roblox/dmReaderInfo",
       async (params: any) => {
+        if (!autoDetectMode && manualPid === undefined) return;
         if (params.status === "disconnected") {
           setDmReaderRelayInfo();
           platformContext.client!.sendNotification("$/plugin/clear");
@@ -1763,6 +1761,7 @@ export const postLanguageServerStart = async (
     platformContext.client.onNotification(
       "$/roblox/dmReaderTreeChanged",
       async () => {
+        if (!autoDetectMode && manualPid === undefined) return;
         platformContext.client!.sendNotification(
           "$/roblox/applyPendingPluginData",
           {},
@@ -1771,6 +1770,7 @@ export const postLanguageServerStart = async (
       },
     );
   }
+  await startDataModelProvider(platformContext.client, context);
 };
 
 export const onDeactivate = () => {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <optional>
 #include <unordered_map>
 #include <iostream>
@@ -5,6 +6,7 @@
 #include "Luau/LuauConfig.h"
 #include "LSP/WorkspaceFileResolver.hpp"
 #include "LSP/CheckedString.hpp"
+#include "Platform/RobloxPlatform.hpp"
 
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
@@ -41,7 +43,8 @@ Uri WorkspaceFileResolver::getUri(const Luau::ModuleName& moduleName) const
             return *uri;
     }
 
-    if (Luau::startsWith(moduleName, "untitled:") || Luau::startsWith(moduleName, "internal:") || Luau::startsWith(moduleName, "inmemory:"))
+    if (Luau::startsWith(moduleName, "untitled:") || Luau::startsWith(moduleName, "internal:") || Luau::startsWith(moduleName, "inmemory:") ||
+        Luau::startsWith(moduleName, "luau-internal-source:"))
     {
         return Uri::parse(moduleName);
     }
@@ -170,6 +173,32 @@ std::optional<Luau::SourceCode> WorkspaceFileResolver::readSource(const Luau::Mo
     return std::nullopt;
 }
 
+std::vector<Luau::ModuleName> WorkspaceFileResolver::getAdditionalDependencies(Luau::AstStatBlock* root)
+{
+    auto roblox = dynamic_cast<RobloxPlatform*>(platform);
+    if (!roblox)
+        return {};
+    struct Finder : Luau::AstVisitor
+    {
+        RobloxPlatform* platform;
+        Luau::AstStatBlock* root;
+        std::vector<Luau::ModuleName> dependencies;
+        Finder(RobloxPlatform* platform, Luau::AstStatBlock* root) : platform(platform), root(root) {}
+        bool visit(Luau::AstExprCall* call) override
+        {
+            auto global = call->func->as<Luau::AstExprGlobal>();
+            if (global && global->name == "loadstring" && call->args.size >= 1)
+                if (auto request = platform->parseRemoteTypeRequest(root, call->args.data[0]))
+                    if (auto module = platform->getRemoteTypeModule(*request))
+                        if (std::find(dependencies.begin(), dependencies.end(), *module) == dependencies.end())
+                            dependencies.push_back(*module);
+            return true;
+        }
+    } finder{roblox, root};
+    root->visit(&finder);
+    return finder.dependencies;
+}
+
 std::optional<Luau::ModuleInfo> WorkspaceFileResolver::resolveModule(
     const Luau::ModuleInfo* context, Luau::AstExpr* node, const Luau::TypeCheckLimits& limits)
 {
@@ -199,6 +228,8 @@ const Luau::Config& WorkspaceFileResolver::getConfig(const Luau::ModuleName& nam
 {
     LUAU_TIMETRACE_SCOPE("WorkspaceFileResolver::getConfig", "Frontend");
     auto uri = getUri(name);
+    if (uri.scheme == "internal" || uri.scheme == "luau-internal-source")
+        return readConfigRec(rootUri, limits);
     auto base = uri.parent();
 
     if (base && isInitLuauFile(uri))

@@ -44,6 +44,11 @@ LanguageServer::LanguageServer(LSPClient* aClient, std::optional<Luau::Config> a
 /// If no workspace is found, the file is attached to the null workspace
 WorkspaceFolderPtr LanguageServer::findWorkspace(const lsp::DocumentUri& file, bool shouldInitialize)
 {
+    if (file.scheme == "internal" || file.scheme == "luau-internal-source")
+        for (const auto& workspace : workspaceFolders)
+            if (workspace->platform && workspace->platform->resolveToVirtualPath(file))
+                return workspace;
+
     // Untitled documents belong to the active project so they share its configuration and live DataModel.
     if (file.scheme == "untitled" && !workspaceFolders.empty())
     {
@@ -407,9 +412,12 @@ void LanguageServer::onRequest(const id_type& id, const std::string& method, std
         auto params = baseParams->get<lsp::InternalSourceParams>();
         auto workspace = findWorkspace(params.textDocument.uri);
         auto textDocument = workspace->fileResolver.getTextDocument(params.textDocument.uri);
-        if (!textDocument)
-            throw JsonRpcException(lsp::ErrorCode::RequestFailed, "No managed text document for " + params.textDocument.uri.toString());
-        response = textDocument->getText();
+        if (textDocument)
+            response = textDocument->getText();
+        else if (auto source = workspace->fileResolver.readSource(workspace->fileResolver.getModuleName(params.textDocument.uri)))
+            response = source->source;
+        else
+            throw JsonRpcException(lsp::ErrorCode::RequestFailed, "No source available for " + params.textDocument.uri.toString());
     }
     else if (method == "$/roblox/dataModelTree")
     {
@@ -504,14 +512,23 @@ void LanguageServer::onNotification(const std::string& method, std::optional<jso
     else
     {
         bool handled = false;
+        const bool liveNotification = Luau::startsWith(method, "$/roblox/") || Luau::startsWith(method, "$/executor/") ||
+            Luau::startsWith(method, "$/plugin/") || Luau::startsWith(method, "$/remoteTypes/");
         for (auto& workspace : workspaceFolders)
         {
+            if (liveNotification)
+                workspace->lazyInitialize();
             if (workspace->platform && workspace->platform->handleNotification(method, params))
                 handled = true;
         }
 
-        if (!handled && nullWorkspace->platform && nullWorkspace->platform->handleNotification(method, params))
-            handled = true;
+        if (!handled)
+        {
+            if (liveNotification)
+                nullWorkspace->lazyInitialize();
+            if (nullWorkspace->platform && nullWorkspace->platform->handleNotification(method, params))
+                handled = true;
+        }
 
         if (!handled)
             client->sendLogMessage(lsp::MessageType::Warning, "unknown notification method: " + method);

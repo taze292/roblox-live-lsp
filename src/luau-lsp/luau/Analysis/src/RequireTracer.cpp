@@ -79,8 +79,14 @@ struct RequireTracer : AstVisitor
             return expr->expr;
         else if (AstExprIndexExpr* expr = node->as<AstExprIndexExpr>())
             return expr->expr;
-        else if (AstExprCall* expr = node->as<AstExprCall>(); expr && expr->self)
-            return expr->func->as<AstExprIndexName>()->expr;
+        else if (AstExprCall* expr = node->as<AstExprCall>())
+        {
+            if (expr->self)
+                return expr->func->as<AstExprIndexName>()->expr;
+            if (auto global = expr->func->as<AstExprGlobal>(); global && global->name == "cloneref" && expr->args.size == 1)
+                return expr->args.data[0];
+            return nullptr;
+        }
         else if (AstExprGroup* expr = node->as<AstExprGroup>())
             return expr->expr;
         else if (AstExprTypeAssertion* expr = node->as<AstExprTypeAssertion>())
@@ -179,6 +185,8 @@ RequireTraceResult traceRequires(FileResolver* fileResolver, AstStatBlock* root,
     RequireTracer tracer{result, fileResolver, currentModuleName};
     root->visit(&tracer);
     tracer.process(limits);
+    for (const auto& dependency : fileResolver->getAdditionalDependencies(root))
+        result.requireList.push_back({dependency, root->location});
     return result;
 }
 

@@ -178,11 +178,19 @@ public:
     void onDidChangeWatchedFiles(const lsp::FileEvent& change) override;
 
     // --- external provider integration (begin) ---
+    std::unordered_map<std::string, std::string> generatedModuleSources;
+    std::unordered_map<std::string, std::string> generatedModuleBytecodes;
+    std::unordered_map<std::string, std::pair<std::string, std::string>> decompiledModuleSources;
+    mutable std::unordered_map<std::string, std::pair<uint64_t, std::string>> requestedModuleSources;
+    mutable uint64_t nextModuleSourceRequest = 0;
+    bool decompileModules = false;
     std::mutex pendingPluginMutex;
     struct PendingPluginData
     {
         PluginNode* root;
         Luau::TypedAllocator<PluginNode> allocator;
+        std::unordered_map<std::string, std::string> sources;
+        std::unordered_map<std::string, std::string> bytecodes;
     };
     std::optional<PendingPluginData> pendingPluginData;
     // --- external provider integration (end) ---
@@ -206,6 +214,7 @@ public:
         const Luau::ModuleInfo* context, const std::string& requiredString, const Luau::TypeCheckLimits& limits) override;
     std::optional<Luau::ModuleInfo> resolveModule(const Luau::ModuleInfo* context, Luau::AstExpr* node, const Luau::TypeCheckLimits& limits) override;
 
+    bool isPreferredAutoImportPath(const Luau::ModuleName& path) const;
     std::unique_ptr<Luau::RequireSuggester> getRequireSuggester() override;
     Luau::LanguageServer::AutoImports::ModuleVisitor getAutoImportsModuleVisitor(const Luau::ModuleName& from) override;
     std::optional<Luau::LanguageServer::AutoImports::RequirePathComputer> getAutoImportsRequirePathComputer(

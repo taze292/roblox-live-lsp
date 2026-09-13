@@ -7,8 +7,8 @@
 
 struct RobloxProcessInfo {
     int pid;
+    bool autoDetect = false;
     std::string versionHash;
-    std::string stubsDir;
 };
 
 class EmbeddedDmReader {

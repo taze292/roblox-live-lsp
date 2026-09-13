@@ -72,8 +72,14 @@ return module
             CAPTURE(scrambled);
             std::string raw = Luau::compile(source, options, {}, scrambled ? &encoder : nullptr);
             REQUIRE(static_cast<uint8_t>(raw[0]) == version);
-            auto parsed = bc::decode_and_parse(encrypt(raw));
+            std::vector<uint8_t> decoded;
+            auto parsed = bc::decode_and_parse(encrypt(raw), &decoded);
+            const auto canonical = Luau::compile(source, options);
+            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
             REQUIRE(parsed.has_value());
+            std::vector<uint8_t> providerBytes;
+            CHECK_FALSE(stub::process_module_script(encrypt(raw), "Module", &providerBytes).empty());
+            CHECK(std::string(providerBytes.begin(), providerBytes.end()) == Luau::compile(source, options, {}, &encoder));
             auto exports = stub::extract_exports(*parsed);
             REQUIRE(exports.size() == 2);
             CHECK(exports[0].name == "add");
@@ -85,7 +91,8 @@ return module
             CHECK(stub.find("function module.add(arg1: number, arg2: number) end") != std::string::npos);
             CHECK(stub.find("function module.use(arg1: Instance, ...: any) end") != std::string::npos);
             CHECK(Luau::compile(stub)[0] != 0);
-            auto withTrailer = bc::decode_and_parse(encrypt(raw + std::string(24, '\xff')));
+            auto withTrailer = bc::decode_and_parse(encrypt(raw + std::string(24, '\xff')), &decoded);
+            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
             REQUIRE(withTrailer.has_value());
             CHECK(withTrailer->protos[withTrailer->main_proto].code == parsed->protos[parsed->main_proto].code);
             auto trailerExports = stub::extract_exports(*withTrailer);
@@ -93,7 +100,8 @@ return module
             CHECK(trailerExports[0].name == "add");
             CHECK(trailerExports[1].name == "use");
             std::string coreBytes = std::string(8, '\x93') + raw;
-            auto core = bc::decode_and_parse({coreBytes.begin(), coreBytes.end()});
+            auto core = bc::decode_and_parse({coreBytes.begin(), coreBytes.end()}, &decoded);
+            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
             REQUIRE(core.has_value());
             CHECK(core->protos[core->main_proto].code == parsed->protos[parsed->main_proto].code);
             for (size_t end = 0; end < raw.size(); ++end) {
@@ -105,10 +113,14 @@ return module
 
     CHECK_FALSE(bc::parse_luau_bytecode({LBC_VERSION_TARGET, LBC_TYPE_VERSION_TARGET, 0xff, 0xff, 0xff, 0xff, 0x7f}));
     CHECK_FALSE(bc::decode_and_parse({1, 2, 3}));
+    CHECK(stub::base64_encode({}) == "");
+    CHECK(stub::base64_encode({102}) == "Zg==");
+    CHECK(stub::base64_encode({102, 111}) == "Zm8=");
+    CHECK(stub::base64_encode({102, 111, 111}) == "Zm9v");
     CHECK_FALSE(bc::decode_and_parse(encrypt("broken")));
     CHECK_FALSE(bc::parse_luau_bytecode({7, 3}, 8));
     CHECK_FALSE(bc::decode_and_parse(std::vector<uint8_t>(8, 0x93)));
-    CHECK(stub::process_module_script(encrypt("broken"), "Module", 1, "unused").empty());
+    CHECK(stub::process_module_script(encrypt("broken"), "Module").empty());
 }
 
 #ifdef _WIN32

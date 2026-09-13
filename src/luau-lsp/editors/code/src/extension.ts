@@ -25,6 +25,7 @@ import {
 
 import { onTypeFormattingMiddleware } from "./onTypeFormattingMiddleware";
 import { registerRemoteTypes, remoteTypeHoverMiddleware } from "./remoteTypes";
+import { registerModuleSources } from "./moduleSource";
 
 import { registerRequireGraph } from "./requireGraph";
 
@@ -569,6 +570,7 @@ const startLanguageServer = async (context: vscode.ExtensionContext) => {
   clientDisposables.push(...registerRequireGraph(context, client));
   clientDisposables.push(...registerViewInternalSource(context, client));
   clientDisposables.push(...registerRemoteTypes(context, client));
+  clientDisposables.push(...registerModuleSources(context, client));
   clientDisposables.push(
     vscode.commands.registerCommand("luau-lsp.openWalkthrough", () => {
       return vscode.commands.executeCommand(

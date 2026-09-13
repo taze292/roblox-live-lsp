@@ -54,7 +54,8 @@ std::vector<InstanceRequireResult> computeAllInstanceRequires(const InstanceRequ
         if (ctx.moduleFilter && *ctx.moduleFilter && !(*ctx.moduleFilter)(name))
             continue;
 
-        if (path == ctx.from || node->className != "ModuleScript" || ctx.importsVisitor->containsRequire(name))
+        if (path == ctx.from || node->className != "ModuleScript" || ctx.importsVisitor->containsRequire(name) ||
+            !ctx.platform->isPreferredAutoImportPath(path))
             continue;
         if (auto scriptFilePath = ctx.platform->getRealPathFromSourceNode(node);
             scriptFilePath && ctx.workspaceFolder->isIgnoredFileForAutoImports(*scriptFilePath))

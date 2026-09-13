@@ -11,26 +11,12 @@
 #include "LSP/LanguageServer.hpp"
 #include "LSP/Workspace.hpp"
 #include "Luau/VisitType.h"
+#include "Luau/Parser.h"
 
 #include "stub_gen.hpp"
 #include <algorithm>
 #include <filesystem>
 #include <chrono>
-
-struct MarkRemoteFunctionsChecked final : Luau::TypeOnceVisitor
-{
-    MarkRemoteFunctionsChecked()
-        : TypeOnceVisitor("MarkRemoteFunctionsChecked", true)
-    {
-    }
-
-    bool visit(Luau::TypeId ty, const Luau::FunctionType&) override
-    {
-        if (!Luau::hasTag(ty, "RemoteTypeFunction"))
-            Luau::attachTag(ty, "RemoteTypeFunction");
-        return true;
-    }
-};
 
 static bool mutateSourceNodeWithPluginInfo(
     SourceNode* sourceNode, const PluginNode* pluginInstance, Luau::TypedAllocator<SourceNode>& allocator, bool preserveMissingFilePaths = false)
@@ -111,7 +97,8 @@ PluginNode* PluginNode::fromJson(const json& j, Luau::TypedAllocator<PluginNode>
     {
         for (auto& filePath : j.at("FilePaths"))
         {
-            filePaths.emplace_back(Luau::FileUtils::normalizePath(resolvePath(filePath.get<std::string>())));
+            const auto path = filePath.get<std::string>();
+            filePaths.emplace_back((Luau::startsWith(path, "internal://") || Luau::startsWith(path, "luau-internal-source://")) ? path : Luau::FileUtils::normalizePath(resolvePath(path)));
         }
     }
 
@@ -149,7 +136,12 @@ std::optional<json> RobloxPlatform::getDataModelTree() const
 {
     if (!pluginInfo)
         return std::nullopt;
-    return pluginInfo->toJson();
+    auto tree = pluginInfo->toJson();
+    if (!generatedModuleSources.empty())
+        tree["ModuleSources"] = generatedModuleSources;
+    if (!generatedModuleBytecodes.empty())
+        tree["ModuleBytecodes"] = generatedModuleBytecodes;
+    return tree;
 }
 
 void RobloxPlatform::clearPluginManagedNodesFromSourcemap(SourceNode* sourceNode)
@@ -330,6 +322,10 @@ void RobloxPlatform::onStudioPluginClear()
     executorBytecodeTypesDirty = false;
     executorHierarchyTypesDirty = false;
     executorNodesByDebugId.clear();
+    generatedModuleSources.clear();
+    generatedModuleBytecodes.clear();
+    decompiledModuleSources.clear();
+    requestedModuleSources.clear();
     clearLiveDataModel();
 
     if (rootSourceNode)
@@ -385,7 +381,7 @@ static std::vector<uint8_t> base64Decode(const std::string& encoded)
     return out;
 }
 
-static void processExecutorBytecodes(json& node, const std::string& stubDir)
+static void processExecutorBytecodes(json& node, std::unordered_map<std::string, std::string>& sources, std::unordered_map<std::string, std::string>& bytecodes)
 {
     // Process bytecode for ModuleScripts
     if (node.contains("Bytecode") && node["Bytecode"].is_string())
@@ -398,12 +394,17 @@ static void processExecutorBytecodes(json& node, const std::string& stubDir)
             // Prefer the executor's stable instance identity when available.
             std::string identity = node.value("DebugId", name + std::to_string(bytes.size()));
             std::uintptr_t pseudoAddr = std::hash<std::string>{}(identity);
-            std::string stubPath = stub::process_module_script(bytes, name, pseudoAddr, stubDir);
-            if (!stubPath.empty())
+            std::vector<uint8_t> decoded;
+            std::string source = stub::process_module_script(bytes, name, &decoded);
+            if (!source.empty())
             {
                 if (!node.contains("FilePaths"))
                     node["FilePaths"] = json::array();
-                node["FilePaths"].push_back(stubPath);
+                auto uri = Uri::parse("luau-internal-source://bytecode/executor/" + std::to_string(pseudoAddr));
+                uri.path += "/" + name + ".luau";
+                sources.insert_or_assign(uri.toString(), std::move(source));
+                bytecodes.insert_or_assign(uri.toString(), stub::base64_encode(decoded));
+                node["FilePaths"].push_back(uri.toString());
             }
         }
         node.erase("Bytecode");
@@ -413,14 +414,55 @@ static void processExecutorBytecodes(json& node, const std::string& stubDir)
     if (node.contains("Children") && node["Children"].is_array())
     {
         for (auto& child : node["Children"])
-            processExecutorBytecodes(child, stubDir);
+            processExecutorBytecodes(child, sources, bytecodes);
     }
 }
 // --- executor bytecode processing (end) ---
 
 bool RobloxPlatform::handleNotification(const std::string& method, std::optional<json> params)
 {
-    if (method == "$/remoteTypes/cacheReady")
+    if (method == "$/roblox/moduleSourceProvider")
+    {
+        auto& value = JSON_REQUIRED_PARAMS(params, "$/roblox/moduleSourceProvider");
+        decompileModules = value.value("enabled", false);
+        decompiledModuleSources.clear();
+        requestedModuleSources.clear();
+        for (const auto& [name, node] : workspaceFolder->frontend.sourceNodes)
+        {
+            workspaceFolder->frontend.markDirty(name);
+            node->setInvalidModuleDependency(true, false);
+            node->setInvalidModuleDependency(true, true);
+        }
+        workspaceFolder->client->refreshWorkspaceDiagnostics();
+        return true;
+    }
+    else if (method == "$/roblox/moduleSource")
+    {
+        auto& value = JSON_REQUIRED_PARAMS(params, "$/roblox/moduleSource");
+        const auto uri = value.value("uri", "");
+        auto request = requestedModuleSources.find(uri);
+        auto bytecode = generatedModuleBytecodes.find(uri);
+        if (!decompileModules || request == requestedModuleSources.end() || bytecode == generatedModuleBytecodes.end() ||
+            value.value("id", uint64_t(0)) != request->second.first || bytecode->second != request->second.second ||
+            !value.contains("source") || !value["source"].is_string())
+            return true;
+        const auto source = value["source"].get<std::string>();
+        Luau::Allocator allocator;
+        Luau::AstNameTable names(allocator);
+        auto parsed = Luau::Parser::parse(source.data(), source.size(), names, allocator);
+        if (source.empty() || !parsed.errors.empty() || parsed.root->body.size == 0)
+            return true;
+        decompiledModuleSources[uri] = {bytecode->second, source};
+        for (const auto& [name, node] : workspaceFolder->frontend.sourceNodes)
+        {
+            workspaceFolder->frontend.markDirty(name);
+            node->setInvalidModuleDependency(true, false);
+            node->setInvalidModuleDependency(true, true);
+        }
+        workspaceFolder->client->refreshWorkspaceDiagnostics();
+        return true;
+    }
+    else if (method == "$/remoteTypes/cacheReady")
     {
         auto& value = JSON_REQUIRED_PARAMS(params, "$/remoteTypes/cacheReady");
         if (value.contains("id") && value.contains("path"))
@@ -430,18 +472,12 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
             const auto moduleName = fileResolver->getModuleName(Uri::file(path));
             remoteTypeModules[id] = moduleName;
             fileResolver->clearConfigCache();
-            workspaceFolder->frontend.parse(moduleName);
-            workspaceFolder->checkSimple(moduleName, nullptr);
-            workspaceFolder->checkStrict(moduleName, nullptr, true);
-            for (bool forAutocomplete : {false, true})
-                if (auto module = workspaceFolder->getModule(moduleName, forAutocomplete))
-                {
-                    MarkRemoteFunctionsChecked visitor;
-                    visitor.traverse(module->returnType);
-                }
-            for (const auto& [name, _] : workspaceFolder->frontend.sourceNodes)
-                if (name != moduleName)
-                    workspaceFolder->frontend.markDirty(name);
+            for (const auto& [name, node] : workspaceFolder->frontend.sourceNodes)
+            {
+                workspaceFolder->frontend.markDirty(name);
+                node->setInvalidModuleDependency(true, false);
+                node->setInvalidModuleDependency(true, true);
+            }
             workspaceFolder->client->refreshWorkspaceDiagnostics();
         }
         return true;
@@ -502,23 +538,19 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         auto t0 = std::chrono::steady_clock::now();
         auto& p = JSON_REQUIRED_PARAMS(params, "$/executor/full");
 
-        // Extract stubsDir and tree
-        std::string stubsDir;
-        json tree;
-        if (p.contains("stubsDir") && p.contains("tree"))
-        {
-            stubsDir = p["stubsDir"].get<std::string>();
-            tree = p["tree"];
-        }
-        else
-        {
-            tree = p; // Fallback: entire params is the tree
-        }
-
+        json tree = p.contains("tree") ? p["tree"] : p;
         auto t1 = std::chrono::steady_clock::now();
-        // Process bytecodes (generate stubs from base64 bytecode)
-        if (!stubsDir.empty())
-            processExecutorBytecodes(tree, stubsDir);
+        generatedModuleSources.clear();
+        if (auto sources = tree.find("ModuleSources"); sources != tree.end() && sources->is_object())
+            for (const auto& [uri, source] : sources->items())
+                if (Luau::startsWith(uri, "luau-internal-source://bytecode/") && source.is_string())
+                    generatedModuleSources.emplace(Uri::parse(uri).toString(), source.get<std::string>());
+        generatedModuleBytecodes.clear();
+        if (auto bytecodes = tree.find("ModuleBytecodes"); bytecodes != tree.end() && bytecodes->is_object())
+            for (const auto& [uri, bytecode] : bytecodes->items())
+                if (generatedModuleSources.count(uri) && bytecode.is_string())
+                    generatedModuleBytecodes.emplace(uri, bytecode.get<std::string>());
+        processExecutorBytecodes(tree, generatedModuleSources, generatedModuleBytecodes);
         auto t2 = std::chrono::steady_clock::now();
 
         workspaceFolder->client->sendLogMessage(
@@ -600,10 +632,9 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
     {
         auto& p = JSON_REQUIRED_PARAMS(params, "$/executor/bytecode");
         SourceNode* dataModelRoot = getDataModelSourceRoot();
-        if (!dataModelRoot || !p.contains("modules") || !p["modules"].is_array() || !p.contains("stubsDir") || !p["stubsDir"].is_string())
+        if (!dataModelRoot || !p.contains("modules") || !p["modules"].is_array())
             return true;
 
-        const std::string stubsDir = p["stubsDir"].get<std::string>();
         size_t updated = 0;
         for (auto module : p["modules"])
         {
@@ -636,7 +667,7 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
                 {"DebugId", module.value("debugId", "")},
                 {"Bytecode", module["bytecode"]},
             };
-            processExecutorBytecodes(bytecodeNode, stubsDir);
+            processExecutorBytecodes(bytecodeNode, generatedModuleSources, generatedModuleBytecodes);
             if (!bytecodeNode.contains("FilePaths") || !bytecodeNode["FilePaths"].is_array())
                 continue;
 
@@ -644,9 +675,9 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
             for (const auto& filePath : bytecodeNode["FilePaths"])
             {
                 if (filePath.is_string())
-                    filePaths.emplace_back(Luau::FileUtils::normalizePath(resolvePath(filePath.get<std::string>())));
+                    filePaths.emplace_back(filePath.get<std::string>());
             }
-            if (!filePaths.empty() && sourceNode->filePaths != filePaths)
+            if (!filePaths.empty())
             {
                 sourceNode->clearCachedTypes();
                 sourceNode->filePaths = std::move(filePaths);
@@ -683,6 +714,8 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         }
         if (data)
         {
+            generatedModuleSources = std::move(data->sources);
+            generatedModuleBytecodes = std::move(data->bytecodes);
             onDmReaderFullChange(data->root, std::move(data->allocator));
         }
         return true;
@@ -694,12 +727,20 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
         {
             RobloxProcessInfo info;
             info.pid = (*params)["pid"].get<int>();
+            info.autoDetect = params->value("autoDetect", false);
             if (params->contains("versionHash"))
                 info.versionHash = (*params)["versionHash"].get<std::string>();
-            if (params->contains("stubsDir"))
-                info.stubsDir = (*params)["stubsDir"].get<std::string>();
 
             EmbeddedDmReader::startPolling(workspaceFolder, info);
+            if (info.pid <= 0 && !info.autoDetect)
+            {
+                {
+                    std::lock_guard<std::mutex> lock(pendingPluginMutex);
+                    pendingPluginData = std::nullopt;
+                }
+                onStudioPluginClear();
+                workspaceFolder->client->sendNotification("$/roblox/dmReaderInfo", json{{"pid", 0}, {"status", "disconnected"}});
+            }
         }
 #endif
         return true;
