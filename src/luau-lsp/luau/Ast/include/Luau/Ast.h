@@ -435,6 +435,7 @@ public:
     void visit(AstVisitor* visitor) override;
 
     AstName name;
+    bool isExplicitGlobal = false;
 };
 
 class AstExprVarargs : public AstExpr

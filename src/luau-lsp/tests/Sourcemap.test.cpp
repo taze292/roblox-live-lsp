@@ -1458,6 +1458,47 @@ TEST_CASE_FIXTURE(Fixture, "executor_overlay_hydrates_globals_with_non_datamodel
     CHECK(platform->virtualPathsToSourceNodes.count("game/Workspace/asdklfjklasdfasdflk") == 1);
 }
 
+TEST_CASE_FIXTURE(Fixture, "live modules without bytecode remain requireable through cloneref")
+{
+    loadDefinition("executor", "declare function cloneref<T>(value: T): T");
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"({
+        "Name": "game", "ClassName": "DataModel", "Children": [{
+            "Name": "ReplicatedStorage", "ClassName": "ReplicatedStorage", "Children": [
+                { "Name": "TestModule", "ClassName": "ModuleScript", "FilePaths": ["internal://test/game.ReplicatedStorage.TestModule"] },
+                { "Name": "MissingFile", "ClassName": "ModuleScript", "FilePaths": ["missing.luau"] }
+            ]
+        }]
+    })"));
+    const std::string source = "local ReplicatedStorage = cloneref(game:GetService('ReplicatedStorage'))\n"
+                               "local TestModule = require(ReplicatedStorage.TestModule)";
+    LUAU_LSP_REQUIRE_NO_ERRORS(check(source));
+    CHECK(Luau::is<Luau::AnyType>(Luau::follow(requireType("TestModule"))));
+    for (const auto* missing : {"DoesNotExist", "MissingFile"})
+    {
+        auto invalid = newDocument(std::string(missing) + ".luau", "local M = require(game.ReplicatedStorage." + std::string(missing) + ")");
+        CHECK_FALSE(workspace.checkStrict(workspace.fileResolver.getModuleName(invalid), nullptr, true).errors.empty());
+    }
+
+    auto doc = newDocument("live-module.luau", source);
+    const auto name = workspace.fileResolver.getModuleName(doc);
+    LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(name, nullptr, true));
+    const std::string uri = "luau-internal-source://bytecode/test/TestModule.luau";
+    json tree = {{"Name", "game"}, {"ClassName", "DataModel"},
+        {"Children", json::array({{{"Name", "ReplicatedStorage"}, {"ClassName", "ReplicatedStorage"},
+            {"Children", json::array({{{"Name", "TestModule"}, {"ClassName", "ModuleScript"}, {"FilePaths", {uri}}}})}}})},
+        {"ModuleSources", {{uri, "return { Answer = 42 }"}}}};
+    CHECK(platform->handleNotification("$/executor/full", json{{"tree", tree}}));
+    LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(name, nullptr, true));
+    auto module = workspace.getModule(name, true);
+    REQUIRE(module);
+    auto ty = getType(module, "TestModule");
+    REQUIRE(ty);
+    CHECK(Luau::is<Luau::TableType>(Luau::follow(*ty)));
+    platform->onStudioPluginClear();
+    CHECK_FALSE(check(source).errors.empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "generated module sources stay internal across relay sync and clear")
 {
     auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());

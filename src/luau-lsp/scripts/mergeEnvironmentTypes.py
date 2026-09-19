@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import re
 from pathlib import Path
 
 DEFAULT_SOURCE = Path(__file__).with_name("typesToMerge.d.luau")
@@ -27,10 +28,24 @@ def strip_existing_merge(original: str) -> str:
 def merge_types(target: Path, merged_types: str, source: Path) -> None:
     original = strip_existing_merge(target.read_text(encoding="utf-8"))
 
+    # ponytail: read declaration names from generated definitions; use an AST parser if their format changes.
+    analysis = Path(__file__).resolve().parents[1] / "luau" / "Analysis" / "src"
+    builtin_source = (analysis / "EmbeddedBuiltinDefinitions.cpp").read_text(encoding="utf-8").split(')BUILTIN_SRC"', 1)[0]
+    builtin_registration = (analysis / "BuiltinDefinitions.cpp").read_text(encoding="utf-8")
+    names = set(re.findall(r"\bdeclare (?:function )?([A-Za-z_][A-Za-z_0-9]*)\s*[:(<]", original + builtin_source))
+    names.update(re.findall(r'addGlobalBinding\(globals, "([A-Za-z_][A-Za-z_0-9]*)"', builtin_registration))
+    debug = re.search(r"^declare debug: (\{.*?^\})", original, re.MULTILINE | re.DOTALL)
+    environment = ("type RobloxRuntimeDebug = " + debug.group(1) + "\n" if debug else "")
+    environment += "export type RobloxEnvironment = {\n    [string]: any,\n" + "".join(
+        f"    {name}: " + ("RobloxRuntimeDebug" if name == "debug" and debug else "any") + ",\n" for name in sorted(names)
+    ) + "}\n"
+
     merged = (
         original.rstrip()
         + "\n\n"
         + BEGIN_MARKER
+        + "\n"
+        + environment
         + merged_types.strip()
         + "\n"
         + END_MARKER

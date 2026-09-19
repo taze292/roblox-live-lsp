@@ -2,6 +2,7 @@
 #include "Fixture.h"
 #include "Luau/BuiltinDefinitions.h"
 #include "Platform/RobloxPlatform.hpp"
+#include "LSP/Completion.hpp"
 
 struct FindLibraryIndex final : Luau::AstVisitor
 {
@@ -610,6 +611,138 @@ TEST_CASE_FIXTURE(Fixture, "nested remote loadstring waits for its returned fiel
         [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
     REQUIRE(nestedFetch != client->notificationQueue.end());
     CHECK((*nestedFetch->second)["url"] == "https://example.com/Library.lua");
+}
+
+TEST_CASE_FIXTURE(Fixture, "environment members complete globals and preserve runtime definitions")
+{
+    loadDefinition("executor", R"(
+        export type RobloxEnvironment = { game: any, print: any, debug: { info: typeof(debug.info), traceback: typeof(debug.traceback) } }
+        declare function getgenv(): { [string]: any }
+        declare function getrenv(): { [string]: any }
+        declare function hookfunction(callback: () -> (), replacement: () -> ()): () -> ()
+        declare debug: { getconstant: (any, number) -> any } & typeof(debug)
+    )");
+    auto document = newDocument("environment-members.luau", "");
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{document};
+    size_t completionIndex = 0;
+    auto complete = [&](const std::string& source) {
+        document = newDocument("environment-members-" + std::to_string(completionIndex++) + ".luau", source);
+        params.textDocument = lsp::TextDocumentIdentifier{document};
+        params.position = {static_cast<size_t>(std::count(source.begin(), source.end(), '\n')), source.size() - source.rfind('\n') - 1};
+        return workspace.completion(params, nullptr);
+    };
+    auto has = [](const auto& items, const std::string& name) {
+        return std::any_of(items.begin(), items.end(), [&](const auto& item) { return item.label == name; });
+    };
+    auto items = complete("getgenv().hook");
+    CHECK(has(items, "hookfunction"));
+    items = complete("local Hidden = true\ngetgenv().Hello = 'hello'\ngetgenv().");
+    CHECK(has(items, "Hello"));
+    CHECK(has(items, "print"));
+    CHECK_FALSE(has(items, "Hidden"));
+    items = complete("getrenv().");
+    CHECK(has(items, "game"));
+    CHECK(has(items, "print"));
+    CHECK_FALSE(has(items, "hookfunction"));
+    items = complete("getrenv().debug.");
+    CHECK(has(items, "info"));
+    CHECK_FALSE(has(items, "getconstant"));
+    items = complete("getgenv().debug.");
+    CHECK(has(items, "getconstant"));
+    items = complete("local getgenv = function() return { Own = true } end\ngetgenv().");
+    CHECK(has(items, "Own"));
+    CHECK_FALSE(has(items, "hookfunction"));
+    document = newDocument("environment-switch.luau", "getrenv().debug.");
+    params.textDocument = lsp::TextDocumentIdentifier{document};
+    params.position = {0, 16};
+    CHECK_FALSE(has(workspace.completion(params, nullptr), "getconstant"));
+    updateDocument(document, "getgenv().debug.");
+    CHECK(has(workspace.completion(params, nullptr), "getconstant"));
+    updateDocument(document, "local text: string = getgenv().print('hello')");
+    CHECK_FALSE(workspace.checkStrict(workspace.fileResolver.getModuleName(document), nullptr, true).errors.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "getgenv assignments define typed globals without changing local bindings")
+{
+    loadDefinition("executor", "declare function getgenv(): { [string]: any }");
+    auto result = check(R"(
+        getgenv().Hello = "top 10 aura"
+        getgenv()["Count"] = 3
+        getgenv().Count += 1
+        getgenv().Greet = function(name: string): string return "Hello " .. name end
+        print(Hello)
+        local greeting: string = Greet(Hello)
+        local count: number = Count
+        local Hello = 42
+        getgenv().Hello = "updated"
+        local localValue: number = Hello
+    )");
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+    auto scope = getMainModule()->getModuleScope();
+    REQUIRE(scope->lookup(Luau::AstName("Hello")));
+    CHECK(Luau::toString(*scope->lookup(Luau::AstName("Hello"))) == "string");
+    REQUIRE(scope->lookup(Luau::AstName("Count")));
+    CHECK(Luau::toString(*scope->lookup(Luau::AstName("Count"))) == "number");
+
+    auto shadow = newDocument("shadow-getgenv.luau", R"(
+        local getgenv = function() return {} :: any end
+        getgenv().NotAGlobal = true
+        print(NotAGlobal)
+    )");
+    CHECK_FALSE(workspace.checkStrict(workspace.fileResolver.getModuleName(shadow), nullptr, true).errors.empty());
+    auto implicit = newDocument("implicit-global.luau", "MistypedGlobal = 3");
+    CHECK_FALSE(workspace.checkStrict(workspace.fileResolver.getModuleName(implicit), nullptr, true).errors.empty());
+    auto other = newDocument("other-script.luau", "print(Hello)");
+    CHECK_FALSE(workspace.checkStrict(workspace.fileResolver.getModuleName(other), nullptr, true).errors.empty());
+
+    auto doc = newDocument("environment-completion.luau", "getgenv().Settings = { Enabled = true }\nprint(Settings)");
+    auto name = workspace.fileResolver.getModuleName(doc);
+    LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(name, nullptr, true));
+    updateDocument(doc, "getgenv().Settings = { Enabled = true }\nSettings.");
+    lsp::CompletionParams params;
+    params.textDocument = lsp::TextDocumentIdentifier{doc};
+    params.position = {1, 9};
+    auto completions = workspace.completion(params, nullptr);
+    CHECK(std::any_of(completions.begin(), completions.end(), [](const auto& item) { return item.label == "Enabled"; }));
+    updateDocument(doc, "getgenv().Settings = { Changed = true }\nSettings.");
+    completions = workspace.completion(params, nullptr);
+    CHECK(std::any_of(completions.begin(), completions.end(), [](const auto& item) { return item.label == "Changed"; }));
+    CHECK(std::none_of(completions.begin(), completions.end(), [](const auto& item) { return item.label == "Enabled"; }));
+    updateDocument(doc, "print(Settings)");
+    CHECK_FALSE(workspace.checkStrict(name, nullptr, true).errors.empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "remote loadstring accepts chunk arguments and any return count")
+{
+    client->globalConfig.remoteTypes.enabled = true;
+    workspace.setupWithConfiguration(client->globalConfig);
+    const std::string prefix = "local game = { HttpGet = function(_self, _url: string): string return \"\" end }\n";
+    const std::string load = "loadstring(game:HttpGet(\"http://127.0.0.1:1373/script\"))";
+    auto initial = newDocument("request.luau", prefix + load + "({ syncBytecode = false })");
+    workspace.frontend.check(workspace.fileResolver.getModuleName(initial));
+    auto fetch = std::find_if(client->notificationQueue.begin(), client->notificationQueue.end(),
+        [](const auto& notification) { return notification.first == "$/remoteTypes/fetch"; });
+    REQUIRE(fetch != client->notificationQueue.end());
+    const std::string id = (*fetch->second)["id"];
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    REQUIRE(platform);
+    TempDir cache("remote_chunks");
+    size_t index = 0;
+    for (const auto& [body, use] : std::vector<std::pair<std::string, std::string>>{
+             {"local options = ...; assert(type(options) == 'table')", load + "({ syncBytecode = false })"},
+             {"return", load + "({})"},
+             {"return 42, 'ok'", "local n: number, s: string = " + load + "({})"}})
+    {
+        auto path = cache.write_child("chunk.client.luau", body);
+        CHECK(platform->handleNotification("$/remoteTypes/cacheReady", json{{"id", id}, {"path", path}}));
+        auto document = newDocument("chunk-use-" + std::to_string(index++) + ".luau", prefix + use);
+        auto name = workspace.fileResolver.getModuleName(document);
+        LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkSimple(name, nullptr));
+        LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(name, nullptr, true));
+        platform->updateSourcemapTypes();
+        LUAU_LSP_REQUIRE_NO_ERRORS(workspace.checkStrict(name, nullptr, true));
+    }
 }
 
 TEST_CASE_FIXTURE(Fixture, "remote cache outside workspace is registered as a module")

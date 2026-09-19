@@ -4777,7 +4777,7 @@ struct GlobalPrepopulator : AstVisitor
         {
             if (const AstExprGlobal* g = expr->as<AstExprGlobal>())
             {
-                if (!globalScope->lookup(g->name))
+                if (!globalScope->lookup(g->name) && !g->isExplicitGlobal)
                     globalScope->globalsToWarn.insert(g->name.value);
 
                 if (globalScope->bindings.find(g->name) == globalScope->bindings.end())

@@ -2609,6 +2609,22 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName& 
     if (!sourceModule)
         sourceModule = std::make_shared<SourceModule>();
 
+    struct ExplicitGlobalFinder : AstVisitor
+    {
+        bool found = false;
+        bool visit(AstExprGlobal* global) override
+        {
+            found |= global->isExplicitGlobal;
+            return !found;
+        }
+    } explicitGlobals;
+    if (transformAst)
+    {
+        result.root->visit(&explicitGlobals);
+        if (sourceModule->root)
+            sourceModule->root->visit(&explicitGlobals);
+    }
+
     *sourceModule = std::move(result);
     sourceModule->environmentName = environmentName;
 
@@ -2636,7 +2652,8 @@ std::pair<SourceNode*, SourceModule*> Frontend::getSourceNode(const ModuleName& 
     for (const auto& [moduleName, location] : require.requireList)
         sourceNode->requireSet.insert(moduleName);
 
-    if (previousRequires != sourceNode->requireSet)
+    // ponytail: fully recheck files with explicit globals until fragments track changes to global bindings.
+    if (previousRequires != sourceNode->requireSet || explicitGlobals.found)
     {
         sourceNode->setInvalidModuleDependency(true, false);
         sourceNode->setInvalidModuleDependency(true, true);
@@ -2687,6 +2704,9 @@ SourceModule Frontend::parse(const ModuleName& name, std::string_view src, const
         sourceModule.root = sourceModule.allocator->alloc<AstStatBlock>(Location{}, AstArray<AstStat*>{nullptr, 0});
         sourceModule.mode = Mode::NoCheck;
     }
+
+    if (transformAst)
+        transformAst(sourceModule.root, *sourceModule.names, *sourceModule.allocator);
 
     sourceModule.name = name;
     sourceModule.humanReadableName = fileResolver->getHumanReadableModuleName(name);

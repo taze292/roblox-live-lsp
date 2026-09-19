@@ -1323,6 +1323,8 @@ std::pair<FragmentTypeCheckStatus, FragmentTypeCheckResult> typecheckFragment(
         return {FragmentTypeCheckStatus::SkipAutocomplete, {}};
 
     FragmentParseResult& parseResult = *tryParse;
+    if (frontend.transformAst)
+        frontend.transformAst(parseResult.root, *module->names, *parseResult.alloc);
 
     if (isWithinComment(parseResult.commentLocations, fragmentEndPosition.value_or(cursorPos)))
         return {FragmentTypeCheckStatus::SkipAutocomplete, {}};

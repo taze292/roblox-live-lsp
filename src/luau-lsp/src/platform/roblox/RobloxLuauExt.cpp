@@ -4,6 +4,7 @@
 #include "Luau/ConstraintSolver.h"
 #include "Luau/TypeInfer.h"
 #include "Luau/VisitType.h"
+#include "Luau/StringUtils.h"
 #include "LSP/Workspace.hpp"
 
 LUAU_FASTFLAG(LuauCyclicRequireTypeInference)
@@ -125,11 +126,11 @@ struct MarkRemoteFunctionsChecked final : Luau::TypeOnceVisitor
     }
 };
 
-static Luau::TypeId makeLoaderType(Luau::TypeArena& arena, Luau::TypeId result)
+static Luau::TypeId makeLoaderType(Luau::TypeArena& arena, Luau::BuiltinTypes& builtinTypes, Luau::TypePackId result)
 {
     MarkRemoteFunctionsChecked visitor;
     visitor.traverse(result);
-    return arena.addType(Luau::FunctionType{arena.addTypePack(std::vector<Luau::TypeId>{}), arena.addTypePack({result})});
+    return arena.addType(Luau::FunctionType{builtinTypes.anyTypePack, result});
 }
 
 struct MagicRemoteLoadstring final : Luau::MagicFunction
@@ -153,16 +154,19 @@ struct MagicRemoteLoadstring final : Luau::MagicFunction
             return std::nullopt;
 
         Luau::TypeArena& arena = *typeChecker.currentModule->internalTypes;
-        Luau::TypeId result;
+        Luau::TypePackId result;
         if (auto moduleName = platform->getRemoteTypeModule(*request))
-            result = typeChecker.checkRequire(scope, Luau::ModuleInfo{*moduleName}, call.location);
+        {
+            auto module = typeChecker.resolver->getModule(*moduleName);
+            result = module ? module->returnType : arena.addTypePack({typeChecker.checkRequire(scope, Luau::ModuleInfo{*moduleName}, call.location)});
+        }
         else
         {
-            result = makeDeferredRemoteType(arena, *typeChecker.builtinTypes, request->id);
+            result = arena.addTypePack({makeDeferredRemoteType(arena, *typeChecker.builtinTypes, request->id)});
             if (!platform->isRemoteTypeModule(typeChecker.currentModule->name))
                 platform->requestRemoteType(*request);
         }
-        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({makeLoaderType(arena, result)})};
+        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({makeLoaderType(arena, *typeChecker.builtinTypes, result)})};
     }
 
     bool infer(const Luau::MagicFunctionCallContext& context) override
@@ -183,19 +187,25 @@ struct MagicRemoteLoadstring final : Luau::MagicFunction
         if (!request)
             return false;
 
-        Luau::TypeId result;
+        Luau::TypePackId result;
         if (auto moduleName = platform->getRemoteTypeModule(*request))
-            result = FFlag::LuauCyclicRequireTypeInference
+        {
+            auto module = context.solver->moduleResolver->getModule(*moduleName);
+            if (module)
+                result = module->returnType;
+            else
+                result = context.solver->arena->addTypePack({FFlag::LuauCyclicRequireTypeInference
                          ? context.solver->resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location, *context.constraint->moduleName)
-                         : context.solver->DEPRECATED_resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location);
+                         : context.solver->DEPRECATED_resolveModule(Luau::ModuleInfo{*moduleName}, context.callSite->location)});
+        }
         else
         {
-            result = makeDeferredRemoteType(*context.solver->arena, *context.solver->builtinTypes, request->id);
+            result = context.solver->arena->addTypePack({makeDeferredRemoteType(*context.solver->arena, *context.solver->builtinTypes, request->id)});
             if (!platform->isRemoteTypeModule(origin))
                 platform->requestRemoteType(*request);
         }
         asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(
-            context.solver->arena->addTypePack({makeLoaderType(*context.solver->arena, result)}));
+            context.solver->arena->addTypePack({makeLoaderType(*context.solver->arena, *context.solver->builtinTypes, result)}));
         return true;
     }
 };
@@ -1108,8 +1118,139 @@ static void attachTagSafe(Luau::TableType::Props& props, const char* property, c
     }
 }
 
+struct MagicGlobalEnvironment final : Luau::MagicFunction
+{
+    Luau::TypeId runtimeEnvironment;
+    explicit MagicGlobalEnvironment(Luau::TypeId runtimeEnvironment = nullptr) : runtimeEnvironment(runtimeEnvironment) {}
+
+    static Luau::TypePackId environment(Luau::TypeArena& arena, const Luau::Scope* scope, const Luau::BuiltinTypes& builtins)
+    {
+        Luau::TableType table{{}, Luau::TableIndexer{builtins.stringType, builtins.anyType}, Luau::TypeLevel{}, Luau::TableState::Sealed};
+        for (; scope; scope = scope->parent.get())
+            for (const auto& [symbol, binding] : scope->bindings)
+                if (symbol.global.value)
+                {
+                    auto property = Luau::Property::rw(binding.typeId);
+                    property.documentationSymbol = binding.documentationSymbol;
+                    property.deprecated = binding.deprecated;
+                    property.deprecatedSuggestion = binding.deprecatedSuggestion;
+                    table.props.try_emplace(symbol.global.value, std::move(property));
+                }
+        return arena.addTypePack({arena.addType(std::move(table))});
+    }
+
+    std::optional<Luau::WithPredicate<Luau::TypePackId>> handleOldSolver(Luau::TypeChecker& checker,
+        const Luau::ScopePtr& scope, const Luau::AstExprCall& call, Luau::WithPredicate<Luau::TypePackId>) override
+    {
+        if (call.args.size != 0)
+            return std::nullopt;
+        auto& arena = *checker.currentModule->internalTypes;
+        auto result = runtimeEnvironment ? arena.addTypePack({runtimeEnvironment}) : environment(arena, scope.get(), *checker.builtinTypes);
+        return Luau::WithPredicate<Luau::TypePackId>{result};
+    }
+
+    bool infer(const Luau::MagicFunctionCallContext& context) override
+    {
+        if (context.callSite->args.size != 0)
+            return false;
+        auto result = runtimeEnvironment ? context.solver->arena->addTypePack({runtimeEnvironment})
+                                         : environment(*context.solver->arena, context.constraint->scope.get(), *context.solver->builtinTypes);
+        Luau::asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(result);
+        return true;
+    }
+};
+
+static void resolveEnvironmentGlobals(Luau::AstStatBlock* root, Luau::AstNameTable& names, Luau::Allocator& allocator)
+{
+    struct Visitor : Luau::AstVisitor
+    {
+        Luau::AstNameTable& names;
+        Luau::Allocator& allocator;
+        Visitor(Luau::AstNameTable& names, Luau::Allocator& allocator) : names(names), allocator(allocator) {}
+
+        Luau::AstExpr* globalAssignment(Luau::AstExpr* expression)
+        {
+            Luau::AstExpr* environment = nullptr;
+            Luau::AstName name;
+            Luau::Location location;
+            if (auto index = expression->as<Luau::AstExprIndexName>())
+            {
+                environment = index->expr;
+                name = index->index;
+                location = index->indexLocation;
+            }
+            else if (auto index = expression->as<Luau::AstExprIndexExpr>())
+            {
+                auto key = index->index->as<Luau::AstExprConstantString>();
+                if (!key || key->quoteStyle == Luau::AstExprConstantString::QuoteStyle::QuotedRaw ||
+                    !Luau::isIdentifier(std::string_view(key->value.data, key->value.size)))
+                    return expression;
+                auto [identifier, token] = names.getOrAddWithType(key->value.data, key->value.size);
+                if (token != Luau::Lexeme::Name)
+                    return expression;
+                environment = index->expr;
+                name = identifier;
+                location = key->location;
+                ++location.begin.column;
+                --location.end.column;
+            }
+            if (!environment)
+                return expression;
+            auto call = unwrap(environment)->as<Luau::AstExprCall>();
+            if (!call || call->self || call->args.size != 0)
+                return expression;
+            auto global = unwrap(call->func)->as<Luau::AstExprGlobal>();
+            if (!global || global->name != "getgenv")
+                return expression;
+            auto result = allocator.alloc<Luau::AstExprGlobal>(location, name);
+            result->isExplicitGlobal = true;
+            return result;
+        }
+
+        bool visit(Luau::AstExprCall* call) override
+        {
+            if (auto global = unwrap(call->func)->as<Luau::AstExprGlobal>();
+                global && (global->name == "getgenv" || global->name == "getrenv"))
+                global->isExplicitGlobal = true;
+            return true;
+        }
+
+        bool visit(Luau::AstStatAssign* statement) override
+        {
+            for (size_t i = 0; i < statement->vars.size; ++i)
+                statement->vars.data[i] = globalAssignment(statement->vars.data[i]);
+            return true;
+        }
+
+        bool visit(Luau::AstStatCompoundAssign* statement) override
+        {
+            statement->var = globalAssignment(statement->var);
+            return true;
+        }
+    } visitor{names, allocator};
+    root->visit(&visitor);
+}
+
 void RobloxPlatform::mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata)
 {
+    workspaceFolder->frontend.transformAst = resolveEnvironmentGlobals;
+    if (auto runtime = globals.globalScope->lookupType("RobloxEnvironment"))
+        if (auto table = Luau::get<Luau::TableType>(Luau::follow(runtime->type)))
+            if (auto getrenv = globals.globalScope->lookup(Luau::AstName("getrenv")); getrenv && Luau::is<Luau::FunctionType>(*getrenv))
+            {
+                auto environment = *table;
+                for (auto& [name, property] : environment.props)
+                    if (name != "debug")
+                        if (auto binding = globals.globalScope->bindings.find(Luau::AstName(name.c_str())); binding != globals.globalScope->bindings.end())
+                        {
+                            property = Luau::Property::rw(binding->second.typeId);
+                            property.documentationSymbol = binding->second.documentationSymbol;
+                        }
+                auto type = globals.globalTypes.addType(std::move(environment));
+                Luau::attachMagicFunction(*getrenv, std::make_shared<MagicGlobalEnvironment>(type));
+            }
+    if (auto getgenv = globals.globalScope->lookup(Luau::AstName("getgenv")); getgenv && Luau::is<Luau::FunctionType>(*getgenv))
+        Luau::attachMagicFunction(*getgenv, std::make_shared<MagicGlobalEnvironment>());
     if (auto loadstring = globals.globalScope->lookup(Luau::AstName("loadstring")); loadstring && Luau::is<Luau::FunctionType>(*loadstring))
         Luau::attachMagicFunction(*loadstring, std::make_shared<MagicRemoteLoadstring>(this, workspaceFolder ? &workspaceFolder->frontend : nullptr));
 

@@ -57,6 +57,10 @@ Luau::SourceCode::Type RobloxPlatform::sourceCodeTypeFromPath(const Uri& path) c
 std::optional<std::string> RobloxPlatform::readSourceCode(const Luau::ModuleName& name, const Uri& path) const
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::readSourceCode", "LSP");
+    if (auto node = getSourceNodeFromVirtualPath(name);
+        node && (*node)->pluginManaged && (*node)->className == "ModuleScript" && !(*node)->getScriptFilePath())
+        return "return nil :: any";
+
     const auto uri = path.toString();
     if (auto it = generatedModuleSources.find(uri); it != generatedModuleSources.end())
     {
