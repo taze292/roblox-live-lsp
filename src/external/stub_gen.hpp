@@ -21,6 +21,8 @@ struct Export {
 };
 
 inline bool overwrites_reg_a(LuauOpcode op) {
+    if (Luau::isFastCall(op)) return false;
+
     switch (op) {
         case LOP_NOP:
         case LOP_BREAK:
@@ -34,21 +36,22 @@ inline bool overwrites_reg_a(LuauOpcode op) {
         case LOP_JUMP:
         case LOP_JUMPBACK:
         case LOP_JUMPIF:
+        case LOP_JUMPIFNOT:
         case LOP_JUMPIFEQ:
         case LOP_JUMPIFLE:
         case LOP_JUMPIFLT:
         case LOP_JUMPIFNOTEQ:
         case LOP_JUMPIFNOTLE:
         case LOP_JUMPIFNOTLT:
+        case LOP_JUMPXEQKNIL:
+        case LOP_JUMPXEQKB:
+        case LOP_JUMPXEQKN:
+        case LOP_JUMPXEQKS:
+        case LOP_CMPPROTO:
         case LOP_SETLIST:
         case LOP_JUMPX:
-        case LOP_FASTCALL:
         case LOP_COVERAGE:
         case LOP_CAPTURE:
-        case LOP_FASTCALL1:
-        case LOP_FASTCALL2:
-        case LOP_FASTCALL2K:
-        case LOP_FASTCALL3:
         case LOP_SETUDATAKS:
         case LOP_NEWCLASSMEMBER:
             return false;

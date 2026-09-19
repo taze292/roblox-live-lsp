@@ -50,6 +50,8 @@ TEST_CASE("external_bytecode_uses_bundled_luau") {
     options.userdataTypes = userdataTypes;
     options.vectorPrecision = 1;
     const std::string source = R"(
+local function delayed(value: number) return value end
+pcall(print, "check")
 local module = {}
 local captured = ...
 function module.add(a: number, b: number)
@@ -59,6 +61,7 @@ function module.use(value: Instance, ...)
     return captured, value, ...
 end
 module.vector = vector.create(1, 2, 3)
+module.delayed = delayed
 return module
 )";
 
@@ -77,19 +80,27 @@ return module
             const auto canonical = Luau::compile(source, options);
             CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
             REQUIRE(parsed.has_value());
+            bool hasFastPcall = false;
+            const auto& code = parsed->protos[parsed->main_proto].code;
+            for (size_t pc = 0; pc < code.size(); pc += Luau::getOpLength(LuauOpcode(LUAU_INSN_OP(code[pc]))))
+                hasFastPcall |= LUAU_INSN_OP(code[pc]) == LOP_FASTPCALL;
+            CHECK(hasFastPcall == (version >= 14));
             std::vector<uint8_t> providerBytes;
             CHECK_FALSE(stub::process_module_script(encrypt(raw), "Module", &providerBytes).empty());
             CHECK(std::string(providerBytes.begin(), providerBytes.end()) == Luau::compile(source, options, {}, &encoder));
             auto exports = stub::extract_exports(*parsed);
-            REQUIRE(exports.size() == 2);
+            REQUIRE(exports.size() == 3);
             CHECK(exports[0].name == "add");
             CHECK(exports[0].param_types == std::vector<std::string>{"number", "number"});
             CHECK(exports[1].name == "use");
             CHECK(exports[1].param_types == std::vector<std::string>{"Instance"});
             CHECK(exports[1].isvararg == 1);
+            CHECK(exports[2].name == "delayed");
+            CHECK(exports[2].param_types == std::vector<std::string>{"number"});
             auto stub = stub::generate_stub("Module", exports);
             CHECK(stub.find("function module.add(arg1: number, arg2: number) end") != std::string::npos);
             CHECK(stub.find("function module.use(arg1: Instance, ...: any) end") != std::string::npos);
+            CHECK(stub.find("function module.delayed(arg1: number) end") != std::string::npos);
             CHECK(Luau::compile(stub)[0] != 0);
             auto withTrailer = bc::decode_and_parse(encrypt(raw + std::string(24, '\xff')), &decoded);
             CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
@@ -121,6 +132,34 @@ return module
     CHECK_FALSE(bc::parse_luau_bytecode({7, 3}, 8));
     CHECK_FALSE(bc::decode_and_parse(std::vector<uint8_t>(8, 0x93)));
     CHECK(stub::process_module_script(encrypt("broken"), "Module").empty());
+}
+
+TEST_CASE("external_bytecode_tracks_exports_across_register_reads") {
+    for (auto op : {LOP_CMPPROTO, LOP_JUMPIFNOT, LOP_JUMPXEQKNIL, LOP_JUMPXEQKB, LOP_JUMPXEQKN, LOP_JUMPXEQKS,
+             LOP_LOADNIL, LOP_CALL, LOP_CALLFB, LOP_NEWCLASS}) {
+        CAPTURE(op);
+        bc::LuauBytecode bytecode;
+        bytecode.strings = {"example"};
+        bytecode.protos.resize(2);
+        auto& main = bytecode.protos[0];
+        main.child_ids = {1};
+        main.constants = {{LBC_CONSTANT_STRING, 1}};
+        main.code = {LOP_NEWCLOSURE, uint32_t(op)};
+        if (Luau::getOpLength(op) == 2)
+            main.code.push_back(0);
+        main.code.insert(main.code.end(), {LOP_SETTABLEKS | (1u << 16), 0});
+        bytecode.protos[1].numparams = 1;
+        bytecode.protos[1].param_types = std::vector<uint8_t>{LBC_TYPE_NUMBER};
+
+        auto exports = stub::extract_exports(bytecode);
+        if (op == LOP_LOADNIL || op == LOP_CALL || op == LOP_CALLFB || op == LOP_NEWCLASS) {
+            CHECK(exports.empty());
+        } else {
+            REQUIRE(exports.size() == 1);
+            CHECK(exports[0].name == "example");
+            CHECK(exports[0].param_types == std::vector<std::string>{"number"});
+        }
+    }
 }
 
 #ifdef _WIN32
