@@ -700,7 +700,8 @@ export const startExecutorServer = async (
     const actualPort = await tryListen(port, EXECUTOR_PORT_RANGE - 1);
     client.info(`Executor server started on port ${actualPort}`);
     // Open firewall for LAN/Tailscale access
-    if (options?.configureFirewall !== false) ensureFirewallAllowed(actualPort, client);
+    if (options?.configureFirewall !== false)
+      ensureFirewallAllowed(actualPort, client);
 
     // Start heartbeat — remove stale clients every 30 seconds
     heartbeatInterval = setInterval(() => {
