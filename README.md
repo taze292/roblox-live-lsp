@@ -59,6 +59,12 @@ npm run check-types
 npm run lint
 ```
 
+## CI
+
+CI runs for tags, schedules, and manually started pipelines. Commits and merge requests do not start pipelines automatically.
+
+Windows jobs use the project runner tagged `roblox-live-lsp-windows-amd64` on protected branches and tags. Its Windows service starts automatically, runs one job at a time, and uses Git, CMake, Visual Studio 2022, Node.js, and Windows PowerShell. Linux jobs use GitLab-hosted runners; macOS jobs retain the existing optional runner.
+
 ## Security
 
 The executor provider starts a local HTTP relay. The LAN option listens on all network interfaces, so only use it on a trusted network and never expose its port to the public internet. Review executor scripts before running them.

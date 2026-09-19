@@ -10,6 +10,18 @@ const schema = yaml.DEFAULT_SCHEMA.extend(new yaml.Type("!reference", { kind: "s
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const ci = { ...yaml.load(read(".gitlab-ci.yml"), { schema }), ...yaml.load(read(".gitlab/maintenance.yml"), { schema }) };
 
+assert.deepEqual(ci.workflow.rules, [
+    { if: "$CI_COMMIT_TAG" },
+    { if: '$CI_PIPELINE_SOURCE == "schedule"' },
+    { if: '$CI_PIPELINE_SOURCE == "web"' },
+    { when: "never" },
+]);
+for (const name of ["verify_native_windows", "package_windows"]) {
+    assert.deepEqual(ci[name].tags, ["roblox-live-lsp-windows-amd64"]);
+    assert.equal(ci[name].resource_group, "local-windows");
+    assert.deepEqual(ci[name].rules[0], { if: '$CI_COMMIT_REF_PROTECTED != "true"', when: "never" });
+}
+
 assert.equal(ci[".linux"].image, "node:22-trixie");
 assert.deepEqual(ci[".linux"].variables, { CC: "clang", CXX: "clang++" });
 assert(ci[".linux"].before_script.some(line => /\bclang\b/.test(line)));

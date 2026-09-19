@@ -1,10 +1,6 @@
 workflow:
   rules:
-    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
-      when: never
     - if: $CI_COMMIT_TAG
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_PIPELINE_SOURCE == "push"
     - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "web"
     - when: never
@@ -63,7 +59,12 @@ verify_native_linux:
 verify_native_windows:
   stage: verify
   tags:
-    - saas-windows-medium-amd64
+    - roblox-live-lsp-windows-amd64
+  resource_group: local-windows
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
+    - when: on_success
   script:
     - cmake -S src/luau-lsp -B build/luau-lsp -A x64 -DLSP_STATIC_CRT=ON
     - cmake --build build/luau-lsp --config Release --target Luau.LanguageServer.CLI Luau.LanguageServer.Test -j 3
@@ -148,7 +149,8 @@ package_windows:
   stage: package
   dependencies: []
   tags:
-    - saas-windows-medium-amd64
+    - roblox-live-lsp-windows-amd64
+  resource_group: local-windows
   before_script:
     - |
       $nodeArchive = Join-Path $env:CI_PROJECT_DIR "node-v22.23.2-win-x64.zip"
@@ -167,6 +169,8 @@ package_windows:
       npx -y @vscode/vsce --version
       if ($LASTEXITCODE -ne 0) { throw "VSIX packaging tool setup failed" }
   rules:
+    - if: '$CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
     - if: $MAINTENANCE
       when: never
     - if: $CI_COMMIT_TAG
@@ -177,7 +181,7 @@ package_windows:
       $version = $env:PACKAGE_VERSION
       if ($env:CI_COMMIT_TAG) { $version = $env:CI_COMMIT_TAG -replace '^v', '' }
       if (-not $version -and $env:CI_PIPELINE_SOURCE -eq "schedule") {
-          $version = "0.$(Get-Date -AsUTC -Format yyyyMMdd).$env:CI_PIPELINE_IID"
+          $version = "0.$([DateTime]::UtcNow.ToString('yyyyMMdd')).$env:CI_PIPELINE_IID"
       }
       if ($version) {
           $cmake = Get-Content "src/luau-lsp/CMakeLists.txt" -Raw
