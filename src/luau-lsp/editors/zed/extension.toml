@@ -1,0 +1,15 @@
+id = "roblox-live-lsp"
+name = "Roblox Live LSP"
+version = "0.1.0"
+schema_version = 1
+authors = ["upio", "teapo <4teapo@gmail.com>"]
+description = "Luau with live Roblox connections and executor types."
+repository = "https://gitlab.com/upio/roblox-live-lsp"
+
+[language_servers.luau-lsp]
+name = "Luau LSP"
+language = "Luau"
+
+[grammars.luau]
+repository = "https://github.com/4teapo/tree-sitter-luau"
+commit = "4f09f79945de3d5575b079103d86a515030c62ab"

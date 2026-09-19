@@ -319,6 +319,7 @@ export const startExecutorServer = async (
   client: LanguageClient | undefined,
   context: vscode.ExtensionContext,
   callbacks?: ExecutorCallbacks,
+  options?: { host?: string; configureFirewall?: boolean },
 ): Promise<void> => {
   if (!client) return;
 
@@ -680,7 +681,7 @@ export const startExecutorServer = async (
   ): Promise<number> => {
     return new Promise((resolve, reject) => {
       const server = app
-        .listen(targetPort, "0.0.0.0")
+        .listen(targetPort, options?.host ?? "0.0.0.0")
         .on("listening", () => {
           executorServer = server;
           resolve(targetPort);
@@ -699,7 +700,7 @@ export const startExecutorServer = async (
     const actualPort = await tryListen(port, EXECUTOR_PORT_RANGE - 1);
     client.info(`Executor server started on port ${actualPort}`);
     // Open firewall for LAN/Tailscale access
-    ensureFirewallAllowed(actualPort, client);
+    if (options?.configureFirewall !== false) ensureFirewallAllowed(actualPort, client);
 
     // Start heartbeat — remove stale clients every 30 seconds
     heartbeatInterval = setInterval(() => {

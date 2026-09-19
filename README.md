@@ -14,6 +14,8 @@ Join the [Discord community](https://discord.gg/FJcJMuze7S) for updates and anno
 - Remote DataModel connections for split-device setups
 - Additional executor and obfuscator-aware types
 
+For the Zed extension, live connection bridge, and build instructions, see [the Zed guide](src/luau-lsp/editors/zed/README.md).
+
 ## Module source providers
 
 Set `luau-lsp.bytecode.provider` to **Stub Generation** (default), **Luacid**, **lua.expert**, **Self Hosted Fission**, or **Self Hosted Shiny**. Required modules use read-only internal files; generated sources are kept in memory.
