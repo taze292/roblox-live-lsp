@@ -1909,7 +1909,7 @@ WithPredicate<TypeId> TypeChecker::checkExpr(const ScopePtr& scope, const AstExp
     WithPredicate<TypeId> result;
 
     if (auto a = expr.as<AstExprGroup>())
-        result = checkExpr(scope, *a->expr, expectedType);
+        result = checkExpr(scope, *a->expr, expectedType, forceSingleton);
     else if (expr.is<AstExprConstantNil>())
         result = WithPredicate{nilType};
     else if (const AstExprConstantBool* bexpr = expr.as<AstExprConstantBool>())
@@ -4551,7 +4551,11 @@ WithPredicate<TypePackId> TypeChecker::checkExprPackHelper(const ScopePtr& scope
 
         std::vector<std::optional<TypeId>> expectedTypes = getExpectedTypesForCall(overloads, expr.args.size, expr.self);
 
-        WithPredicate<TypePackId> argListResult = checkExprList(scope, expr.location, expr.args, false, {}, expectedTypes);
+        TypePackId forwardedTail = nullptr;
+        if (const auto* instantiated = get<FunctionType>(follow(actualFunctionType));
+            instantiated && getForwardedTypePack(get<FunctionType>(follow(functionType))))
+            forwardedTail = flatten(instantiated->argTypes).second.value_or(nullptr);
+        WithPredicate<TypePackId> argListResult = checkExprList(scope, expr.location, expr.args, false, {}, expectedTypes, forwardedTail);
         TypePackId argPack = argListResult.type;
 
         if (get<ErrorTypePack>(argPack))
@@ -4988,7 +4992,8 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
     const AstArray<AstExpr*>& exprs,
     bool substituteFreeForNil,
     const std::vector<bool>& annotatedTypeArguments,
-    const std::vector<std::optional<TypeId>>& expectedTypes
+    const std::vector<std::optional<TypeId>>& expectedTypes,
+    TypePackId forwardedTail
 )
 {
     bool uninhabitable = false;
@@ -5007,14 +5012,23 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
     TypePack* tp = getMutable<TypePack>(pack);
 
     size_t lastIndex = exprs.size - 1;
-    tp->head.reserve(lastIndex);
+    bool expandsLast = exprs.data[lastIndex]->is<AstExprCall>() || exprs.data[lastIndex]->is<AstExprVarargs>();
+    tp->head.resize(exprs.size - (expandsLast ? 1 : 0));
+    size_t forwardedOffset = forwardedTail && expectedTypes.size() <= exprs.size ? expectedTypes.size() : 0;
 
     Unifier state = mkUnifier(scope, location);
 
     std::vector<TxnLog> inverseLogs;
 
-    for (size_t i = 0; i < exprs.size; ++i)
+    for (size_t step = 0; step < exprs.size; ++step)
     {
+        size_t i = (step + forwardedOffset) % exprs.size;
+        if (forwardedOffset && i == 0)
+        {
+            // Bind forwarded arguments before choosing a callback overload.
+            std::vector<TypeId> forwarded(tp->head.begin() + std::min(forwardedOffset, tp->head.size()), tp->head.end());
+            unify(forwardedTail, addTypePack(TypePack{std::move(forwarded), tp->tail}), scope, location);
+        }
         AstExpr* expr = exprs.data[i];
         std::optional<TypeId> expectedType = i < expectedTypes.size() ? expectedTypes[i] : std::nullopt;
 
@@ -5043,11 +5057,12 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
         }
         else
         {
-            auto [type, exprPredicates] = checkExpr(scope, *expr, expectedType);
+            auto [type, exprPredicates] = checkExpr(scope, *expr, expectedType, forwardedOffset && i >= forwardedOffset);
             insert(exprPredicates);
 
             if (get<NeverType>(type))
             {
+                tp->head[i] = type;
                 // f(), g() where f() returns (never, string) or (string, never) means this whole TypePackId is uninhabitable, so return (never,
                 // ...never)
                 uninhabitable = true;
@@ -5074,7 +5089,7 @@ WithPredicate<TypePackId> TypeChecker::checkExprList(
                 state.log.commit();
             }
 
-            tp->head.push_back(actualType);
+            tp->head[i] = actualType;
         }
     }
 

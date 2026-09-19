@@ -16,6 +16,28 @@
 namespace Luau
 {
 
+TypePackId getForwardedTypePack(const FunctionType* ft)
+{
+    if (!ft || ft->genericPacks.empty())
+        return nullptr;
+    auto [head, tail] = flatten(ft->argTypes);
+    if (!tail || !get<GenericTypePack>(follow(*tail)))
+        return nullptr;
+    for (TypeId parameter : head)
+    {
+        std::vector<TypeId> options{parameter};
+        if (const auto* unionType = get<UnionType>(follow(parameter)))
+            options = unionType->options;
+        for (TypeId option : options)
+        {
+            const auto* callback = get<FunctionType>(follow(option));
+            if (callback && follow(callback->argTypes) == follow(*tail))
+                return follow(*tail);
+        }
+    }
+    return nullptr;
+}
+
 bool inConditional(const TypeContext& context)
 {
     return context == TypeContext::Condition;

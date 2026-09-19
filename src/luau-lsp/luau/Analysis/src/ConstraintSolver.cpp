@@ -1713,6 +1713,46 @@ bool ConstraintSolver::tryDispatch(const FunctionCallConstraint& c, NotNull<cons
             findUniqueTypes(NotNull{&uniqueTypes}, c.callSite->args, NotNull{&module->astTypes});
     }
 
+    if (TypePackId forwarded = getForwardedTypePack(get<FunctionType>(fn)))
+    {
+        const auto* wrapper = get<FunctionType>(fn);
+        auto [parameters, _tail] = flatten(wrapper->argTypes);
+        if (argsHead.size() >= parameters.size())
+        {
+            TypePackId forwardedArgs = sliceTypePack(parameters.size(), argsPack, argsHead, argsTail, builtinTypes, NotNull{arena});
+            CloneState cs{builtinTypes};
+            TypeId specialized = shallowClone(fn, *arena, cs, true);
+            auto* specializedFn = getMutable<FunctionType>(specialized);
+            auto& generics = specializedFn->genericPacks;
+            generics.erase(std::remove(generics.begin(), generics.end(), forwarded), generics.end());
+            DenseHashMap2<TypeId, TypeId> types;
+            DenseHashMap2<TypePackId, TypePackId> packs;
+            packs[forwarded] = forwardedArgs;
+            Replacer replacer{NotNull{arena}, NotNull{&types}, NotNull{&packs}};
+            fn = replacer.substitute(specialized).value_or(fn);
+
+            for (size_t i = 0; i < parameters.size(); ++i)
+            {
+                if (!get<IntersectionType>(follow(argsHead[i])))
+                    continue;
+                std::vector<TypeId> options{parameters[i]};
+                if (const auto* unionType = get<UnionType>(follow(parameters[i])))
+                    options = unionType->options;
+                for (TypeId option : options)
+                {
+                    const auto* callback = get<FunctionType>(follow(option));
+                    if (!callback || follow(callback->argTypes) != forwarded)
+                        continue;
+                    auto resolved = resolver.resolveOverload(argsHead[i], forwardedArgs, constraint->location, NotNull{&uniqueTypes}, true);
+                    auto [selected, _constraints, _retry] = resolved.getUnambiguousOverload();
+                    if (selected)
+                        argsHead[i] = *selected;
+                }
+            }
+            argsPack = arena->addTypePack(TypePack{argsHead, argsTail});
+        }
+    }
+
     TypeId overloadToUse = fn;
 
     // If the function we have is already a function type, then there's no
@@ -1782,7 +1822,7 @@ bool ConstraintSolver::tryDispatch(const FunctionCallConstraint& c, NotNull<cons
         //
         // Our solution for now is, if there are no bounds on any
         // generics, we do not store the resolved overload.
-        bool hasNonTrivialSubstitution = false;
+        bool hasNonTrivialSubstitution = getForwardedTypePack(get<FunctionType>(follow(c.fn))) && !u2.genericPackSubstitutions.empty();
         for (auto& [_, ty] : u2.genericSubstitutions)
             if (auto ft = get<FreeType>(ty))
                 hasNonTrivialSubstitution |= !is<NeverType>(follow(ft->lowerBound)) || !is<UnknownType>(follow(ft->upperBound));
@@ -1958,6 +1998,20 @@ bool ConstraintSolver::tryDispatch(const FunctionCheckConstraint& c, NotNull<con
 
     const std::vector<TypeId> expectedArgs = extendTypePack(*arena, builtinTypes, ftv->argTypes, c.callSite->args.size + typeOffset).head;
     const std::vector<TypeId> argPackHead = flatten(argsPack).first;
+
+    if (getForwardedTypePack(get<FunctionType>(fn)))
+    {
+        size_t offset = flatten(ftv->argTypes).first.size();
+        for (size_t i = offset; i < argPackHead.size() && i < c.callSite->args.size + typeOffset; ++i)
+        {
+            AstExpr* expr = unwrapGroup(c.callSite->args.data[i - typeOffset]);
+            if (!expr->is<AstExprConstantBool>() && !expr->is<AstExprConstantString>())
+                continue;
+            TypeId ty = follow(argPackHead[i]);
+            if (const auto* free = get<FreeType>(ty); free && get<SingletonType>(follow(free->lowerBound)))
+                bind(constraint, ty, free->lowerBound);
+        }
+    }
 
     for (size_t i = 0; i < c.callSite->args.size && i + typeOffset < expectedArgs.size() && i + typeOffset < argPackHead.size(); ++i)
     {

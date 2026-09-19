@@ -613,6 +613,60 @@ TEST_CASE_FIXTURE(Fixture, "nested remote loadstring waits for its returned fiel
     CHECK((*nestedFetch->second)["url"] == "https://example.com/Library.lua");
 }
 
+TEST_CASE_FIXTURE(Fixture, "generic callback calls preserve literal arguments")
+{
+    loadDefinition("executor", R"(
+        declare filtergc:
+            ((kind: "table", options: {}, one: true) -> { marker: number }?) &
+            ((kind: "table", options: {}, one: false?) -> {{ marker: number }}) &
+            ((kind: "function", options: {}, one: true) -> (() -> ())?) &
+            ((kind: "function", options: {}, one: false?) -> {() -> ()})
+        declare task: {
+            spawn: <A..., R...>(callback: thread | (A...) -> R..., A...) -> thread,
+            defer: <A..., R...>(callback: thread | (A...) -> R..., A...) -> thread,
+            delay: <A..., R...>(delay: number, callback: thread | (A...) -> R..., A...) -> thread,
+        }
+    )");
+    auto result = check(R"(
+        local ok, fn = pcall(filtergc, "function", {}, true)
+        local callback: (() -> ())? = fn
+        local ok2, values = pcall(filtergc, "table", {}, false)
+        local tables: {{ marker: number }} = values
+        local function onlyTrue(value: true) end
+        local function onlyFalse(value: false) end
+        pcall(onlyTrue, true)
+        pcall(onlyFalse, false)
+        pcall(onlyTrue, ((true)))
+        local flag: true = true
+        pcall(onlyTrue, flag)
+        pcall(function() end)
+        local function arguments(): ("function", {}, true)
+            return "function", {}, true
+        end
+        local ok3, forwarded = pcall(filtergc, arguments())
+        local forwardedCallback: (() -> ())? = forwarded
+        xpcall(onlyTrue, function(err) return err end, true)
+        task.spawn(onlyTrue, true)
+        task.defer(onlyFalse, false)
+        task.delay(0, onlyTrue, true)
+        local spawn = task.spawn
+        spawn(function(value: true, kind: "function") end, true, "function")
+        local function identity<T>(value: T): T return value end
+        local mutable = identity(true)
+        mutable = false
+    )");
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+    CHECK_EQ(Luau::toString(requireType("fn")), "(() -> ())?");
+    CHECK_EQ(Luau::toString(requireType("values")), "{{ marker: number }}");
+    auto invalidUri = newDocument("Invalid", R"(
+        local function onlyTrue(value: true) end
+        pcall(onlyTrue, false)
+        task.spawn(onlyTrue, false)
+    )");
+    auto invalid = workspace.frontend.check(workspace.fileResolver.getModuleName(invalidUri));
+    CHECK_EQ(invalid.errors.size(), 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "environment members complete globals and preserve runtime definitions")
 {
     loadDefinition("executor", R"(

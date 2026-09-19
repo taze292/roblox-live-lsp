@@ -225,7 +225,8 @@ struct TypeChecker
         const AstArray<AstExpr*>& exprs,
         bool substituteFreeForNil = false,
         const std::vector<bool>& annotatedTypeArguments = {},
-        const std::vector<std::optional<TypeId>>& expectedTypes = {}
+        const std::vector<std::optional<TypeId>>& expectedTypes = {},
+        TypePackId forwardedTail = nullptr
     );
 
     TypeId instantiateTypeParameters(

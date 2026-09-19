@@ -33,6 +33,8 @@ enum class TypeContext
     Condition,
 };
 
+TypePackId getForwardedTypePack(const FunctionType* functionType);
+
 bool inConditional(const TypeContext& context);
 
 // sets the given type context to `Condition` and restores it to its original
