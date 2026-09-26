@@ -75,6 +75,8 @@ upstream_changes:
 verify_plugin:
   extends: .roblox_tools
   stage: verify
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $RUN_LINUX_CHECKS == "true"'
   script:
     - mkdir -p dist
     - cd src/luau-lsp
@@ -86,6 +88,8 @@ verify_plugin:
 lint_luau:
   extends: .roblox_tools
   stage: verify
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $RUN_LINUX_CHECKS == "true"'
   script:
     - cd src/luau-lsp
     # The Roblox standard does not describe executor globals in Connect.luau.

@@ -62,6 +62,52 @@ struct FragmentAutocompleteFixture : Fixture
 
 TEST_SUITE_BEGIN("Autocomplete");
 
+TEST_CASE("Roblox built-in completions survive DataModel changes")
+{
+    TestClient testClient{};
+    testClient.globalConfig = Luau::LanguageServer::defaultTestClientConfiguration();
+    testClient.definitionsFiles.emplace("@roblox", "./scripts/globalTypes.RobloxScriptSecurity.d.luau");
+    TempDir tempDir("roblox_builtin_completions");
+    WorkspaceFolder workspace(&testClient, "$TEST_WORKSPACE", Uri::file(tempDir.path()), std::nullopt);
+    workspace.setupWithConfiguration(testClient.globalConfig);
+    workspace.isReady = true;
+
+    auto complete = [&workspace](const std::string& name, const std::string& source)
+    {
+        auto [text, marker] = sourceWithMarker(source);
+        auto uri = Luau::LanguageServer::newDocument(workspace, name, text);
+        lsp::CompletionParams params;
+        params.textDocument = lsp::TextDocumentIdentifier{uri};
+        params.position = marker;
+        return workspace.completion(params, nullptr);
+    };
+
+    auto player = complete("player.luau", "local Players = cloneref(game:GetService(\"Players\"))\nPlayers.LocalPl|");
+    CHECK(getItem(player, "LocalPlayer"));
+    if (auto item = getItem(player, "LocalPlayer"))
+        CHECK_FALSE(item->deprecated);
+    auto child = complete("child.luau", "local storage = cloneref(game:GetService(\"ReplicatedStorage\"))\nstorage:FindFi|");
+    CHECK(getItem(child, "FindFirstChild"));
+    if (auto item = getItem(child, "FindFirstChild"))
+        CHECK_FALSE(item->deprecated);
+
+    auto* platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->updateSourceMapFromContents(R"({"name":"game","className":"DataModel","children":[
+        {"name":"Players","className":"Players","children":[{"name":"LocalPlayer","className":"Player"}]},
+        {"name":"ReplicatedStorage","className":"ReplicatedStorage"},
+        {"name":"UnknownService","className":"Instance"}]})");
+    auto livePlayer = complete("live-player.luau", "local Players = cloneref(game:GetService(\"Players\"))\nPlayers.LocalPl|");
+    CHECK(getItem(livePlayer, "LocalPlayer"));
+    auto liveChild = complete("live-child.luau", "local storage = cloneref(game:GetService(\"ReplicatedStorage\"))\nstorage:FindFi|");
+    CHECK(getItem(liveChild, "FindFirstChild"));
+
+    platform->updateSourceMapFromContents(R"({"name":"ProjectRoot","className":"Folder"})");
+    auto offlinePlayer = complete("offline-player.luau", "local Players = cloneref(game:GetService(\"Players\"))\nPlayers.LocalPl|");
+    CHECK(getItem(offlinePlayer, "LocalPlayer"));
+    auto offlineChild = complete("offline-child.luau", "local storage = cloneref(game:GetService(\"ReplicatedStorage\"))\nstorage:FindFi|");
+    CHECK(getItem(offlineChild, "FindFirstChild"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "function_autocomplete_has_documentation")
 {
     auto [source, marker] = sourceWithMarker(R"(

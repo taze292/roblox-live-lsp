@@ -9,6 +9,8 @@ using json = nlohmann::json;
 const std::string kSourcemapGeneratedTag = "@sourcemap-generated";
 const std::string kExecutorNodeTagPrefix = "@executor-node:";
 
+using OriginalSourcemapProperties = std::unordered_map<Luau::TypeId, std::unordered_map<std::string, Luau::Property>>;
+
 struct RobloxDefinitionsFileMetadata
 {
     std::vector<std::string> CREATABLE_INSTANCES{};
@@ -116,6 +118,7 @@ private:
     std::unordered_map<std::string, SourceNode*> executorNodesByDebugId{};
     SourceNode* liveDataModelRoot = nullptr;
     Luau::TypedAllocator<SourceNode> liveDataModelAllocator;
+    OriginalSourcemapProperties originalSourcemapProperties;
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};
 

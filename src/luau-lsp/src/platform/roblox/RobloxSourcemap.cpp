@@ -249,8 +249,18 @@ static void attachChildLookupFunction(const Luau::GlobalTypes& globals, Luau::Ty
     Luau::attachTag(lookupFuncTy, "Children");
 }
 
+static void setSourcemapProperty(Luau::ExternType* ctv, Luau::TypeId ty, const std::string& name, Luau::Property property,
+    OriginalSourcemapProperties* originals)
+{
+    if (originals)
+        if (auto it = ctv->props.find(name); it != ctv->props.end() && !Luau::hasTag(it->second, kSourcemapGeneratedTag))
+            (*originals)[ty].try_emplace(name, it->second);
+    ctv->props.insert_or_assign(name, std::move(property));
+}
+
 static void injectChildrenLookupFunctions(
-    const Luau::GlobalTypes& globals, Luau::TypeArena& arena, Luau::ExternType* ctv, const Luau::TypeId& ty, const SourceNode* node)
+    const Luau::GlobalTypes& globals, Luau::TypeArena& arena, Luau::ExternType* ctv, const Luau::TypeId& ty, const SourceNode* node,
+    OriginalSourcemapProperties* originals = nullptr)
 {
     if (auto instanceType = getTypeIdForClass(globals.globalScope, "Instance"))
     {
@@ -260,14 +270,14 @@ static void injectChildrenLookupFunctions(
             {"name", "recursive"}, {optionalInstanceType});
 
         attachChildLookupFunction(globals, arena, node, findFirstChildFunction, /* supportsRecursiveParameter= */ true);
-        ctv->props["FindFirstChild"] = Luau::Property{
+        setSourcemapProperty(ctv, ty, "FindFirstChild", Luau::Property{
             /* type */ findFirstChildFunction,
             /* deprecated */ false,
             /* deprecatedSuggestion */ {},
             /* location */ std::nullopt,
             /* tags */ {kSourcemapGeneratedTag},
             "@roblox/globaltype/Instance.FindFirstChild",
-        };
+        }, originals);
 
         if (FFlag::LuauSolverV2)
         {
@@ -275,14 +285,14 @@ static void injectChildrenLookupFunctions(
                 arena, ty, {globals.builtinTypes->stringType, globals.builtinTypes->optionalNumberType}, {"name", "timeout"}, {*instanceType});
             attachChildLookupFunction(
                 globals, arena, node, waitForChildFunction, /* supportsRecursiveParameter= */ false, /*supportsTimeoutParameter= */ true);
-            ctv->props["WaitForChild"] = Luau::Property{
+            setSourcemapProperty(ctv, ty, "WaitForChild", Luau::Property{
                 /* type */ waitForChildFunction,
                 /* deprecated */ false,
                 /* deprecatedSuggestion */ {},
                 /* location */ std::nullopt,
                 /* tags */ {kSourcemapGeneratedTag},
                 "@roblox/globaltype/Instance.WaitForChild",
-            };
+            }, originals);
         }
         else
         {
@@ -291,14 +301,14 @@ static void injectChildrenLookupFunctions(
                 arena, ty, {globals.builtinTypes->stringType, globals.builtinTypes->numberType}, {"name", "timeout"}, {optionalInstanceType});
             attachChildLookupFunction(globals, arena, node, waitForChildFunction);
             attachChildLookupFunction(globals, arena, node, waitForChildWithTimeoutFunction);
-            ctv->props["WaitForChild"] = Luau::Property{
+            setSourcemapProperty(ctv, ty, "WaitForChild", Luau::Property{
                 /* type */ Luau::makeIntersection(arena, {waitForChildFunction, waitForChildWithTimeoutFunction}),
                 /* deprecated */ false,
                 /* deprecatedSuggestion */ {},
                 /* location */ std::nullopt,
                 /* tags */ {kSourcemapGeneratedTag},
                 "@roblox/globaltype/Instance.WaitForChild",
-            };
+            }, originals);
         }
     }
 }
@@ -456,29 +466,30 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
     return ty;
 }
 
-void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const Luau::TypeId& ty, const SourceNode* node)
+void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const Luau::TypeId& ty, const SourceNode* node,
+    OriginalSourcemapProperties& originals)
 {
     if (auto* ctv = Luau::getMutable<Luau::ExternType>(ty))
     {
         // Extend the props to include the children
         for (const auto& child : node->children)
         {
-            ctv->props[child->name] = Luau::Property{
+            setSourcemapProperty(ctv, ty, child->name, Luau::Property{
                 getSourcemapType(globals, arena, child),
                 /* deprecated */ false,
                 /* deprecatedSuggestion */ {},
                 /* location */ std::nullopt,
                 /* tags */ {kSourcemapGeneratedTag},
                 /* documentationSymbol*/ std::nullopt,
-            };
+            }, &originals);
         }
 
         // Add children lookup function
-        injectChildrenLookupFunctions(globals, arena, ctv, ty, node);
+        injectChildrenLookupFunctions(globals, arena, ctv, ty, node, &originals);
     }
 }
 
-static void clearSourcemapGeneratedTypes(Luau::GlobalTypes& globals)
+static void clearSourcemapGeneratedTypes(Luau::GlobalTypes& globals, OriginalSourcemapProperties& originals)
 {
     for (const auto& [_, tfun] : globals.globalScope->exportedTypeBindings)
     {
@@ -491,6 +502,12 @@ static void clearSourcemapGeneratedTypes(Luau::GlobalTypes& globals)
                     it = ctv->props.erase(it);
                 else
                     ++it;
+            }
+            if (auto saved = originals.find(tfun.type); saved != originals.end())
+            {
+                for (auto& [name, property] : saved->second)
+                    ctv->props.insert_or_assign(name, std::move(property));
+                originals.erase(saved);
             }
         }
     }
@@ -506,9 +523,9 @@ void RobloxPlatform::clearSourcemapTypes()
     if (liveDataModelRoot)
         liveDataModelRoot->clearCachedTypes();
 
-    clearSourcemapGeneratedTypes(workspaceFolder->frontend.globals);
+    clearSourcemapGeneratedTypes(workspaceFolder->frontend.globals, originalSourcemapProperties);
     if (!FFlag::LuauSolverV2)
-        clearSourcemapGeneratedTypes(workspaceFolder->frontend.globalsForAutocomplete);
+        clearSourcemapGeneratedTypes(workspaceFolder->frontend.globalsForAutocomplete, originalSourcemapProperties);
 
     for (const auto& [name, sourceNode] : workspaceFolder->frontend.sourceNodes)
     {
@@ -934,14 +951,14 @@ void RobloxPlatform::handleSourcemapUpdate(Luau::Frontend& frontend, const Luau:
     {
         // Mutate DataModel with its children
         if (auto dataModelType = globals.globalScope->lookupType("DataModel"))
-            addChildrenToCTV(globals, instanceTypes, dataModelType->type, dataModelRoot);
+            addChildrenToCTV(globals, instanceTypes, dataModelType->type, dataModelRoot, originalSourcemapProperties);
 
         // Mutate globally-registered Services to include children information (so it's available through :GetService)
         for (const auto& service : dataModelRoot->children)
         {
             auto serviceName = service->className; // We know it must be a service of the same class name
             if (auto serviceType = globals.globalScope->lookupType(serviceName))
-                addChildrenToCTV(globals, instanceTypes, serviceType->type, service);
+                addChildrenToCTV(globals, instanceTypes, serviceType->type, service, originalSourcemapProperties);
         }
 
         // Add containers to player and copy over instances

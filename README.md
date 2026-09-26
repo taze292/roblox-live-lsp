@@ -63,7 +63,7 @@ npm run lint
 
 CI runs for tags, schedules, and manually started pipelines. Commits and merge requests do not start pipelines automatically.
 
-Windows jobs use the project runner tagged `roblox-live-lsp-windows-amd64` on protected branches and tags. Its Windows service starts automatically, runs one job at a time, and uses Git, CMake, Visual Studio 2022, Node.js, and Windows PowerShell. Linux jobs use GitLab-hosted runners; macOS jobs retain the existing optional runner.
+Windows and macOS release jobs use the self-hosted runners tagged `roblox-live-lsp-windows-amd64` and `roblox-live-lsp-macos-arm64`. Linux release builds are disabled. Linux maintenance checks run only when manually requested.
 
 ## Security
 

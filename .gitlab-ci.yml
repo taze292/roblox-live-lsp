@@ -43,19 +43,6 @@ variables:
       DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
       build-essential clang cmake ninja-build python3 zip curl ca-certificates
 
-verify_native_linux:
-  extends: .linux
-  stage: verify
-  script:
-    - cmake -S src/luau-lsp -B build/luau-lsp -G Ninja -DCMAKE_BUILD_TYPE=Release -DLSP_STATIC_CRT=ON
-    - cmake --build build/luau-lsp --target Luau.LanguageServer.CLI Luau.LanguageServer.Test -j 3
-    - cd src/luau-lsp
-    - ../../build/luau-lsp/Luau.LanguageServer.Test
-    - ../../build/luau-lsp/Luau.LanguageServer.Test --new-solver
-    - ../../build/luau-lsp/Luau.LanguageServer.Test --fflags=true
-    - touch test.luau
-    - ../../build/luau-lsp/luau-lsp analyze --defs=scripts/globalTypes.d.luau test.luau
-
 verify_native_windows:
   stage: verify
   tags:
@@ -91,16 +78,14 @@ verify_native_macos:
     - ../../build/luau-lsp/Luau.LanguageServer.Test --fflags=true
 
 verify_extension:
-  image: node:22-bookworm
   tags:
-    - saas-linux-small-amd64
+    - roblox-live-lsp-macos-arm64
   stage: verify
-  before_script:
-    - apt-get update -qq
-    - >-
-      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends
-      xvfb xauth libgtk-3-0 libnss3 libxss1 libasound2 libgbm1 libatk-bridge2.0-0
-      libdrm2 libxkbcommon0 ca-certificates
+  resource_group: local-macos
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED != "true"'
+      when: never
+    - if: '$ENABLE_MACOS_CI == "true" && ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)'
   script:
     - cd src/luau-lsp/editors/code
     - npm ci
@@ -108,42 +93,11 @@ verify_extension:
     - npm run lint
     - npm run check:format
     - node ../../../../scripts/test_gitlab_ci.cjs
-    - xvfb-run -a npm test
+    - npm test
   cache:
     key: npm-$CI_COMMIT_REF_SLUG
     paths:
       - .npm/
-
-package_linux:
-  extends: .linux
-  stage: package
-  dependencies: []
-  rules:
-    - if: $MAINTENANCE
-      when: never
-    - if: $CI_COMMIT_TAG
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: '$CI_PIPELINE_SOURCE == "web" && $PACKAGE == "true"'
-  script:
-    - |
-      version="${PACKAGE_VERSION:-}"
-      if [ -n "${CI_COMMIT_TAG:-}" ]; then version="${CI_COMMIT_TAG#v}"; fi
-      if [ -z "$version" ] && [ "$CI_PIPELINE_SOURCE" = "schedule" ]; then
-        version="0.$(date -u +%Y%m%d).$CI_PIPELINE_IID"
-      fi
-      if [ -n "$version" ]; then
-        sed -i.bak "s/set(LSP_VERSION .*/set(LSP_VERSION \"$version\")/" src/luau-lsp/CMakeLists.txt
-        npm version --prefix src/luau-lsp/editors/code --no-git-tag-version --allow-same-version "$version"
-      fi
-    - ./scripts/build_and_package.sh
-    - mkdir -p dist
-    - mv roblox-live-lsp-linux-x64.vsix dist/
-    - zip -j dist/luau-lsp-linux-x64.zip src/luau-lsp/build/luau-lsp
-  artifacts:
-    name: package-linux-$CI_COMMIT_REF_SLUG
-    expire_in: 14 days
-    paths:
-      - dist/
 
 package_windows:
   stage: package
@@ -240,24 +194,22 @@ publish_gitlab_release:
   stage: publish
   interruptible: false
   resource_group: gitlab-release
-  image: registry.gitlab.com/gitlab-org/cli:latest
   variables:
     GLAB_ENABLE_CI_AUTOLOGIN: "true"
   tags:
-    - saas-linux-small-amd64
+    - roblox-live-lsp-macos-arm64
   rules:
     - if: $MAINTENANCE
       when: never
     - if: $CI_COMMIT_TAG
   needs:
-    - job: package_linux
-      artifacts: true
     - job: package_windows
       artifacts: true
     - job: package_macos
       artifacts: true
       optional: true
   script:
+    - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - |
       glab release create "$CI_COMMIT_TAG" dist/* --name "Roblox Live LSP $CI_COMMIT_TAG" \
         --notes "Automated release for $CI_COMMIT_TAG." \
@@ -267,24 +219,20 @@ publish_openvsx:
   stage: publish
   interruptible: false
   resource_group: openvsx
-  image: node:22-bookworm
   tags:
-    - saas-linux-small-amd64
+    - roblox-live-lsp-macos-arm64
   rules:
     - if: $MAINTENANCE
       when: never
     - if: '$CI_COMMIT_TAG && $OVSX_TOKEN'
   needs:
-    - job: package_linux
-      artifacts: true
     - job: package_windows
       artifacts: true
     - job: package_macos
       artifacts: true
       optional: true
   script:
-    - npm install --global ovsx
     - |
       for file in dist/*.vsix; do
-        OVSX_PAT="$OVSX_TOKEN" ovsx publish "$file"
+        OVSX_PAT="$OVSX_TOKEN" npx --yes ovsx publish "$file"
       done

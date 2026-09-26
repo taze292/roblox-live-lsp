@@ -16,6 +16,8 @@ assert.deepEqual(ci.workflow.rules, [
     { if: '$CI_PIPELINE_SOURCE == "web"' },
     { when: "never" },
 ]);
+assert.equal(ci.verify_native_linux, undefined);
+assert.equal(ci.package_linux, undefined);
 for (const name of ["verify_native_windows", "package_windows"]) {
     assert.deepEqual(ci[name].tags, ["roblox-live-lsp-windows-amd64"]);
     assert.equal(ci[name].resource_group, "local-windows");
@@ -27,7 +29,7 @@ assert.deepEqual(ci[".linux"].variables, { CC: "clang", CXX: "clang++" });
 assert(ci[".linux"].before_script.some(line => /\bclang\b/.test(line)));
 assert(!read(".gitlab-ci.yml").includes("MARKETPLACE_TOKEN"));
 assert.equal(ci.publish_openvsx.rules[1].if, '$CI_COMMIT_TAG && $OVSX_TOKEN');
-for (const platform of ["linux", "windows", "macos"]) {
+for (const platform of ["windows", "macos"]) {
     const script = ci[`verify_native_${platform}`].script;
     const cd = script.findIndex((line) => /^(cd|Set-Location) src\/luau-lsp$/.test(line));
     const tests = script.filter((line) => line.includes("LanguageServer.Test") && !line.startsWith("cmake"));
@@ -35,10 +37,16 @@ for (const platform of ["linux", "windows", "macos"]) {
     assert(cd >= 0 && tests.every((line) => script.indexOf(line) > cd && line.includes("../../build/")));
 }
 for (const name of ["publish_gitlab_release", "publish_openvsx"]) {
+    assert.deepEqual(ci[name].tags, ["roblox-live-lsp-macos-arm64"]);
+    assert.equal(ci[name].image, undefined);
     assert(ci[name].needs.some((need) => need.job === "package_macos" && need.optional && need.artifacts));
     assert.equal(ci[name].rules[0].if, "$MAINTENANCE");
     assert(!ci[name].script.join("\n").includes("--target"), "Publish the already-targeted VSIX unchanged");
 }
+assert.deepEqual(ci.verify_extension.tags, ["roblox-live-lsp-macos-arm64"]);
+assert.equal(ci.verify_extension.image, undefined);
+for (const name of ["verify_plugin", "lint_luau"])
+    assert.equal(ci[name].rules[0].if, '$CI_PIPELINE_SOURCE == "web" && $RUN_LINUX_CHECKS == "true"');
 assert(read("scripts/build_and_package.sh").includes('--target "$TARGET"'));
 assert(read("scripts/build_and_package.ps1").includes("--target win32-x64"));
 assert(!ci.package_windows.script.join("\n").includes("src/dm-reader"));
@@ -82,7 +90,7 @@ for (const macos of [false, true]) {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gitlab-ci-test-"));
     try {
         fs.mkdirSync(path.join(temp, "dist"));
-        const targets = ["linux-x64", "win32-x64", ...(macos ? ["darwin-arm64"] : [])];
+        const targets = ["win32-x64", ...(macos ? ["darwin-arm64"] : [])];
         const files = targets.flatMap((target) => [`roblox-live-lsp-${target}.vsix`, `luau-lsp-${target}.zip`]);
         for (const file of files) fs.writeFileSync(path.join(temp, "dist", file), "fixture");
         const mock = 'glab() { for arg in "$@"; do printf "%s\\n" "$arg"; done; }\n';
@@ -97,7 +105,7 @@ for (const macos of [false, true]) {
         assert(args.includes("--use-package-registry"));
         assert.equal(args[args.indexOf("--package-name") + 1], "roblox-live-lsp");
         const published = execFileSync("bash", ["-eu", "-c",
-            'ovsx() { test "$OVSX_PAT" = test-only; test "$1" = publish; printf "%s\\n" "$2"; }\n' + ci.publish_openvsx.script[1]], {
+            'npx() { test "$OVSX_PAT" = test-only; test "$1" = --yes; test "$2" = ovsx; test "$3" = publish; printf "%s\\n" "$4"; }\n' + ci.publish_openvsx.script[0]], {
             cwd: temp, encoding: "utf8", env: { ...process.env, OVSX_TOKEN: "test-only" },
         });
         assert.deepEqual(published.trim().split("\n"), files.filter(file => file.endsWith(".vsix")).map(file => `dist/${file}`).sort());
@@ -105,4 +113,4 @@ for (const macos of [false, true]) {
         fs.rmSync(temp, { recursive: true, force: true });
     }
 }
-console.log("GitLab CI checks passed (test cwd, shell syntax, platform targets, release assets with/without macOS)");
+console.log("GitLab CI checks passed (self-hosted release jobs, shell syntax, assets with/without macOS)");
