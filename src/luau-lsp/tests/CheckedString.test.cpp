@@ -81,4 +81,24 @@ local _value = %q
     CHECK_MESSAGE(exactDiagnostics.items.empty(), exactMessage);
 }
 
+TEST_CASE_FIXTURE(Fixture, "checked_string_keeps_outer_local_uses")
+{
+    loadDefinition("@extra", "declare function getdeletedactors(): { any }");
+    auto uri = newDocument("actor.luau", R"luau(local Actor = getdeletedactors()[1]
+local Unused = 1
+runonactor(Actor, [[
+--!check
+local OnDetect = filtergc("function", { Name = "onDetect" }, true)
+hookfunction(OnDetect, function() end)
+]]))luau");
+
+    auto diagnostics = workspace.documentDiagnostics(lsp::DocumentDiagnosticParams{{uri}}, nullptr);
+    CHECK(std::none_of(diagnostics.items.begin(), diagnostics.items.end(), [](const lsp::Diagnostic& diagnostic) {
+        return diagnostic.code == std::variant<std::string, int>{7} && diagnostic.range.start.line == 0;
+    }));
+    CHECK(std::any_of(diagnostics.items.begin(), diagnostics.items.end(), [](const lsp::Diagnostic& diagnostic) {
+        return diagnostic.code == std::variant<std::string, int>{7} && diagnostic.range.start.line == 1;
+    }));
+}
+
 TEST_SUITE_END();
