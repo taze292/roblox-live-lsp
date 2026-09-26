@@ -840,7 +840,18 @@ void RobloxPlatform::eraseExecutorSubtree(SourceNode* node)
     virtualPathsToSourceNodes.erase(node->virtualPath);
     if (auto realPath = getRealPathFromSourceNode(node))
         realPathsToSourceNodes.erase(*realPath);
+    for (const auto& path : node->filePaths)
+    {
+        if (!Luau::startsWith(path, "luau-internal-source://bytecode/executor/"))
+            continue;
+        generatedModuleSources.erase(path);
+        generatedModuleBytecodes.erase(path);
+        decompiledModuleSources.erase(path);
+        requestedModuleSources.erase(path);
+    }
     node->tys.clear();
+    if (pluginSourceNodeAllocator.contains(node))
+        reusablePluginSourceNodes.push_back(node);
 }
 
 SourceNode* RobloxPlatform::createExecutorSubtree(const json& data, SourceNode* parent)
@@ -856,9 +867,17 @@ SourceNode* RobloxPlatform::createExecutorSubtree(const json& data, SourceNode* 
             return existing->second;
     }
 
-    auto* node = sourceNodeAllocator.allocate(
-        SourceNode(data["name"].get<std::string>(), data["className"].get<std::string>(), {}, {}, true, debugId,
-            data.value("childrenComplete", true)));
+    SourceNode* node;
+    SourceNode value(data["name"].get<std::string>(), data["className"].get<std::string>(), {}, {}, true, debugId,
+        data.value("childrenComplete", true));
+    if (reusablePluginSourceNodes.empty())
+        node = pluginSourceNodeAllocator.allocate(std::move(value));
+    else
+    {
+        node = reusablePluginSourceNodes.back();
+        reusablePluginSourceNodes.pop_back();
+        *node = std::move(value);
+    }
     node->parent = parent;
     parent->children.push_back(node);
 
@@ -882,6 +901,8 @@ void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
     g_sourcemapGeneration++;
     rootSourceNode = nullptr;
     sourceNodeAllocator.clear();
+    reusablePluginSourceNodes.clear();
+    pluginSourceNodeAllocator.clear();
     realPathsToSourceNodes.clear();
     virtualPathsToSourceNodes.clear();
 
@@ -903,7 +924,6 @@ void RobloxPlatform::updateSourceNodeMap(const std::string& sourceMapContents)
     }
 
     // Mutate with plugin info
-    pluginSourceNodeAllocator.clear();
     hydrateSourcemapWithPluginInfo();
 
     // Write paths
@@ -917,6 +937,8 @@ void RobloxPlatform::updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocat
     rootSourceNode = newRoot;
     sourceNodeAllocator.clear(); // TypedAllocator move assignment defaults and leaks LHS without this
     sourceNodeAllocator = std::move(newAlloc);
+    reusablePluginSourceNodes.clear();
+    pluginSourceNodeAllocator.clear();
     realPathsToSourceNodes.clear();
     virtualPathsToSourceNodes.clear();
 
@@ -924,7 +946,6 @@ void RobloxPlatform::updateSourceNodeMap(SourceNode* newRoot, Luau::TypedAllocat
         return;
 
     // Mutate with plugin info
-    pluginSourceNodeAllocator.clear();
     hydrateSourcemapWithPluginInfo();
 
     // Write paths

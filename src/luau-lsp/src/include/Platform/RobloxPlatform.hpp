@@ -118,6 +118,7 @@ private:
     std::unordered_map<std::string, SourceNode*> executorNodesByDebugId{};
     SourceNode* liveDataModelRoot = nullptr;
     Luau::TypedAllocator<SourceNode> liveDataModelAllocator;
+    std::vector<SourceNode*> reusablePluginSourceNodes;
     OriginalSourcemapProperties originalSourcemapProperties;
 
     mutable std::unordered_map<Uri, const SourceNode*, UriHash> realPathsToSourceNodes{};

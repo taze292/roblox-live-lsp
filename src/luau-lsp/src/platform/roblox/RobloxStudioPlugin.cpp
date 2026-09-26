@@ -18,8 +18,16 @@
 #include <filesystem>
 #include <chrono>
 
-static bool mutateSourceNodeWithPluginInfo(
-    SourceNode* sourceNode, const PluginNode* pluginInstance, Luau::TypedAllocator<SourceNode>& allocator, bool preserveMissingFilePaths = false)
+static void recyclePluginSubtree(SourceNode* node, Luau::TypedAllocator<SourceNode>& allocator, std::vector<SourceNode*>& reusable)
+{
+    for (auto* child : node->children)
+        recyclePluginSubtree(child, allocator, reusable);
+    if (allocator.contains(node))
+        reusable.push_back(node);
+}
+
+static bool mutateSourceNodeWithPluginInfo(SourceNode* sourceNode, const PluginNode* pluginInstance,
+    Luau::TypedAllocator<SourceNode>& allocator, std::vector<SourceNode*>* reusable, bool preserveMissingFilePaths = false)
 {
     bool didUpdateSourcemap = false;
     if (!pluginInstance->debugId.empty())
@@ -48,15 +56,22 @@ static bool mutateSourceNodeWithPluginInfo(
         if (auto existingChildNode = sourceNode->findChild(dmChild->name))
         {
             // Hydrate the existing child with the plugin info
-            didUpdateSourcemap |= mutateSourceNodeWithPluginInfo(*existingChildNode, dmChild, allocator, preserveMissingFilePaths);
+            didUpdateSourcemap |= mutateSourceNodeWithPluginInfo(*existingChildNode, dmChild, allocator, reusable, preserveMissingFilePaths);
         }
         else
         {
             // Create a new child for this plugin node
-            auto childNode =
-                allocator.allocate(SourceNode(dmChild->name, dmChild->className, {}, {}, false, dmChild->debugId, dmChild->childrenComplete));
+            SourceNode* childNode;
+            if (reusable && !reusable->empty())
+            {
+                childNode = reusable->back();
+                reusable->pop_back();
+                *childNode = SourceNode(dmChild->name, dmChild->className, {}, {}, false, dmChild->debugId, dmChild->childrenComplete);
+            }
+            else
+                childNode = allocator.allocate(SourceNode(dmChild->name, dmChild->className, {}, {}, false, dmChild->debugId, dmChild->childrenComplete));
             childNode->pluginManaged = true;
-            mutateSourceNodeWithPluginInfo(childNode, dmChild, allocator, preserveMissingFilePaths);
+            mutateSourceNodeWithPluginInfo(childNode, dmChild, allocator, reusable, preserveMissingFilePaths);
 
             sourceNode->children.push_back(childNode);
             didUpdateSourcemap = true;
@@ -74,6 +89,8 @@ static bool mutateSourceNodeWithPluginInfo(
             // clearSourcemapTypes can no longer clear its cached types. Clear them now so a
             // retained reference to the node cannot resurrect types from a destroyed arena
             child->clearCachedTypes();
+            if (reusable)
+                recyclePluginSubtree(child, allocator, *reusable);
             it = sourceNode->children.erase(it);
             didUpdateSourcemap = true;
         }
@@ -179,7 +196,7 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
 
 
     SourceNode* dataModelRoot = rootSourceNode;
-    Luau::TypedAllocator<SourceNode>* allocator = &sourceNodeAllocator;
+    Luau::TypedAllocator<SourceNode>* allocator = &pluginSourceNodeAllocator;
     if (rootSourceNode->className != "DataModel")
     {
         clearLiveDataModel();
@@ -189,7 +206,8 @@ bool RobloxPlatform::hydrateSourcemapWithPluginInfo()
     }
 
     auto t1 = std::chrono::steady_clock::now();
-    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator, pluginInfoIsOverlay);
+    bool didUpdateSourcemap = mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator,
+        allocator == &pluginSourceNodeAllocator ? &reusablePluginSourceNodes : nullptr, pluginInfoIsOverlay);
     auto t2 = std::chrono::steady_clock::now();
 
     auto mutateMs = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count();
@@ -283,7 +301,6 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
     if (rootSourceNode->className == "DataModel")
     {
         clearPluginManagedNodesFromSourcemap(rootSourceNode);
-        pluginSourceNodeAllocator.clear();
     }
     else
     {
@@ -292,11 +309,14 @@ void RobloxPlatform::onDmReaderFullChange(PluginNode* root, Luau::TypedAllocator
         dataModelRoot = liveDataModelRoot;
         allocator = &liveDataModelAllocator;
     }
+    reusablePluginSourceNodes.clear();
+    pluginSourceNodeAllocator.clear();
 
     auto t1 = std::chrono::steady_clock::now();
     // Hydrate with external provider data (uses separate allocator to prevent leaks on frequent updates)
     if (pluginInfo)
-        mutateSourceNodeWithPluginInfo(dataModelRoot, pluginInfo, *allocator);
+        mutateSourceNodeWithPluginInfo(
+            dataModelRoot, pluginInfo, *allocator, allocator == &pluginSourceNodeAllocator ? &reusablePluginSourceNodes : nullptr);
     auto t2 = std::chrono::steady_clock::now();
 
     rebuildPathMaps();
@@ -329,8 +349,11 @@ void RobloxPlatform::onStudioPluginClear()
     clearLiveDataModel();
 
     if (rootSourceNode)
-    {
         clearPluginManagedNodesFromSourcemap(rootSourceNode);
+    reusablePluginSourceNodes.clear();
+    pluginSourceNodeAllocator.clear();
+    if (rootSourceNode)
+    {
         rebuildPathMaps();
         updateSourcemapTypes();
     }

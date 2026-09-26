@@ -1327,6 +1327,77 @@ TEST_CASE_FIXTURE(Fixture, "plugin_prunes_children_removed_from_plugin_info")
     CHECK_FALSE(platform->rootSourceNode->findChild("ChildB"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "plugin_nodes_do_not_accumulate_in_the_sourcemap_allocator")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    json tree = {{"Name", "game"}, {"ClassName", "DataModel"}, {"Children", json::array()}};
+
+    for (int i = 0; i < 8; ++i)
+    {
+        tree["Children"] = json::array({{{"Name", "Child" + std::to_string(i)}, {"ClassName", "Folder"}}});
+        platform->onStudioPluginFullChange(tree, true);
+    }
+
+    REQUIRE(platform->rootSourceNode);
+    CHECK(platform->sourceNodeAllocator.size() == 1);
+    CHECK(platform->pluginSourceNodeAllocator.size() <= 2);
+    platform->onStudioPluginClear();
+    CHECK(platform->pluginSourceNodeAllocator.size() == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "external_reader_replaces_transient_nodes")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    for (int i = 0; i < 8; ++i)
+    {
+        json tree = {{"Name", "game"}, {"ClassName", "DataModel"},
+            {"Children", json::array({{{"Name", "Child" + std::to_string(i)}, {"ClassName", "Folder"}}})}};
+        Luau::TypedAllocator<PluginNode> allocator;
+        auto* root = PluginNode::fromJson(tree, allocator);
+        platform->onDmReaderFullChange(root, std::move(allocator));
+        CHECK(platform->sourceNodeAllocator.size() == 1);
+        CHECK(platform->pluginSourceNodeAllocator.size() == 1);
+    }
+    platform->onStudioPluginClear();
+    CHECK(platform->pluginSourceNodeAllocator.size() == 0);
+}
+
+TEST_CASE_FIXTURE(Fixture, "executor_node_churn_reuses_removed_nodes")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    platform->onStudioPluginFullChange(json::parse(R"({
+        "Name": "game", "ClassName": "DataModel", "DebugId": "game",
+        "Children": [{"Name": "Workspace", "ClassName": "Workspace", "DebugId": "workspace"}]
+    })"), true);
+    auto workspaceNode = platform->rootSourceNode->findChild("Workspace");
+    REQUIRE(workspaceNode);
+
+    for (int i = 0; i < 8; ++i)
+    {
+        const std::string id = "child" + std::to_string(i);
+        json add = {{"diffs", json::array({{{"type", "add"}, {"parentDebugId", "workspace"},
+                                     {"info", {{"name", id}, {"className", "Folder"}, {"debugId", id}}}}})}};
+        CHECK(platform->handleNotification("$/executor/update", add));
+        auto child = (*workspaceNode)->findChild(id);
+        REQUIRE(child);
+        const std::string uri = "luau-internal-source://bytecode/executor/" + id + "/Module.luau";
+        (*child)->filePaths = {uri};
+        platform->generatedModuleSources[uri] = "stub";
+        platform->generatedModuleBytecodes[uri] = "bytecode";
+        platform->decompiledModuleSources[uri] = {"bytecode", "source"};
+        platform->requestedModuleSources[uri] = {1, "bytecode"};
+        CHECK(platform->handleNotification("$/executor/update", json{{"diffs", json::array({{{"type", "remove"}, {"debugId", id}}})}}));
+        CHECK(platform->generatedModuleSources.empty());
+        CHECK(platform->generatedModuleBytecodes.empty());
+        CHECK(platform->decompiledModuleSources.empty());
+        CHECK(platform->requestedModuleSources.empty());
+    }
+
+    CHECK(platform->pluginSourceNodeAllocator.size() <= 2);
+    platform->onStudioPluginClear();
+    CHECK(platform->pluginSourceNodeAllocator.size() == 0);
+}
+
 TEST_CASE_FIXTURE(Fixture, "plugin_update_removes_stale_path_map_entries_for_pruned_nodes")
 {
     auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
@@ -1755,8 +1826,7 @@ TEST_CASE_FIXTURE(Fixture, "plugin_clear_clears_cached_types_on_pruned_nodes")
 
     auto childB = platform->rootSourceNode->findChild("ChildB");
     REQUIRE(childB);
-    const SourceNode* childBNode = *childB;
-    childBNode->tys.insert_or_assign(&workspace.frontend.globals, workspace.frontend.builtinTypes->anyType);
+    (*childB)->tys.insert_or_assign(&workspace.frontend.globals, workspace.frontend.builtinTypes->anyType);
 
     auto childBUri = workspace.rootUri.resolvePath("ChildB.luau");
     REQUIRE(platform->resolveToVirtualPath(childBUri) == "game/ChildB");
@@ -1764,7 +1834,7 @@ TEST_CASE_FIXTURE(Fixture, "plugin_clear_clears_cached_types_on_pruned_nodes")
     platform->onStudioPluginClear();
 
     CHECK_FALSE(platform->rootSourceNode->findChild("ChildB"));
-    CHECK(childBNode->tys.empty());
+    CHECK(platform->pluginSourceNodeAllocator.size() == 0);
     CHECK(platform->virtualPathsToSourceNodes.count("game/ChildB") == 0);
     CHECK_FALSE(platform->resolveToVirtualPath(childBUri));
 }
