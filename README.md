@@ -10,6 +10,7 @@ Join the [Discord community](https://discord.gg/FJcJMuze7S) for updates and anno
 
 - Luau diagnostics, autocomplete, navigation, and type information from luau-lsp
 - Live DataModel synchronization from an executor connection
+- Optional instance collection inference (`GetPlayers`, `GetChildren`, `GetDescendants`, `QueryDescendants`): shared children in dot completion, all known child names in lookup calls, and narrowing inside `FindFirstChild` and name conditions. Controlled by `luau-lsp.completion.inferInstanceCollections` (on by default).
 - Windows DataModel discovery through the bundled external provider
 - Remote DataModel connections for split-device setups
 - Additional executor and obfuscator-aware types
@@ -69,7 +70,7 @@ Windows and macOS release jobs use the self-hosted runners tagged `roblox-live-l
 
 The executor provider starts a local HTTP relay. The LAN option listens on all network interfaces, so only use it on a trusted network and never expose its port to the public internet. Review executor scripts before running them.
 
-The external provider is built into the Windows language server and reads the Roblox process from external memory.
+The external provider is built into the Windows language server and reads the Roblox process from external memory. It tries remote offsets first, then a validated cache, and finally bounded local discovery. The cache lives in `%LOCALAPPDATA%\RobloxLiveLsp\offsets`, is keyed by the full executable SHA-256, and stores offsets and module-relative addresses rather than process pointers. Local discovery can restore the hierarchy without joining a calibration game; player metadata and bytecode are available only when their layouts can be validated.
 
 ## Upstream and license
 

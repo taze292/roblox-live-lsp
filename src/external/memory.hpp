@@ -6,6 +6,8 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <psapi.h>
+#include <bcrypt.h>
+#include <filesystem>
 
 #include <cstdint>
 #include <cstring>
@@ -143,25 +145,31 @@ public:
     }
 
     std::string get_exe_hash() const {
-        std::string path = get_image_path();
+        auto path = get_image_path();
         if (path.empty()) return {};
-
-        std::ifstream file(path, std::ios::binary);
-        if (!file.is_open()) return {};
-
-        std::vector<char> buffer(4 * 1024 * 1024);
-        file.read(buffer.data(), buffer.size());
-        std::streamsize bytesRead = file.gcount();
-        if (bytesRead <= 0) return {};
-
-        std::uint64_t hash = 14695981039346656037ULL;
-        for (std::streamsize i = 0; i < bytesRead; ++i) {
-            hash ^= static_cast<std::uint8_t>(buffer[i]);
-            hash *= 1099511628211ULL;
+        std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+        if (!file) return {};
+        struct HashHandles {
+            BCRYPT_ALG_HANDLE algorithm = nullptr;
+            BCRYPT_HASH_HANDLE hash = nullptr;
+            ~HashHandles() {
+                if (hash) BCryptDestroyHash(hash);
+                if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
+            }
+        } handles;
+        if (BCryptOpenAlgorithmProvider(&handles.algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0 ||
+            BCryptCreateHash(handles.algorithm, &handles.hash, nullptr, 0, nullptr, 0, 0) < 0) return {};
+        std::vector<unsigned char> buffer(64 * 1024);
+        while (file) {
+            file.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
+            if (BCryptHashData(handles.hash, buffer.data(), static_cast<ULONG>(file.gcount()), 0) < 0) return {};
         }
-
+        if (!file.eof()) return {};
+        unsigned char digest[32];
+        if (BCryptFinishHash(handles.hash, digest, sizeof(digest), 0) < 0) return {};
         std::stringstream ss;
-        ss << std::hex << std::setfill('0') << std::setw(16) << hash;
+        ss << std::hex << std::setfill('0');
+        for (auto byte : digest) ss << std::setw(2) << static_cast<unsigned>(byte);
         return ss.str();
     }
 

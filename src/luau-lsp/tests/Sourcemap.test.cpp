@@ -1,6 +1,8 @@
 #include "doctest.h"
 #include "Fixture.h"
 #include "LSP/Completion.hpp"
+
+#include "RobloxTestConstants.h"
 #include "Platform/RobloxPlatform.hpp"
 #include "Protocol/Workspace.hpp"
 #include "LuauFileUtils.hpp"
@@ -2288,6 +2290,363 @@ TEST_CASE_FIXTURE(Fixture, "source_node_get_script_context_resolution")
     auto clientModule = (*starterPlayer)->findChild("ClientModule");
     REQUIRE(clientModule);
     CHECK_EQ((*clientModule)->scriptContext, ScriptContext::Client);
+}
+
+
+struct InstanceCollectionFixture : Fixture
+{
+    InstanceCollectionFixture()
+    {
+        client->globalConfig.diagnostics.strictDatamodelTypes = true;
+        client->globalConfig.completion.inferInstanceCollections = true;
+        loadDefinition("@collections", R"(--#METADATA#{"SERVICES": ["Players"]}
+            declare extern type Folder extends Instance with end
+            declare extern type Model extends Instance with end
+            declare extern type Accessory extends Instance with end
+            declare extern type Player extends Instance with Character: Model? end
+            declare extern type Players extends Instance with function GetPlayers(self): {Player} end
+            declare workspace: Workspace
+        )");
+        json first = {{"name", "Character"}, {"className", "Model"}, {"children", json::array({
+            {{"name", "HumanoidRootPart"}, {"className", "Part"}},
+            {{"name", "Pal Hair"}, {"className", "Accessory"}, {"children", json::array({
+                {{"name", "Handle"}, {"className", "Part"}}
+            })}}
+        })}};
+        json second = {{"name", "Character"}, {"className", "Model"}, {"children", json::array({
+            {{"name", "HumanoidRootPart"}, {"className", "Part"}},
+            {{"name", "Cap"}, {"className", "Accessory"}, {"children", json::array({
+                {{"name", "Grip"}, {"className", "Part"}}
+            })}}
+        })}};
+        json players = {{"name", "Players"}, {"className", "Players"}, {"children", json::array({
+            {{"name", "DummyOne"}, {"className", "Player"}, {"children", json::array({first})}},
+            {{"name", "DummyTwo"}, {"className", "Player"}, {"children", json::array({second})}}
+        })}};
+        first["name"] = "DummyOne";
+        first["debugId"] = "character-one";
+        second["name"] = "DummyTwo";
+        second["debugId"] = "character-two";
+        players["children"][0]["debugId"] = "player-one";
+        players["children"][0]["characterDebugId"] = "character-one";
+        players["children"][0]["children"] = json::array();
+        players["children"][1]["debugId"] = "player-two";
+        players["children"][1]["characterDebugId"] = "character-two";
+        players["children"][1]["children"] = json::array();
+        json models = {{"name", "Models"}, {"className", "Folder"}, {"children", json::array({first, second})}};
+        loadSourcemap(json{{"name", "Game"}, {"className", "DataModel"}, {"children", json::array({players, models})}}.dump());
+    }
+
+    std::vector<lsp::CompletionItem> complete(const std::string& source)
+    {
+        auto [text, position] = sourceWithMarker(source);
+        auto uri = newDocument("collections.luau", text);
+        lsp::CompletionParams params;
+        params.textDocument = lsp::TextDocumentIdentifier{uri};
+        params.position = position;
+        return workspace.completion(params, nullptr);
+    }
+
+    static bool has(const std::vector<lsp::CompletionItem>& items, const std::string& name)
+    {
+        return std::any_of(items.begin(), items.end(), [&](const auto& item) { return item.label == name; });
+    }
+};
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "player_collection_suggests_only_shared_character_children")
+{
+    auto items = complete(R"(
+        for _, player in game:GetService("Players"):GetPlayers() do
+            player.Character.|
+        end
+    )");
+    CHECK(has(items, "HumanoidRootPart"));
+    CHECK_FALSE(has(items, "Pal Hair"));
+    CHECK_FALSE(has(items, "Cap"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "instance_collection_completion_does_not_repeat_class_names")
+{
+    std::string source = "for _, player in game.Players:GetPlayers() do\npla|\nend";
+    std::string name = "player";
+    std::string detail = "Player";
+    SUBCASE("player") {}
+    SUBCASE("character")
+    {
+        source = "for _, player in game.Players:GetPlayers() do\nlocal character = player.Character\nchar|\nend";
+        name = "character";
+        detail = "Model";
+    }
+    auto items = complete(source);
+    auto item = std::find_if(items.begin(), items.end(), [&](const auto& entry) { return entry.label == name; });
+    REQUIRE(item != items.end());
+    CHECK_EQ(item->detail, detail);
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_child_lookup_suggests_all_possible_children")
+{
+    std::string method = "FindFirstChild";
+    SUBCASE("FindFirstChild") {}
+    SUBCASE("WaitForChild") { method = "WaitForChild"; }
+    auto items = complete("for _, player in game.Players:GetPlayers() do\nplayer.Character:" + method + "(\"|\")\nend");
+    CHECK(has(items, "Pal Hair"));
+    CHECK(has(items, "Cap"));
+    CHECK(has(items, "HumanoidRootPart"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_name_comparison_filters_instances")
+{
+    loadSourcemap(R"({"name":"Game","className":"DataModel","children":[
+        {"name":"Workspace","className":"Workspace","children":[
+            {"name":"DummyCharacter","className":"Model","debugId":"dummy-character","childrenComplete":false,
+                "children":[{"name":"HumanoidRootPart","className":"Part"}]},
+            {"name":"Other","className":"Folder"}
+        ]}
+    ]})");
+    std::string source = "for _, inst in workspace:GetChildren() do\nif inst.Name == \"DummyCharacter\" then\ninst.Hu|\nend\nend";
+    bool expected = true;
+    SUBCASE("matching name") {}
+    SUBCASE("other names")
+    {
+        source = "for _, inst in workspace:GetChildren() do\nif inst.Name ~= \"DummyCharacter\" then\ninst.Hu|\nend\nend";
+        expected = false;
+    }
+    SUBCASE("after branch")
+    {
+        source = "for _, inst in workspace:GetChildren() do\nif inst.Name == \"DummyCharacter\" then end\ninst.Hu|\nend";
+        expected = false;
+    }
+    client->notificationQueue.clear();
+    CHECK_EQ(has(complete(source), "HumanoidRootPart"), expected);
+    if (expected)
+        CHECK(std::any_of(client->notificationQueue.begin(), client->notificationQueue.end(), [](const auto& notification) {
+            return notification.first == "$/executor/expand" && notification.second &&
+                notification.second->value("debugId", "") == "dummy-character";
+        }));
+    auto result = check("for _, inst in workspace:GetChildren() do\nif inst.Name == \"DummyCharacter\" then\ninst.Name = \"Renamed\"\ninst[\"Name\"] = \"RenamedAgain\"\nend\nend");
+    CHECK_MESSAGE(result.errors.empty(), getErrors(result));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "find_child_filters_character_inside_branch")
+{
+    auto items = complete(R"(
+        for _, player in game.Players:GetPlayers() do
+            if player.Character:FindFirstChild("Pal Hair") then
+                player.Character["Pal Hair"].Hand|
+            end
+        end
+    )");
+    CHECK(has(items, "Handle"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "find_child_narrowing_does_not_escape_branch")
+{
+    auto items = complete(R"(
+        for _, player in game.Players:GetPlayers() do
+            if player.Character:FindFirstChild("Pal Hair") then
+                print(player.Character)
+            end
+            player.Character.|
+        end
+    )");
+    CHECK(has(items, "HumanoidRootPart"));
+    CHECK_FALSE(has(items, "Pal Hair"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "child_and_query_collections_keep_precise_instances")
+{
+    std::string method = "GetChildren()";
+    SUBCASE("children") {}
+    SUBCASE("query") { method = "QueryDescendants(\"Model\")"; }
+    auto items = complete("for _, character in game.Models:" + method + " do\ncharacter.|\nend");
+    CHECK(has(items, "HumanoidRootPart"));
+    CHECK_FALSE(has(items, "Pal Hair"));
+    CHECK_FALSE(has(items, "Cap"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "descendant_collection_filters_by_child_presence")
+{
+    auto items = complete(R"(
+        for _, object in game.Models:GetDescendants() do
+            if object:FindFirstChild("Pal Hair") then
+                object["Pal Hair"].Hand|
+            end
+        end
+    )");
+    CHECK(has(items, "Handle"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "query_name_keeps_known_matches_with_unrelated_incomplete_branches")
+{
+    loadSourcemap(R"({"name":"Game","className":"DataModel","children":[
+        {"name":"Workspace","className":"Workspace","debugId":"dummy-workspace","children":[
+            {"name":"KeyObtain","className":"Model","debugId":"dummy-key","childrenComplete":false,
+                "children":[{"name":"Hitbox","className":"Part"}]},
+            {"name":"Other","className":"Folder","childrenComplete":false}
+        ]}
+    ]})");
+    auto items = complete("for _, key in workspace:QueryDescendants(\"#KeyObtain\") do\nkey.|\nend");
+    CHECK(has(items, "Hitbox"));
+    CHECK(std::any_of(client->notificationQueue.begin(), client->notificationQueue.end(), [](const auto& notification) {
+        return notification.first == "$/executor/expand" && notification.second &&
+            notification.second->value("debugId", "") == "dummy-workspace" &&
+            notification.second->value("selector", "") == "#KeyObtain";
+    }));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "query_name_requests_unloaded_matches")
+{
+    loadSourcemap(R"({"name":"Game","className":"DataModel","children":[
+        {"name":"Workspace","className":"Workspace","debugId":"dummy-workspace","childrenComplete":false}
+    ]})");
+    auto items = complete("for _, key in workspace:QueryDescendants(\"#KeyObtain\") do\nkey.|\nend");
+    CHECK_FALSE(has(items, "Hitbox"));
+    CHECK(std::any_of(client->notificationQueue.begin(), client->notificationQueue.end(), [](const auto& notification) {
+        return notification.first == "$/executor/expand" && notification.second &&
+            notification.second->value("debugId", "") == "dummy-workspace" &&
+            notification.second->value("selector", "") == "#KeyObtain";
+    }));
+    loadSourcemap(R"({"name":"Game","className":"DataModel","children":[
+        {"name":"Workspace","className":"Workspace","debugId":"dummy-workspace","children":[
+            {"name":"Rooms","className":"Folder","childrenComplete":false,"children":[
+                {"name":"KeyObtain","className":"Model","children":[{"name":"Hitbox","className":"Part"}]}
+            ]}
+        ]}
+    ]})");
+    items = complete("for _, key in workspace:QueryDescendants(\"#KeyObtain\") do\nkey.|\nend");
+    CHECK(has(items, "Hitbox"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "query_selector_filters_the_live_instances")
+{
+    auto items = complete(R"luau(
+        for _, character in game.Models:QueryDescendants("Model:has(> Accessory#Cap)") do
+            character.|
+        end
+    )luau");
+    CHECK(has(items, "Cap"));
+    CHECK(has(items, "HumanoidRootPart"));
+    CHECK_FALSE(has(items, "Pal Hair"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_character_reference_updates_after_respawn")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    CHECK(platform->handleNotification("$/executor/update", json{{"diffs", json::array({
+        {{"type", "character"}, {"debugId", "player-one"}, {"characterDebugId", "character-two"}}
+    })}}));
+    auto items = complete(R"(
+        for _, player in game.Players:GetPlayers() do
+            player.Character.|
+        end
+    )");
+    CHECK(has(items, "Cap"));
+    CHECK_FALSE(has(items, "Pal Hair"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "query_unknown_alternatives_do_not_exclude_instances")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    CHECK(matchesSourcemapSelector(**platform->rootSourceNode->findChild("Models"), "Player, .UnknownTag", workspace.frontend.globals));
+    CHECK(matchesSourcemapSelector(**platform->rootSourceNode->findChild("Models"), "Folder:has(> Model#Absent, Model#DummyOne)",
+        workspace.frontend.globals));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_completion_expands_each_character")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    auto models = *platform->rootSourceNode->findChild("Models");
+    for (auto character : models->children)
+        character->childrenComplete = false;
+    platform->updateSourcemapTypes(true);
+    client->notificationQueue.clear();
+    std::string expression = "player.Character.|";
+    SUBCASE("dot") {}
+    SUBCASE("lookup") { expression = "player.Character:FindFirstChild(\"|\")"; }
+    complete("for _, player in game.Players:GetPlayers() do\n" + expression + "\nend");
+    std::unordered_set<std::string> expanded;
+    for (const auto& [method, params] : client->notificationQueue)
+        if (method == "$/executor/expand" && params)
+            expanded.insert(params->value("debugId", ""));
+    CHECK(expanded.count("character-one"));
+    CHECK(expanded.count("character-two"));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "query_selector_filters_ancestor_relationships")
+{
+    std::string selector = "Model > Accessory#Cap";
+    SUBCASE("direct") {}
+    SUBCASE("recursive") { selector = "Folder >> Accessory#Cap"; }
+    auto items = complete("for _, accessory in game.Models:QueryDescendants(\"" + selector + "\") do\naccessory.|\nend");
+    CHECK(has(items, "Grip"));
+    CHECK_FALSE(has(items, "Handle"));
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    auto models = *platform->rootSourceNode->findChild("Models");
+    auto cap = *models->children[1]->findChild("Cap");
+    CHECK_FALSE(matchesSourcemapSelector(*cap, "Player >> Accessory#Cap", workspace.frontend.globals));
+    CHECK_FALSE(matchesSourcemapSelector(*cap, "DataModel > Accessory#Cap", workspace.frontend.globals));
+}
+
+TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_inference_can_be_toggled_without_restarting")
+{
+    CHECK(ClientCompletionConfiguration{}.inferInstanceCollections);
+    CHECK(json::object().get<ClientCompletionConfiguration>().inferInstanceCollections);
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    const std::string source = "for _, player in game.Players:GetPlayers() do\nplayer.Character.|\nend";
+    client->globalConfig.completion.inferInstanceCollections = false;
+    platform->setupWithConfiguration(client->globalConfig);
+    CHECK_FALSE(has(complete(source), "HumanoidRootPart"));
+    client->globalConfig.completion.inferInstanceCollections = true;
+    platform->setupWithConfiguration(client->globalConfig);
+    CHECK(has(complete(source), "HumanoidRootPart"));
+}
+
+
+
+TEST_CASE_FIXTURE(Fixture, "script_context_resolution_respects_file_path_suffixes")
+{
+    auto platform = dynamic_cast<RobloxPlatform*>(workspace.platform.get());
+    REQUIRE(platform);
+
+    loadSourcemap(SOURCEMAP_FOR_RUN_CONTEXT_AUTO_IMPORTS);
+    REQUIRE(platform->rootSourceNode);
+    auto root = platform->rootSourceNode;
+
+    // RunContext-style client script: Script class + .client.luau suffix -> Client
+    auto replicatedStorage = root->findChild("ReplicatedStorage");
+    REQUIRE(replicatedStorage);
+    auto features = (*replicatedStorage)->findChild("Features");
+    REQUIRE(features);
+    auto mainScript = (*features)->findChild("main");
+    REQUIRE(mainScript);
+    CHECK_EQ((*mainScript)->scriptContext, ScriptContext::Client);
+
+    // RunContext-style server script: Script class + .server.luau suffix -> Server
+    auto bootScript = (*features)->findChild("boot");
+    REQUIRE(bootScript);
+    CHECK_EQ((*bootScript)->scriptContext, ScriptContext::Server);
+
+    // A folder synced from init.client.luau: the suffix is on the init file
+    auto widget = (*features)->findChild("Widget");
+    REQUIRE(widget);
+    CHECK_EQ((*widget)->scriptContext, ScriptContext::Client);
+
+    // No suffix: class name fallback is preserved
+    auto workspaceNode = root->findChild("Workspace");
+    REQUIRE(workspaceNode);
+    auto legacyScript = (*workspaceNode)->findChild("LegacyScript");
+    REQUIRE(legacyScript);
+    CHECK_EQ((*legacyScript)->scriptContext, ScriptContext::Server);
+
+    // LocalScript: unconditionally Client (class invariant, suffix never consulted)
+    auto localScript = (*workspaceNode)->findChild("MyLocalScript");
+    REQUIRE(localScript);
+    CHECK_EQ((*localScript)->scriptContext, ScriptContext::Client);
+
+    // ModuleScript still inherits from its container
+    auto sharedModule = (*replicatedStorage)->findChild("SharedModule");
+    REQUIRE(sharedModule);
+    CHECK_EQ((*sharedModule)->scriptContext, ScriptContext::Shared);
 }
 
 TEST_SUITE_END();

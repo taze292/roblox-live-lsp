@@ -63,6 +63,7 @@ Zed settings example:
             "remoteUrl": ""
           },
           "remoteTypes": { "enabled": true },
+          "completion": { "inferInstanceCollections": true },
           "bytecode": { "provider": "stub" }
         }
       }

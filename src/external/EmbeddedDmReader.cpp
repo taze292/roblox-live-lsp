@@ -4,7 +4,7 @@
 #include "Platform/RobloxPlatform.hpp"
 #include "LSP/Workspace.hpp"
 #include "instance.hpp"
-#include "offsets.hpp"
+#include "offset_loader.hpp"
 #include "memory.hpp"
 #include "stub_gen.hpp"
 #include "LSP/LanguageServer.hpp"
@@ -218,6 +218,8 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
         size_t lastHash = 0;
         std::string currentVersionHash = processInfo.versionHash;
         bool offsetsLoaded = false;
+        std::string executableHash;
+        auto nextOffsetAttempt = std::chrono::steady_clock::time_point{};
         bool bytecodeOffsetsChecked = false;
         int unchangedCount = 0;
         int missingDataModelCount = 0;
@@ -260,6 +262,8 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     workspace->client->sendNotification("$/roblox/dmReaderInfo", info);
                 }
                 offsetsLoaded = false;
+                executableHash.clear();
+                nextOffsetAttempt = {};
             }
 
             try {
@@ -269,10 +273,13 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 if (!offsetsLoaded) {
                     bytecodeOffsetsChecked = false;
                     auto t0 = std::chrono::steady_clock::now();
-                    std::string procVersion = proc.get_version_hash();
-                    if (procVersion.empty()) {
-                        procVersion = get_cached_version(proc.get_exe_hash());
+                    if (std::chrono::steady_clock::now() < nextOffsetAttempt) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                        continue;
                     }
+                    nextOffsetAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+                    std::string procVersion = proc.get_version_hash();
+                    if (executableHash.empty()) executableHash = proc.get_exe_hash();
 
                     std::string hashToUse = currentVersionHash;
                     if (hashToUse.empty() && !procVersion.empty()) {
@@ -280,7 +287,7 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     }
 
                     std::cerr << "[External] Fetching offsets (hash=" << hashToUse << ")...\n" << std::flush;
-                    bool versionSpecific = fetch_offsets(hashToUse);
+                    bool versionSpecific = load_offsets(proc, hashToUse, executableHash, g_stopPolling);
                     auto t1 = std::chrono::steady_clock::now();
                     std::cerr << "[External] Offsets loaded in " << std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count() << "ms\n" << std::flush;
 
@@ -292,9 +299,6 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                         workspace->client->sendNotification("$/roblox/dmReaderInfo", warn);
                     }
 
-                    if (!procVersion.empty()) {
-                        save_cached_version(proc.get_exe_hash(), procVersion);
-                    }
                     offsetsLoaded = true;
                 }
                 auto t_dmFind = std::chrono::steady_clock::now();
@@ -315,8 +319,10 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                 }
                 missingDataModelCount = 0;
 
-                if (!bytecodeOffsetsChecked)
+                if (!bytecodeOffsetsChecked) {
                     bytecodeOffsetsChecked = discover_bytecode_offsets(*dm);
+                    if (bytecodeOffsetsChecked) save_offset_cache(executableHash);
+                }
 
                 auto t_treeBuild = std::chrono::steady_clock::now();
                 Luau::TypedAllocator<PluginNode> newAlloc;
@@ -337,11 +343,14 @@ void EmbeddedDmReader::startPolling(WorkspaceFolder* workspace, const RobloxProc
                     std::int64_t userId = 0;
                     auto players = dm->FindFirstChildOfClass("Players");
                     if (players) {
-                        std::uintptr_t lpAddr = proc.read_ptr(players->addr + offset("Player", "LocalPlayer"));
-                        if (lpAddr) {
-                            playerName = RBXInstance{lpAddr, &proc}.Name();
-                            userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
-                        }
+                        try {
+                            auto lpAddr = proc.read_ptr(players->addr + offset("Player", "LocalPlayer"));
+                            if (lpAddr) {
+                                playerName = RBXInstance{lpAddr, &proc}.Name();
+                                if (g_offsets.at("Player").count("UserId"))
+                                    userId = proc.read<std::int64_t>(lpAddr + offset("Player", "UserId"));
+                            }
+                        } catch (const std::exception&) {}
                     }
 
                     if (workspace && workspace->client) {

@@ -1,15 +1,6 @@
 #pragma once
 
-#include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <stdexcept>
-#include <string>
-#include <unordered_map>
-
-#include <nlohmann/json.hpp>
-
-using OffsetMap = std::unordered_map<std::string, std::unordered_map<std::string, std::uintptr_t>>;
+#include "offset_cache.hpp"
 
 inline OffsetMap g_offsets;
 
@@ -36,6 +27,11 @@ namespace detail {
 inline std::string wininet_get(const std::wstring& host, const std::wstring& path) {
     HINTERNET session = InternetOpenW(L"external/1.0", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
     if (!session) throw std::runtime_error("InternetOpen failed");
+
+    DWORD timeout = 5000;
+    InternetSetOptionW(session, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
+    InternetSetOptionW(session, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
+    InternetSetOptionW(session, INTERNET_OPTION_SEND_TIMEOUT, &timeout, sizeof(timeout));
 
     HINTERNET conn = InternetConnectW(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT,
                                       nullptr, nullptr, INTERNET_SERVICE_HTTP, 0, 0);
@@ -66,52 +62,24 @@ inline std::string wininet_get(const std::wstring& host, const std::wstring& pat
     std::string body;
     char buf[4096];
     DWORD nread = 0;
-    while (InternetReadFile(req, buf, sizeof(buf), &nread) && nread)
+    bool readOk = true;
+    while ((readOk = InternetReadFile(req, buf, sizeof(buf), &nread)) && nread) {
+        if (body.size() + nread > 1024 * 1024) {
+            InternetCloseHandle(req);
+            InternetCloseHandle(conn);
+            InternetCloseHandle(session);
+            throw std::runtime_error("Offset response exceeds size limit");
+        }
         body.append(buf, nread);
+    }
 
     InternetCloseHandle(req);
     InternetCloseHandle(conn);
     InternetCloseHandle(session);
+    if (!readOk) throw std::runtime_error("Offset response read failed");
     return body;
 }
 
-}
-
-inline std::filesystem::path get_version_cache_path() {
-    wchar_t tempPath[MAX_PATH];
-    GetTempPathW(MAX_PATH, tempPath);
-    return std::filesystem::path(tempPath) / "roblox_version_cache.json";
-}
-
-inline std::string get_cached_version(const std::string& exeHash) {
-    if (exeHash.empty()) return {};
-    auto p = get_version_cache_path();
-    if (!std::filesystem::exists(p)) return {};
-    try {
-        std::ifstream f(p);
-        nlohmann::json cacheJson = nlohmann::json::parse(f);
-        if (cacheJson.contains(exeHash) && cacheJson[exeHash].is_string()) {
-            return cacheJson[exeHash].get<std::string>();
-        }
-    } catch (...) {}
-    return {};
-}
-
-inline void save_cached_version(const std::string& exeHash, const std::string& versionHash) {
-    if (exeHash.empty() || versionHash.empty()) return;
-    auto p = get_version_cache_path();
-    nlohmann::json cacheJson = nlohmann::json::object();
-    if (std::filesystem::exists(p)) {
-        try {
-            std::ifstream f(p);
-            cacheJson = nlohmann::json::parse(f);
-        } catch (...) {}
-    }
-    cacheJson[exeHash] = versionHash;
-    try {
-        std::ofstream f(p);
-        f << cacheJson.dump(2);
-    } catch (...) {}
 }
 
 inline bool fetch_offsets(const std::string& versionHash = "") {
@@ -160,27 +128,7 @@ inline bool fetch_offsets(const std::string& versionHash = "") {
         throw std::runtime_error(std::string("Offset JSON parse error: ") + e.what());
     }
 
-    const nlohmann::json* offsetsObj = nullptr;
-    if (doc.contains("Offsets") && doc["Offsets"].is_object()) {
-        offsetsObj = &doc["Offsets"];
-    } else if (doc.is_object()) {
-        offsetsObj = &doc;
-    } else {
-        throw std::runtime_error("Offset fetch returned invalid JSON structure");
-    }
-
-    g_offsets.clear();
-    for (auto& [cat, fields] : offsetsObj->items()) {
-        if (!fields.is_object()) continue;
-        for (auto& [field, val] : fields.items()) {
-            if (val.is_number_integer()) {
-                g_offsets[cat][field] = static_cast<std::uintptr_t>(val.get<std::int64_t>());
-            }
-        }
-    }
-
-    if (g_offsets.empty())
-        throw std::runtime_error("Offset fetch returned empty — check imtheo.lol response format");
+    g_offsets = parse_offsets(doc);
 
     return loadedVersionSpecific;
 }

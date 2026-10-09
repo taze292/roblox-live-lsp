@@ -7,7 +7,7 @@ option(LSP_STATIC_CRT "Link with the static CRT (/MT)" OFF)
 option(LSP_BUILD_WITH_SENTRY "Build with Sentry (crash reporting)" OFF)
 option(LSP_WERROR "Warnings as errors" ON)
 
-set(LSP_VERSION "1.69.0")
+set(LSP_VERSION "1.70.5")
 set(LSP_NAME "Luau")
 
 if (LSP_STATIC_CRT)
@@ -124,6 +124,7 @@ target_sources(Luau.LanguageServer.Test PRIVATE
         tests/AutoImports.test.cpp
         tests/Bytecode.test.cpp
         tests/ExternalBytecode.test.cpp
+        tests/ExternalOffsets.test.cpp
         tests/MagicFunctions.test.cpp
         tests/Documentation.test.cpp
         tests/TextDocument.test.cpp
@@ -241,7 +242,7 @@ target_include_directories(Luau.LanguageServer PRIVATE ../external)
 target_link_libraries(Luau.LanguageServer PUBLIC libzstd_static)
 
 if(WIN32)
-    target_link_libraries(Luau.LanguageServer PUBLIC wininet psapi)
+    target_link_libraries(Luau.LanguageServer PUBLIC wininet psapi bcrypt)
 endif()
 target_link_libraries(Luau.LanguageServer PRIVATE Luau.VM Luau.CodeGen)
 

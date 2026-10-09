@@ -33,6 +33,11 @@ static bool mutateSourceNodeWithPluginInfo(SourceNode* sourceNode, const PluginN
     if (!pluginInstance->debugId.empty())
         sourceNode->debugId = pluginInstance->debugId;
     sourceNode->childrenComplete = pluginInstance->childrenComplete;
+    if (sourceNode->characterDebugId != pluginInstance->characterDebugId)
+    {
+        sourceNode->characterDebugId = pluginInstance->characterDebugId;
+        didUpdateSourcemap = true;
+    }
 
     // Update paths if managed or syncing
     if ((!preserveMissingFilePaths || !pluginInstance->filePaths.empty()) && (sourceNode->pluginManaged || !pluginInstance->filePaths.empty()) &&
@@ -129,7 +134,8 @@ PluginNode* PluginNode::fromJson(const json& j, Luau::TypedAllocator<PluginNode>
     }
 
     return allocator.allocate(
-        PluginNode{std::move(name), std::move(className), std::move(debugId), std::move(filePaths), std::move(children), childrenComplete});
+        PluginNode{std::move(name), std::move(className), std::move(debugId), std::move(filePaths), std::move(children), childrenComplete,
+            j.value("CharacterDebugId", "")});
 }
 
 json PluginNode::toJson() const
@@ -142,6 +148,8 @@ json PluginNode::toJson() const
     };
     if (!debugId.empty())
         result["DebugId"] = debugId;
+    if (!characterDebugId.empty())
+        result["CharacterDebugId"] = characterDebugId;
     if (!filePaths.empty())
         result["FilePaths"] = filePaths;
     for (const auto* child : children)
@@ -609,6 +617,17 @@ bool RobloxPlatform::handleNotification(const std::string& method, std::optional
                 auto parent = executorNodesByDebugId.find(diff["parentDebugId"].get<std::string>());
                 if (parent != executorNodesByDebugId.end() && createExecutorSubtree(diff["info"], parent->second))
                     changed++;
+            }
+            else if (type == "character" && diff.contains("debugId") && diff["debugId"].is_string() &&
+                diff.contains("characterDebugId") && diff["characterDebugId"].is_string())
+            {
+                auto player = executorNodesByDebugId.find(diff["debugId"].get<std::string>());
+                if (player != executorNodesByDebugId.end() && player->second->className == "Player" &&
+                    player->second->characterDebugId != diff["characterDebugId"].get<std::string>())
+                {
+                    player->second->characterDebugId = diff["characterDebugId"].get<std::string>();
+                    changed++;
+                }
             }
             else if (type == "remove" && diff.contains("debugId") && diff["debugId"].is_string())
             {

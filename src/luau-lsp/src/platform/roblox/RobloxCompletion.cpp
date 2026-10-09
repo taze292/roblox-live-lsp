@@ -207,11 +207,21 @@ std::optional<Luau::AutocompleteEntryMap> RobloxPlatform::completionCallback(
 void RobloxPlatform::handleCompletion(const TextDocument&, const Luau::SourceModule&, const Luau::Module& checkedModule,
     const std::vector<Luau::AstNode*>& ancestry, Luau::AutocompleteContext context, Luau::Position, std::vector<lsp::CompletionItem>& items)
 {
-    if (context != Luau::AutocompleteContext::Property || ancestry.empty())
+    if ((context != Luau::AutocompleteContext::Property && context != Luau::AutocompleteContext::String) || ancestry.empty())
         return;
 
     const auto* indexName = ancestry.back()->as<Luau::AstExprIndexName>();
+    if (context == Luau::AutocompleteContext::String)
+        for (auto it = ancestry.rbegin(); it != ancestry.rend(); ++it)
+            if (auto call = (*it)->as<Luau::AstExprCall>())
+            {
+                indexName = call->func->as<Luau::AstExprIndexName>();
+                break;
+            }
     if (!indexName)
+        return;
+    if (context == Luau::AutocompleteContext::String && std::string_view(indexName->index.value) != "FindFirstChild" &&
+        std::string_view(indexName->index.value) != "WaitForChild")
         return;
     const Luau::TypeId* parentType = checkedModule.astTypes.find(indexName->expr);
     if (!parentType)
@@ -230,27 +240,23 @@ void RobloxPlatform::handleCompletion(const TextDocument&, const Luau::SourceMod
                 if (auto id = remoteTypeId(*property->second.readTy))
                     item.command = lsp::Command{"Fetch remote type", "luau-lsp.activateRemoteType", {*id}};
 
-    const auto* parentExternType = Luau::get<Luau::ExternType>(Luau::follow(*parentType));
-    if (!parentExternType)
-        return;
-
-    SourceNode* sourceNode = nullptr;
-    for (const auto& tag : parentExternType->tags)
-    {
-        if (tag.compare(0, kExecutorNodeTagPrefix.size(), kExecutorNodeTagPrefix) != 0)
-            continue;
-        auto node = executorNodesByDebugId.find(tag.substr(kExecutorNodeTagPrefix.size()));
-        if (node != executorNodesByDebugId.end())
-            sourceNode = node->second;
-        break;
-    }
-    if (!sourceNode || sourceNode->childrenComplete)
-        return;
-
-    workspaceFolder->client->sendNotification("$/executor/expand", std::make_optional<json>({
-                                                                       {"debugId", sourceNode->debugId},
-                                                                       {"depth", 2},
-                                                                   }));
+    std::unordered_set<std::string> requested;
+    std::function<void(Luau::TypeId)> expand = [&](Luau::TypeId type) {
+        type = Luau::follow(type);
+        if (auto variants = Luau::get<Luau::UnionType>(type))
+            for (auto variant : variants->options)
+                expand(variant);
+        else if (auto instance = Luau::get<Luau::ExternType>(type))
+            for (const auto& tag : instance->tags)
+                if (tag.compare(0, kExecutorNodeTagPrefix.size(), kExecutorNodeTagPrefix) == 0)
+                {
+                    auto node = executorNodesByDebugId.find(tag.substr(kExecutorNodeTagPrefix.size()));
+                    if (node != executorNodesByDebugId.end() && !node->second->childrenComplete && requested.insert(node->first).second)
+                        workspaceFolder->client->sendNotification("$/executor/expand",
+                            std::make_optional<json>({{"debugId", node->first}, {"depth", 2}}));
+                }
+    };
+    expand(*parentType);
 }
 
 const char* RobloxPlatform::handleSortText(

@@ -10,6 +10,7 @@ const ts = extensionRequire('typescript');
 
 async function main() {
   const notifications = [];
+  const handlers = new Map();
   const activeChanges = [];
   let heartbeat;
   const exports = {};
@@ -29,7 +30,7 @@ async function main() {
     },
   });
   const client = {
-    info() {}, onNotification: () => ({ dispose() {} }),
+    info() {}, onNotification: (method, handler) => { handlers.set(method, handler); return { dispose() {} }; },
     sendNotification: (method, params) => notifications.push({ method, params }),
   };
   await exports.startExecutorServer(client, {}, { onActiveChanged: (client) => activeChanges.push(client?.id) });
@@ -49,6 +50,7 @@ async function main() {
     assert.match(exports.generateConnectorScript('localhost:1373'), /syncBytecode = true/);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     assert.equal(manifest.contributes.configuration.properties['luau-lsp.dataModel.syncBytecode'].default, true);
+    assert.equal(manifest.contributes.configuration.properties['luau-lsp.completion.inferInstanceCollections'].default, true);
     exports.setExecutorSelected(false);
     const externalCount = notifications.length;
     const inactive = await connect('TestPlayer');
@@ -61,6 +63,22 @@ async function main() {
     assert.equal(notifications.length, externalCount, 'Inactive executor must never publish or clear external data');
     exports.setExecutorSelected(true);
     const first = await connect('TestPlayer');
+    await post('/data', first, { type: 'update', diff: [{ type: 'add', parentDebugId: 'TestPlayer', info: {
+      name: 'DummyPlayer', className: 'Player', debugId: 'dummy-player', children: [], childrenComplete: true,
+      characterDebugId: 'character-one',
+    } }] });
+    await post('/data', first, { type: 'update', diff: [{ type: 'character', debugId: 'dummy-player', characterDebugId: 'character-two' }] });
+    assert.equal(exports.getActiveExecutorClient().nodeIndex.get('dummy-player').characterDebugId, 'character-two');
+    const characterTree = await (await fetch(base + '/relay/data')).json();
+    assert.equal(characterTree.Children[0].CharacterDebugId, 'character-two');
+    const expand = handlers.get('$/executor/expand');
+    expand({ debugId: 'dummy-player', selector: '#KeyObtain', depth: 2 });
+    const queryCommand = await (await fetch(base + '/commands', { headers: { 'x-roblox-lsp-session': first } })).json();
+    assert.deepEqual(queryCommand, { type: 'expand', debugId: 'dummy-player', selector: '#KeyObtain', depth: 2 });
+    expand({ debugId: 'dummy-player', selector: '#KeyObtain', depth: 2 });
+    expand({ debugId: 'dummy-player', selector: '#OtherKey', depth: 2 });
+    const nextCommand = await (await fetch(base + '/commands', { headers: { 'x-roblox-lsp-session': first } })).json();
+    assert.equal(nextCommand.selector, '#OtherKey', 'Identical queries are throttled, distinct queries remain separate');
     const second = await connect('OtherPlayer');
     exports.setActiveExecutorClient(exports.getConnectedExecutorClients().find((c) => c.id.endsWith(first)).id);
     const before = notifications.length;

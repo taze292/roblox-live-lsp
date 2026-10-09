@@ -174,13 +174,18 @@ inline std::optional<std::pair<std::uintptr_t, std::uintptr_t>> find_module_byte
 
 inline std::optional<RBXInstance> find_datamodel(const Process& proc) {
 
-    auto vePtr = proc.read_ptr(proc.base + offset("VisualEngine", "Pointer"));
-    if (!vePtr) return std::nullopt;
-
-    auto fakePtr = proc.read_ptr(vePtr, offset("VisualEngine", "FakeDataModel"));
-    if (!fakePtr) return std::nullopt;
-
-    auto realPtr = proc.read_ptr(fakePtr, offset("FakeDataModel", "RealDataModel"));
+    std::uintptr_t realPtr = 0;
+    if (g_offsets.count("DataModel") && g_offsets.at("DataModel").count("Pointer")) {
+        realPtr = proc.read_ptr(proc.base + offset("DataModel", "Pointer"));
+    } else if (g_offsets.count("FakeDataModel") && g_offsets.at("FakeDataModel").count("Pointer")) {
+        auto fakePtr = proc.read_ptr(proc.base + offset("FakeDataModel", "Pointer"));
+        if (fakePtr) realPtr = proc.read_ptr(fakePtr, offset("FakeDataModel", "RealDataModel"));
+    } else {
+        auto vePtr = proc.read_ptr(proc.base + offset("VisualEngine", "Pointer"));
+        if (!vePtr) return std::nullopt;
+        auto fakePtr = proc.read_ptr(vePtr, offset("VisualEngine", "FakeDataModel"));
+        if (fakePtr) realPtr = proc.read_ptr(fakePtr, offset("FakeDataModel", "RealDataModel"));
+    }
     if (!realPtr) return std::nullopt;
 
     RBXInstance dm{realPtr, &proc};
@@ -190,6 +195,7 @@ inline std::optional<RBXInstance> find_datamodel(const Process& proc) {
 
 inline bool is_lua_app(const RBXInstance& dm) {
     try {
+        if (dm.Name() == "LuaApp") return true;
         auto placeId = dm.proc->read<std::int64_t>(dm.addr + offset("DataModel", "PlaceId"));
         auto gameId  = dm.proc->read<std::int64_t>(dm.addr + offset("DataModel", "GameId"));
         if (placeId != 0 || gameId != 0) return false;

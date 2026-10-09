@@ -186,7 +186,10 @@ SourceNode* SourceNode::fromJson(const json& j, Luau::TypedAllocator<SourceNode>
 
     bool pluginManaged = j.contains("pluginManaged") && j.at("pluginManaged").get<bool>();
 
-    return allocator.allocate(SourceNode(std::move(name), std::move(className), std::move(filePaths), std::move(children), pluginManaged));
+    auto node = allocator.allocate(SourceNode(std::move(name), std::move(className), std::move(filePaths), std::move(children), pluginManaged,
+        j.value("debugId", ""), j.value("childrenComplete", true)));
+    node->characterDebugId = j.value("characterDebugId", "");
+    return node;
 }
 
 // Only includes nodes with filepaths to avoid writing every Instance in the DataModel to `sourcemap.json`

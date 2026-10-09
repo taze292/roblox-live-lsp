@@ -86,6 +86,12 @@ void RobloxPlatform::setupWithConfiguration(const ClientConfiguration& config)
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::setupWithConfiguration", "LSP");
     auto client = workspaceFolder->client;
     remoteTypesEnabled = config.remoteTypes.enabled;
+    if (instanceCollectionTypesEnabled != config.completion.inferInstanceCollections)
+    {
+        instanceCollectionTypesEnabled = config.completion.inferInstanceCollections;
+        if (rootSourceNode)
+            updateSourcemapTypes(true);
+    }
 
     if (config.sourcemap.enabled)
     {

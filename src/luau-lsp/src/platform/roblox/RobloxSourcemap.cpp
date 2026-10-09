@@ -2,6 +2,7 @@
 #include "Platform/RobloxPlatform.hpp"
 #include "Luau/TypeInfer.h"
 
+#include "LSP/Utils.hpp"
 #include "LSP/Workspace.hpp"
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/ConstraintSolver.h"
@@ -10,6 +11,7 @@
 
 LUAU_FASTFLAG(LuauSolverV2)
 
+#include <cctype>
 #include <cstdlib>
 #ifdef _WIN32
 #include <windows.h>
@@ -63,6 +65,85 @@ static std::optional<Luau::TypeId> getTypeIdForClass(const Luau::ScopePtr& globa
 
 static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const SourceNode* node);
 
+struct SourcemapInstanceData final : Luau::ClassUserData
+{
+    const SourceNode* node;
+    uint64_t generation = RobloxPlatform::g_sourcemapGeneration;
+
+    explicit SourcemapInstanceData(const SourceNode* node) : node(node) {}
+};
+
+static const SourceNode* sourceNodeFromType(Luau::TypeId type)
+{
+    auto instance = Luau::get<Luau::ExternType>(Luau::follow(type));
+    auto data = instance ? dynamic_cast<SourcemapInstanceData*>(instance->userData.get()) : nullptr;
+    return data && data->generation == RobloxPlatform::g_sourcemapGeneration ? data->node : nullptr;
+}
+
+static void flattenInstanceTypes(Luau::TypeId type, std::vector<Luau::TypeId>& result)
+{
+    type = Luau::follow(type);
+    if (auto variants = Luau::get<Luau::UnionType>(type))
+        for (auto variant : variants->options)
+            flattenInstanceTypes(variant, result);
+    else if (!Luau::isNil(type) && std::find(result.begin(), result.end(), type) == result.end())
+        result.push_back(type);
+}
+
+static Luau::TypeId instanceUnion(Luau::TypeArena& arena, std::vector<Luau::TypeId> types, Luau::TypeId empty)
+{
+    if (types.empty())
+        return empty;
+    if (types.size() == 1)
+        return types.front();
+    return arena.addType(Luau::UnionType{std::move(types)});
+}
+
+static bool hierarchyComplete(const SourceNode* node, bool recursive)
+{
+    if (!node->childrenComplete)
+        return false;
+    return !recursive || std::all_of(node->children.begin(), node->children.end(),
+        [](const SourceNode* child) { return hierarchyComplete(child, true); });
+}
+
+static std::optional<Luau::TypeId> expressionType(const Luau::Scope& scope, const Luau::AstExpr* expression, Luau::TypeArena& arena)
+{
+    if (auto local = expression->as<Luau::AstExprLocal>())
+        return scope.lookup(local->local);
+    if (auto global = expression->as<Luau::AstExprGlobal>())
+        return scope.lookup(global->name);
+    const Luau::AstExpr* base = nullptr;
+    std::string name;
+    if (auto index = expression->as<Luau::AstExprIndexName>())
+    {
+        base = index->expr;
+        name = index->index.value;
+    }
+    else if (auto index = expression->as<Luau::AstExprIndexExpr>())
+    {
+        if (auto key = index->index->as<Luau::AstExprConstantString>())
+        {
+            base = index->expr;
+            name.assign(key->value.data, key->value.size);
+        }
+    }
+    if (!base)
+        return std::nullopt;
+    auto parent = expressionType(scope, base, arena);
+    if (!parent)
+        return std::nullopt;
+    std::vector<Luau::TypeId> variants, properties;
+    flattenInstanceTypes(*parent, variants);
+    for (auto variant : variants)
+        if (auto instance = Luau::get<Luau::ExternType>(variant))
+            if (auto property = Luau::lookupExternTypeProp(instance, name); property && property->readTy)
+                properties.push_back(*property->readTy);
+    if (properties.empty())
+        return std::nullopt;
+    return instanceUnion(arena, std::move(properties), nullptr);
+}
+
 struct MagicChildLookup final : Luau::MagicFunction
 {
     const Luau::GlobalTypes& globals;
@@ -70,15 +151,17 @@ struct MagicChildLookup final : Luau::MagicFunction
     const SourceNode* node;
     bool supportsRecursiveParameter;
     bool supportsTimeoutParameter;
+    bool inferCollections;
     uint64_t generation;
 
     MagicChildLookup(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const SourceNode* node, bool supportsRecursiveParameter = false,
-        bool supportsTimeoutParameter = false)
+        bool supportsTimeoutParameter = false, bool inferCollections = false)
         : globals(globals)
         , arena(arena)
         , node(node)
         , supportsRecursiveParameter(supportsRecursiveParameter)
         , supportsTimeoutParameter(supportsTimeoutParameter)
+        , inferCollections(inferCollections)
         , generation(RobloxPlatform::g_sourcemapGeneration)
     {
     }
@@ -86,165 +169,142 @@ struct MagicChildLookup final : Luau::MagicFunction
     std::optional<Luau::WithPredicate<Luau::TypePackId>> handleOldSolver(Luau::TypeChecker& typeChecker, const Luau::ScopePtr& scope,
         const Luau::AstExprCall& expr, Luau::WithPredicate<Luau::TypePackId> withPredicate) override;
     bool infer(const Luau::MagicFunctionCallContext& context) override;
+    void refine(const Luau::MagicRefinementContext& context) override;
+    Luau::TypeId lookup(Luau::TypeId self, const Luau::AstExprCall& call, Luau::TypeArena& resultArena) const;
+    Luau::TypeId matchingReceivers(Luau::TypeId self, const Luau::AstExprCall& call, Luau::TypeArena& resultArena) const;
 };
 
 
-// ---------------------------------------------------------------------------
-// Helper: given an AstExpr argument that may be "<instance>.Name", resolve
-// it to the matching child SourceNode by comparing the type of <instance>
-// against each child's cached TypeId in the globals->tys map.
-// Returns the matching child node, or nullptr.
-// ---------------------------------------------------------------------------
-static const SourceNode* resolveChildByNameExpr(
-    const Luau::GlobalTypes& globals,
-    const Luau::DenseHashMap2<const Luau::AstExpr*, Luau::TypeId>& astTypes,
-    const Luau::AstExpr* argExpr,
-    const SourceNode* parentNode,
-    bool recursive = false)
+Luau::TypeId MagicChildLookup::lookup(Luau::TypeId self, const Luau::AstExprCall& call, Luau::TypeArena& resultArena) const
 {
-    if (!parentNode)
+    if (generation != RobloxPlatform::g_sourcemapGeneration || call.args.size == 0)
         return nullptr;
-
-    // Only handle <expr>.Name
-    auto indexName = argExpr->as<Luau::AstExprIndexName>();
-    if (!indexName || std::string(indexName->index.value) != "Name")
-        return nullptr;
-
-    // Look up the type of the base expression
-    const Luau::TypeId* baseTyPtr = astTypes.find(indexName->expr);
-    if (!baseTyPtr)
-        return nullptr;
-
-    Luau::TypeId baseTy = Luau::follow(*baseTyPtr);
-
-    // Walk children (or descendants) and find the one whose cached TypeId matches
-    std::function<const SourceNode*(const SourceNode*)> search = [&](const SourceNode* n) -> const SourceNode* {
-        if (!n) return nullptr;
-        for (const auto& child : n->children)
+    std::vector<Luau::TypeId> receivers, children;
+    flattenInstanceTypes(self, receivers);
+    auto name = call.args.data[0]->as<Luau::AstExprConstantString>();
+    bool recursive = false;
+    if (supportsRecursiveParameter && call.args.size > 1)
+        if (auto value = call.args.data[1]->as<Luau::AstExprConstantBool>())
+            recursive = value->value;
+    bool missing = false;
+    std::function<void(const SourceNode*)> collect = [&](const SourceNode* parent) {
+        for (auto child : parent->children)
         {
-            if (!child) continue;
-            auto it = child->tys.find(&globals);
-            if (it != child->tys.end() && Luau::follow(it->second) == baseTy)
-                return child;
+            children.push_back(getSourcemapType(globals, arena, child));
             if (recursive)
-                if (auto* found = search(child))
-                    return found;
+                collect(child);
         }
-        return nullptr;
     };
-
-    const SourceNode* foundNode = search(parentNode);
-    if (!foundNode && parentNode && !parentNode->children.empty())
+    for (auto receiver : receivers)
     {
-        return parentNode->children[0];
+        auto parent = sourceNodeFromType(receiver);
+        if (!parent)
+            parent = node;
+        if (!parent)
+        {
+            missing = true;
+            continue;
+        }
+        if (name)
+        {
+            std::string key(name->value.data, name->value.size);
+            auto child = recursive ? parent->findDescendant(key) : parent->findChild(key);
+            if (child)
+                children.push_back(getSourcemapType(globals, arena, *child));
+            else
+                missing = true;
+        }
+        else
+            collect(parent);
     }
-    return foundNode;
+    if (children.empty())
+    {
+        if (supportsTimeoutParameter && call.args.size > 1 && !call.args.data[1]->is<Luau::AstExprConstantNil>())
+            if (auto instance = getTypeIdForClass(globals.globalScope, "Instance"))
+                return Luau::makeOption(globals.builtinTypes, resultArena, *instance);
+        return nullptr;
+    }
+    if (missing || (!name && supportsRecursiveParameter))
+        children.push_back(globals.builtinTypes->nilType);
+    return instanceUnion(resultArena, std::move(children), globals.builtinTypes->neverType);
+}
+
+Luau::TypeId MagicChildLookup::matchingReceivers(Luau::TypeId self, const Luau::AstExprCall& call, Luau::TypeArena& resultArena) const
+{
+    if (!inferCollections || !supportsRecursiveParameter || generation != RobloxPlatform::g_sourcemapGeneration || call.args.size == 0)
+        return nullptr;
+    auto name = call.args.data[0]->as<Luau::AstExprConstantString>();
+    if (!name)
+        return nullptr;
+    bool recursive = false;
+    if (call.args.size > 1)
+        if (auto value = call.args.data[1]->as<Luau::AstExprConstantBool>())
+            recursive = value->value;
+    std::string key(name->value.data, name->value.size);
+    std::vector<Luau::TypeId> receivers, matches;
+    flattenInstanceTypes(self, receivers);
+    for (auto receiver : receivers)
+    {
+        auto parent = sourceNodeFromType(receiver);
+        if (!parent)
+            parent = node;
+        if (!parent || !hierarchyComplete(parent, recursive) ||
+            (recursive ? parent->findDescendant(key).has_value() : parent->findChild(key).has_value()))
+            matches.push_back(receiver);
+    }
+    return instanceUnion(resultArena, std::move(matches), globals.builtinTypes->neverType);
 }
 
 std::optional<Luau::WithPredicate<Luau::TypePackId>> MagicChildLookup::handleOldSolver(
-    Luau::TypeChecker& typeChecker, const Luau::ScopePtr& scope, const Luau::AstExprCall& expr, Luau::WithPredicate<Luau::TypePackId>)
+    Luau::TypeChecker& checker, const Luau::ScopePtr& scope, const Luau::AstExprCall& call, Luau::WithPredicate<Luau::TypePackId> fallback)
 {
-    if (generation != RobloxPlatform::g_sourcemapGeneration || !node)
+    auto index = call.func->as<Luau::AstExprIndexName>();
+    if (!index || generation != RobloxPlatform::g_sourcemapGeneration)
         return std::nullopt;
-
-    if (expr.args.size < 1)
+    auto self = checker.checkExpr(scope, *index->expr).type;
+    auto& resultArena = *checker.currentModule->internalTypes;
+    auto result = lookup(self, call, resultArena);
+    if (!result)
         return std::nullopt;
-
-    auto str = expr.args.data[0]->as<Luau::AstExprConstantString>();
-
-    bool recursive = false;
-    if (supportsRecursiveParameter && expr.args.size >= 2)
-        if (auto recursiveParameter = expr.args.data[1]->as<Luau::AstExprConstantBool>())
-            recursive = recursiveParameter->value;
-
-    if (str)
-    {
-        auto childName = std::string(str->value.data, str->value.size);
-        auto child = recursive ? node->findDescendant(childName) : node->findChild(childName);
-        if (child)
-            return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({getSourcemapType(globals, arena, *child)})};
-        return std::nullopt;
-    }
-
-    // Fallback: resolve <instance>.Name expressions against the sourcemap tree
-    if (auto childNode = resolveChildByNameExpr(globals, typeChecker.currentModule->astTypes, expr.args.data[0], node, recursive))
-        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({getSourcemapType(globals, arena, childNode)})};
-
-    // Fallback 2: if we don't know the exact child (e.g. dynamic string), but the node has children,
-    // assume it returns one of those children (using the first one as a heuristic)
-    if (!node->children.empty())
-        return Luau::WithPredicate<Luau::TypePackId>{arena.addTypePack({getSourcemapType(globals, arena, node->children[0])})};
-
-    return std::nullopt;
+    fallback.type = resultArena.addTypePack({result});
+    if (auto matches = matchingReceivers(self, call, resultArena))
+        if (auto value = Luau::tryGetLValue(*index->expr))
+            fallback.predicates.push_back(Luau::IsAPredicate{std::move(*value), call.location, matches});
+    return fallback;
 }
 
 bool MagicChildLookup::infer(const Luau::MagicFunctionCallContext& context)
 {
-    if (generation != RobloxPlatform::g_sourcemapGeneration || !node)
+    auto self = Luau::first(context.arguments);
+    if (!self)
         return false;
-
-    if (context.callSite->args.size < 1)
+    auto result = lookup(*self, *context.callSite, *context.solver->arena);
+    if (!result)
         return false;
+    asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({result}));
+    return true;
+}
 
-    auto str = context.callSite->args.data[0]->as<Luau::AstExprConstantString>();
-
-    bool recursive = false;
-    bool timeoutEnabled = false;
-    if (context.callSite->args.size >= 2)
-    {
-        if (auto recursiveParameter = context.callSite->args.data[1]->as<Luau::AstExprConstantBool>();
-            recursiveParameter && supportsRecursiveParameter)
-            recursive = recursiveParameter->value;
-        if (supportsTimeoutParameter)
-            timeoutEnabled = true;
-    }
-
-    if (str)
-    {
-        auto childName = std::string(str->value.data, str->value.size);
-        auto child = recursive ? node->findDescendant(childName) : node->findChild(childName);
-        if (child)
-        {
-            asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({getSourcemapType(globals, arena, *child)}));
-            return true;
-        }
-    }
-    else
-    {
-        // Fallback: resolve <instance>.Name expressions against the sourcemap tree
-        if (auto childNode = resolveChildByNameExpr(globals, context.solver->module->astTypes, context.callSite->args.data[0], node, recursive))
-        {
-            asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({getSourcemapType(globals, arena, childNode)}));
-            return true;
-        }
-
-        // Fallback 2: if we don't know the exact child (e.g. dynamic string), but the node has children,
-        // assume it returns one of those children (using the first one as a heuristic)
-        if (!node->children.empty())
-        {
-            auto childTy = getSourcemapType(globals, arena, node->children[0]);
-            // FindFirstChild can return nil, so wrap in optional unless timeout is enabled
-            auto resultTy = timeoutEnabled ? childTy : Luau::makeOption(globals.builtinTypes, arena, childTy);
-            asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({resultTy}));
-            return true;
-        }
-    }
-
-    if (timeoutEnabled)
-    {
-        auto optionalInstanceType = Luau::makeOption(globals.builtinTypes, arena, getTypeIdForClass(globals.globalScope, "Instance").value());
-        asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({optionalInstanceType}));
-        return true;
-    }
-
-    return false;
+void MagicChildLookup::refine(const Luau::MagicRefinementContext& context)
+{
+    if (context.discriminantTypes.empty() || !context.discriminantTypes[0])
+        return;
+    auto discriminant = *context.discriminantTypes[0];
+    auto index = context.callSite->func->as<Luau::AstExprIndexName>();
+    if (!index || !Luau::is<Luau::BlockedType>(discriminant) || !discriminant->owningArena)
+        return;
+    auto& resultArena = *discriminant->owningArena;
+    auto self = expressionType(*context.scope, index->expr, resultArena);
+    if (self)
+        if (auto matches = matchingReceivers(*self, *context.callSite, resultArena))
+            asMutable(discriminant)->ty.emplace<Luau::BoundType>(matches);
 }
 
 static void attachChildLookupFunction(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const SourceNode* node, Luau::TypeId lookupFuncTy,
-    bool supportsRecursiveParameter = false, bool supportsTimeoutParameter = false)
+    bool supportsRecursiveParameter = false, bool supportsTimeoutParameter = false, bool inferCollections = false)
 {
     Luau::attachMagicFunction(
-        lookupFuncTy, std::make_shared<MagicChildLookup>(globals, arena, node, supportsRecursiveParameter, supportsTimeoutParameter));
+        lookupFuncTy, std::make_shared<MagicChildLookup>(globals, arena, node, supportsRecursiveParameter, supportsTimeoutParameter, inferCollections));
     Luau::attachTag(lookupFuncTy, kSourcemapGeneratedTag);
     Luau::attachTag(lookupFuncTy, "Children");
 }
@@ -258,18 +318,151 @@ static void setSourcemapProperty(Luau::ExternType* ctv, Luau::TypeId ty, const s
     ctv->props.insert_or_assign(name, std::move(property));
 }
 
+struct MagicInstanceCollection final : Luau::MagicFunction
+{
+    const Luau::GlobalTypes& globals;
+    Luau::TypeArena& arena;
+    const SourceNode* node;
+    std::string method;
+    std::shared_ptr<Luau::MagicFunction> fallbackMagic;
+    Client* client;
+    uint64_t generation = RobloxPlatform::g_sourcemapGeneration;
+
+    MagicInstanceCollection(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const SourceNode* node, std::string method,
+        std::shared_ptr<Luau::MagicFunction> fallbackMagic, Client* client)
+        : globals(globals), arena(arena), node(node), method(std::move(method)), fallbackMagic(std::move(fallbackMagic)), client(client) {}
+
+    Luau::TypeId result(Luau::TypeId self, const Luau::AstExprCall& call, Luau::TypeArena& resultArena) const
+    {
+        if (generation != RobloxPlatform::g_sourcemapGeneration)
+            return nullptr;
+        std::string selector;
+        if (method == "QueryDescendants")
+        {
+            if (call.args.size == 0)
+                return nullptr;
+            auto value = call.args.data[0]->as<Luau::AstExprConstantString>();
+            if (!value)
+                return nullptr;
+            selector.assign(value->value.data, value->value.size);
+            for (const auto& className : parseClassNamesFromSelector(selector))
+                if (!globals.globalScope->lookupType(className))
+                    return nullptr;
+        }
+        bool namedQuery = method == "QueryDescendants" && selector.size() > 1 && selector.front() == '#' &&
+            std::all_of(selector.begin() + 1, selector.end(), [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-'; });
+        std::vector<Luau::TypeId> receivers, elements;
+        flattenInstanceTypes(self, receivers);
+        bool unknown = false;
+        bool found = false;
+        bool descendants = method == "GetDescendants" || method == "QueryDescendants";
+        std::function<void(const SourceNode*)> collect = [&](const SourceNode* parent) {
+            unknown = unknown || !parent->childrenComplete;
+            for (auto child : parent->children)
+            {
+                if ((parent->className == "Players" && child->name == "LocalPlayer") ||
+                    (parent->className == "Player" && child->name == "Character"))
+                    continue;
+                if ((method != "GetPlayers" || child->className == "Player") &&
+                    (method != "QueryDescendants" || matchesSourcemapSelector(*child, selector, globals)))
+                {
+                    auto type = Luau::follow(getSourcemapType(globals, arena, child));
+                    if (auto instance = Luau::get<Luau::ExternType>(type))
+                    {
+                        auto name = resultArena.addType(Luau::SingletonType{Luau::StringSingleton{child->name}});
+                        type = resultArena.addType(Luau::ExternType{instance->name,
+                            {{"Name", Luau::Property::rw(name, globals.builtinTypes->stringType)}}, type, instance->metatable, instance->tags,
+                            instance->userData, instance->definitionModuleName, instance->definitionLocation});
+                    }
+                    elements.push_back(type);
+                }
+                if (descendants)
+                    collect(child);
+            }
+        };
+        for (auto receiver : receivers)
+        {
+            auto parent = sourceNodeFromType(receiver);
+            if (!parent)
+                parent = node;
+            if (parent)
+            {
+                found = true;
+                collect(parent);
+                if (namedQuery && client && !parent->debugId.empty() && !hierarchyComplete(parent, true))
+                    client->sendNotification("$/executor/expand", std::make_optional<json>(
+                        {{"debugId", parent->debugId}, {"selector", selector}, {"depth", 2}}));
+            }
+            else
+                unknown = true;
+        }
+        if (!found)
+            return nullptr;
+        if (unknown && (!namedQuery || elements.empty()))
+            elements.push_back(getTypeIdForClass(globals.globalScope, method == "GetPlayers" ? "Player" : "Instance").value());
+        auto element = instanceUnion(resultArena, std::move(elements), globals.builtinTypes->neverType);
+        return resultArena.addType(Luau::TableType{{}, Luau::TableIndexer{globals.builtinTypes->numberType, element},
+            Luau::TypeLevel{}, Luau::TableState::Sealed});
+    }
+
+    std::optional<Luau::WithPredicate<Luau::TypePackId>> handleOldSolver(Luau::TypeChecker& checker, const Luau::ScopePtr& scope,
+        const Luau::AstExprCall& call, Luau::WithPredicate<Luau::TypePackId> fallback) override
+    {
+        auto index = call.func->as<Luau::AstExprIndexName>();
+        if (!index)
+            return std::nullopt;
+        auto& resultArena = *checker.currentModule->internalTypes;
+        if (auto type = result(checker.checkExpr(scope, *index->expr).type, call, resultArena))
+            return Luau::WithPredicate<Luau::TypePackId>{resultArena.addTypePack({type})};
+        return fallbackMagic ? fallbackMagic->handleOldSolver(checker, scope, call, fallback) : std::nullopt;
+    }
+
+    bool infer(const Luau::MagicFunctionCallContext& context) override
+    {
+        auto self = Luau::first(context.arguments);
+        if (!self)
+            return false;
+        auto type = result(*self, *context.callSite, *context.solver->arena);
+        if (!type)
+            return fallbackMagic && fallbackMagic->infer(context);
+        asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({type}));
+        return true;
+    }
+};
+
 static void injectChildrenLookupFunctions(
     const Luau::GlobalTypes& globals, Luau::TypeArena& arena, Luau::ExternType* ctv, const Luau::TypeId& ty, const SourceNode* node,
-    OriginalSourcemapProperties* originals = nullptr)
+    OriginalSourcemapProperties* originals = nullptr, bool inferCollections = false, Client* client = nullptr)
 {
     if (auto instanceType = getTypeIdForClass(globals.globalScope, "Instance"))
     {
+        if (inferCollections)
+        {
+            for (const auto& method : {"GetChildren", "GetDescendants", "QueryDescendants", "GetPlayers"})
+            {
+                if (std::string_view(method) == "GetPlayers" && (!node || node->className != "Players"))
+                    continue;
+                bool query = std::string_view(method) == "QueryDescendants";
+                std::shared_ptr<Luau::MagicFunction> fallbackMagic;
+                if (auto original = Luau::lookupExternTypeProp(ctv, method); original && original->readTy)
+                    if (auto originalFunction = Luau::get<Luau::FunctionType>(Luau::follow(*original->readTy)))
+                        fallbackMagic = originalFunction->magic;
+                auto element = getTypeIdForClass(globals.globalScope, std::string_view(method) == "GetPlayers" ? "Player" : "Instance").value();
+                auto array = arena.addType(Luau::TableType{{}, Luau::TableIndexer{globals.builtinTypes->numberType, element},
+                    Luau::TypeLevel{}, Luau::TableState::Sealed});
+                auto function = query ? Luau::makeFunction(arena, ty, {globals.builtinTypes->stringType}, {"selector"}, {array})
+                                      : Luau::makeFunction(arena, ty, {}, {array});
+                Luau::attachMagicFunction(function, std::make_shared<MagicInstanceCollection>(globals, arena, node, method, fallbackMagic, client));
+                setSourcemapProperty(ctv, ty, method,
+                    Luau::Property{function, false, {}, std::nullopt, {kSourcemapGeneratedTag}, std::nullopt}, originals);
+            }
+        }
         auto optionalInstanceType = Luau::makeOption(globals.builtinTypes, arena, *instanceType);
         auto findFirstChildFunction = Luau::makeFunction(arena, ty,
             {globals.builtinTypes->stringType, Luau::makeOption(globals.builtinTypes, arena, globals.builtinTypes->booleanType)},
             {"name", "recursive"}, {optionalInstanceType});
 
-        attachChildLookupFunction(globals, arena, node, findFirstChildFunction, /* supportsRecursiveParameter= */ true);
+        attachChildLookupFunction(globals, arena, node, findFirstChildFunction, true, false, inferCollections);
         setSourcemapProperty(ctv, ty, "FindFirstChild", Luau::Property{
             /* type */ findFirstChildFunction,
             /* deprecated */ false,
@@ -416,7 +609,8 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
             // Create the ClassType representing the instance
             std::string typeName = types::getTypeName(baseTypeId).value_or(node->name);
             Luau::ExternType baseInstanceCtv{
-                typeName, {}, baseTypeId, instanceMetaIdentity, {}, {}, instanceCtv->definitionModuleName, instanceCtv->definitionLocation};
+                typeName, {}, baseTypeId, instanceMetaIdentity, {}, std::make_shared<SourcemapInstanceData>(node),
+                instanceCtv->definitionModuleName, instanceCtv->definitionLocation};
             auto typeId = arena.addType(std::move(baseInstanceCtv));
             if (!node->debugId.empty())
                 Luau::attachTag(typeId, kExecutorNodeTagPrefix + node->debugId);
@@ -444,7 +638,13 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
                         /* documentationSymbol*/ std::nullopt,
                     };
 
-                // Add FindFirstAncestor and FindFirstChild
+                if (node->character)
+                    ctv->props["Character"] = Luau::makeProperty(getSourcemapType(globals, arena, node->character));
+
+                for (const auto& method : {"FindFirstChild", "WaitForChild", "GetChildren", "GetDescendants", "QueryDescendants"})
+                    if (auto property = Luau::lookupExternTypeProp(instanceCtv, method))
+                        ctv->props[method] = *property;
+
                 if (auto instanceType = getTypeIdForClass(globals.globalScope, "Instance"))
                 {
                     auto findFirstAncestorFunction = Luau::makeFunction(
@@ -453,7 +653,6 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
                     Luau::attachMagicFunction(findFirstAncestorFunction, std::make_shared<MagicFindFirstAncestor>(globals, arena, node));
                     ctv->props["FindFirstAncestor"] = Luau::makeProperty(findFirstAncestorFunction, "@roblox/globaltype/Instance.FindFirstAncestor");
 
-                    injectChildrenLookupFunctions(globals, arena, ctv, typeId, node);
                 }
             }
 
@@ -467,7 +666,7 @@ static Luau::TypeId getSourcemapType(const Luau::GlobalTypes& globals, Luau::Typ
 }
 
 void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, const Luau::TypeId& ty, const SourceNode* node,
-    OriginalSourcemapProperties& originals)
+    OriginalSourcemapProperties& originals, bool inferCollections, Client* client)
 {
     if (auto* ctv = Luau::getMutable<Luau::ExternType>(ty))
     {
@@ -485,7 +684,7 @@ void addChildrenToCTV(const Luau::GlobalTypes& globals, Luau::TypeArena& arena, 
         }
 
         // Add children lookup function
-        injectChildrenLookupFunctions(globals, arena, ctv, ty, node, &originals);
+        injectChildrenLookupFunctions(globals, arena, ctv, ty, node, &originals, inferCollections, client);
     }
 }
 
@@ -568,6 +767,7 @@ void RobloxPlatform::updateSourcemapTypes(bool skipDiagnostics)
 
     auto config = workspaceFolder->client->getConfiguration(workspaceFolder->rootUri);
     bool expressiveTypes = config.diagnostics.strictDatamodelTypes || FFlag::LuauSolverV2;
+    instanceCollectionTypesEnabled = config.completion.inferInstanceCollections;
 
     // NOTE: expressive types is always enabled for autocomplete, regardless of the setting!
     // We pass the same setting even when we are registering autocomplete globals since
@@ -757,6 +957,23 @@ bool RobloxPlatform::updateSourceMap()
     }
 }
 
+// Rojo's `emitLegacyScripts: false` maps `*.client.luau` to a `Script` with
+// `RunContext = Client` (and `*.server.luau` to `RunContext = Server`). The sourcemap
+// cannot express RunContext, so the class name alone would misclassify these as server
+// scripts (#1594). For scripts emitted by Rojo's default sync rules, the file suffix
+// reflects the run context, so it takes precedence over the bare `Script` class.
+static std::optional<ScriptContext> scriptContextFromFilePathSuffix(const SourceNode* node)
+{
+    if (auto filePath = node->getScriptFilePath())
+    {
+        if (endsWith(*filePath, ".client.lua") || endsWith(*filePath, ".client.luau"))
+            return ScriptContext::Client;
+        if (endsWith(*filePath, ".server.lua") || endsWith(*filePath, ".server.luau"))
+            return ScriptContext::Server;
+    }
+    return std::nullopt;
+}
+
 void RobloxPlatform::writePathsToMap(SourceNode* node, const std::string& base, ScriptContext parentNameContext)
 {
     LUAU_TIMETRACE_SCOPE("RobloxPlatform::writePathsToMap", "LSP");
@@ -770,10 +987,10 @@ void RobloxPlatform::writePathsToMap(SourceNode* node, const std::string& base, 
         realPathsToSourceNodes.insert_or_assign(*realPath, node);
     }
 
-    if (node->className == "Script")
-        node->scriptContext = ScriptContext::Server;
-    else if (node->className == "LocalScript")
-        node->scriptContext = ScriptContext::Client;
+    if (node->className == "LocalScript")
+        node->scriptContext = ScriptContext::Client; // client by class invariant, never overridden
+    else if (node->className == "Script")
+        node->scriptContext = scriptContextFromFilePathSuffix(node).value_or(ScriptContext::Server);
     else
         node->scriptContext = parentNameContext;
 
@@ -879,6 +1096,7 @@ SourceNode* RobloxPlatform::createExecutorSubtree(const json& data, SourceNode* 
         *node = std::move(value);
     }
     node->parent = parent;
+    node->characterDebugId = data.value("characterDebugId", "");
     parent->children.push_back(node);
 
     ScriptContext context = parent->scriptContext;
@@ -961,6 +1179,17 @@ void RobloxPlatform::handleSourcemapUpdate(Luau::Frontend& frontend, const Luau:
     if (!rootSourceNode)
         return;
 
+    for (const auto& [debugId, node] : executorNodesByDebugId)
+    {
+        auto character = executorNodesByDebugId.find(node->characterDebugId);
+        node->character = character != executorNodesByDebugId.end() && character->second->className == "Model" ? character->second : nullptr;
+    }
+
+    if (auto instance = getTypeIdForClass(globals.globalScope, "Instance"))
+        if (auto ctv = Luau::getMutable<Luau::ExternType>(*instance))
+            injectChildrenLookupFunctions(globals, instanceTypes, ctv, *instance, nullptr, &originalSourcemapProperties,
+                instanceCollectionTypesEnabled, workspaceFolder->client);
+
     // Create types for the project root and, when they differ, the live DataModel root.
     getSourcemapType(globals, instanceTypes, rootSourceNode);
     SourceNode* dataModelRoot = getDataModelSourceRoot();
@@ -972,14 +1201,16 @@ void RobloxPlatform::handleSourcemapUpdate(Luau::Frontend& frontend, const Luau:
     {
         // Mutate DataModel with its children
         if (auto dataModelType = globals.globalScope->lookupType("DataModel"))
-            addChildrenToCTV(globals, instanceTypes, dataModelType->type, dataModelRoot, originalSourcemapProperties);
+            addChildrenToCTV(globals, instanceTypes, dataModelType->type, dataModelRoot, originalSourcemapProperties,
+                instanceCollectionTypesEnabled, workspaceFolder->client);
 
         // Mutate globally-registered Services to include children information (so it's available through :GetService)
         for (const auto& service : dataModelRoot->children)
         {
             auto serviceName = service->className; // We know it must be a service of the same class name
             if (auto serviceType = globals.globalScope->lookupType(serviceName))
-                addChildrenToCTV(globals, instanceTypes, serviceType->type, service, originalSourcemapProperties);
+                addChildrenToCTV(globals, instanceTypes, serviceType->type, service, originalSourcemapProperties,
+                    instanceCollectionTypesEnabled, workspaceFolder->client);
         }
 
         // Add containers to player and copy over instances

@@ -124,11 +124,13 @@ enum struct ImportRequireStyle
     Auto,
     AlwaysRelative,
     AlwaysAbsolute,
+    NearestAbsolute,
 };
 NLOHMANN_JSON_SERIALIZE_ENUM(ImportRequireStyle, {
                                                      {ImportRequireStyle::Auto, "auto"},
                                                      {ImportRequireStyle::AlwaysRelative, "alwaysRelative"},
                                                      {ImportRequireStyle::AlwaysAbsolute, "alwaysAbsolute"},
+                                                     {ImportRequireStyle::NearestAbsolute, "nearestAbsolute"},
                                                  })
 
 struct ClientCompletionImportsStringRequiresConfiguration
@@ -207,10 +209,11 @@ struct ClientCompletionConfiguration
     bool showDeprecatedItems = true;
     /// Enables the fragment autocomplete system for performance improvements
     bool enableFragmentAutocomplete = true;
+    bool inferInstanceCollections = true;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClientCompletionConfiguration, enabled, autocompleteEnd, suggestImports, imports, addParentheses,
     addTabstopAfterParentheses, fillCallArguments, showPropertiesOnMethodCall, showKeywords, showAnonymousAutofilledFunction, anonymousAutofilledFunction,
-    showDeprecatedItems, enableFragmentAutocomplete);
+    showDeprecatedItems, enableFragmentAutocomplete, inferInstanceCollections);
 
 struct ClientSignatureHelpConfiguration
 {

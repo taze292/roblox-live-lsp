@@ -25,6 +25,7 @@ end
 
 local sessionActive = true
 local sessionConnections = {}
+local characterConnections = {}
 local cleanupSession
 
 local function trackConnection(connection)
@@ -41,6 +42,10 @@ cleanupSession = function()
 		connection:Disconnect()
 	end
 	table.clear(sessionConnections)
+	for _, connection in characterConnections do
+		connection:Disconnect()
+	end
+	table.clear(characterConnections)
 	if Environment[SessionKey] == cleanupSession then
 		Environment[SessionKey] = nil
 	end
@@ -72,15 +77,47 @@ end
 local materializedInstances = {}
 local completeChildren = {}
 local materializedVisited = 0
+local queueDiff
+
+local function JsonSafeName(name: string): string
+	local _, invalid = utf8.len(name)
+	if not invalid then
+		return name
+	end
+	local parts = {}
+	local start = 1
+	while invalid do
+		table.insert(parts, string.sub(name, start, invalid - 1))
+		table.insert(parts, "\u{FFFD}")
+		start = invalid + 1
+		_, invalid = utf8.len(name, start)
+	end
+	table.insert(parts, string.sub(name, start))
+	return table.concat(parts)
+end
 
 local function GetInstanceSummary(inst: Instance, childrenComplete: boolean?)
-	return {
-		name = inst.Name,
+	local debugId = inst:GetDebugId()
+	local summary = {
+		name = JsonSafeName(inst.Name),
 		className = inst.ClassName,
 		children = {},
-		debugId = inst:GetDebugId(),
+		debugId = debugId,
 		childrenComplete = childrenComplete == true,
 	}
+	if inst:IsA("Player") then
+		summary.characterDebugId = if inst.Character then inst.Character:GetDebugId() else ""
+		if not characterConnections[debugId] then
+			characterConnections[debugId] = inst:GetPropertyChangedSignal("Character"):Connect(function()
+				queueDiff({
+					type = "character",
+					debugId = debugId,
+					characterDebugId = if inst.Character then inst.Character:GetDebugId() else "",
+				})
+			end)
+		end
+	end
+	return summary
 end
 
 local function MaterializeTree(inst: Instance, depth: number)
@@ -174,7 +211,7 @@ local function GetInstancePath(inst: Instance)
 	local current = inst
 
 	while current and current ~= game do
-		table.insert(path, 1, current.Name)
+		table.insert(path, 1, JsonSafeName(current.Name))
 		current = current.Parent
 	end
 
@@ -233,7 +270,7 @@ local function QueueBytecode(inst: Instance)
 				if path and ok and bytecode and #bytecode > 0 then
 					local encoded = base64encode(bytecode)
 					local entry = {
-						name = current.Name,
+						name = JsonSafeName(current.Name),
 						debugId = debugId,
 						path = path,
 						bytecode = encoded,
@@ -269,7 +306,7 @@ local debounceTime = 1
 local pendingDiffs = {}
 local isDirty = false
 
-local function queueDiff(diff)
+queueDiff = function(diff)
 	table.insert(pendingDiffs, diff)
 	isDirty = true
 end
@@ -316,6 +353,10 @@ end))
 
 trackConnection(game.DescendantRemoving:Connect(function(child)
 	local debugId = child:GetDebugId()
+	if characterConnections[debugId] then
+		characterConnections[debugId]:Disconnect()
+		characterConnections[debugId] = nil
+	end
 	if materializedInstances[debugId] then
 		materializedInstances[debugId] = nil
 		completeChildren[debugId] = nil
@@ -340,10 +381,45 @@ if BytecodeEnabled then
 	end
 end
 
-local function ExpandHierarchy(root: Instance, depth: number)
+local function ExpandHierarchy(root: Instance, depth: number, selector: string?)
 	local diffs = {}
 	local expanded = {}
 	local queue = { { inst = root, depth = depth } }
+	local function materialize(inst: Instance)
+		local debugId = inst:GetDebugId()
+		local parent = inst.Parent
+		if materializedInstances[debugId] or not parent or not materializedInstances[parent:GetDebugId()] then
+			return
+		end
+		materializedInstances[debugId] = inst
+		completeChildren[debugId] = false
+		table.insert(diffs, {
+			type = "add",
+			parentDebugId = parent:GetDebugId(),
+			info = GetInstanceSummary(inst, false),
+		})
+		if BytecodeEnabled then
+			QueueBytecode(inst)
+		end
+	end
+	if selector then
+		queue = {}
+		for index, match in root:QueryDescendants(selector) do
+			local ancestors = {}
+			local ancestor = match
+			while ancestor and not materializedInstances[ancestor:GetDebugId()] do
+				table.insert(ancestors, ancestor)
+				ancestor = ancestor.Parent
+			end
+			for i = #ancestors, 1, -1 do
+				materialize(ancestors[i])
+			end
+			table.insert(queue, { inst = match, depth = depth })
+			if index % 64 == 0 then
+				task.wait()
+			end
+		end
+	end
 	local head = 1
 	local visited = 0
 
@@ -356,19 +432,7 @@ local function ExpandHierarchy(root: Instance, depth: number)
 			completeChildren[debugId] = true
 			table.insert(expanded, debugId)
 			for _, child in inst:GetChildren() do
-				local childDebugId = child:GetDebugId()
-				if not materializedInstances[childDebugId] then
-					materializedInstances[childDebugId] = child
-					completeChildren[childDebugId] = false
-					table.insert(diffs, {
-						type = "add",
-						parentDebugId = debugId,
-						info = GetInstanceSummary(child, false),
-					})
-					if BytecodeEnabled then
-						QueueBytecode(child)
-					end
-				end
+				materialize(child)
 				if entry.depth > 1 then
 					table.insert(queue, { inst = child, depth = entry.depth - 1 })
 				end
@@ -404,8 +468,8 @@ task.spawn(function()
 			local decoded, command = pcall(HttpService.JSONDecode, HttpService, response.Body)
 			if decoded and command.type == "expand" then
 				local root = materializedInstances[command.debugId]
-				if root then
-					pcall(ExpandHierarchy, root, LAZY_HIERARCHY_DEPTH)
+				if root and (command.selector == nil or (type(command.selector) == "string" and #command.selector <= 1024)) then
+					pcall(ExpandHierarchy, root, LAZY_HIERARCHY_DEPTH, command.selector)
 				end
 			end
 		elseif not statusCode or statusCode ~= 204 then

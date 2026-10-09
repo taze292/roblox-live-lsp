@@ -4,17 +4,68 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.70.5] - 2026-10-09
+
+### Added
+
+- Live instance collection inference for `GetPlayers`, `GetChildren`, `GetDescendants`, and `QueryDescendants`, enabled by default and configurable with `luau-lsp.completion.inferInstanceCollections`.
+- Common children in dot completion, all known child names in lookup calls, and narrowing by child existence and instance names.
+- Windows external offset loading uses remote offsets first, a validated executable-specific cache second, and bounded local discovery as a last resort.
+
+### Fixed
+
+- Repeated instance class names in displayed union types.
+- Lazy hierarchy expansion for named descendant queries.
+- Invalid UTF-8 instance names causing executor JSON synchronization failures.
+- Local offset discovery recognizes inherited DataModel virtual tables.
+
+### Changed
+
+- Updated the vendored language server to upstream commit `7ae94035f392391314d66dec9ba2479151ec677b` and Luau 0.741, retaining the live integration.
+
+### Limitations
+
+- Local offset discovery does not identify `UserId`; normal remote offsets retain this metadata.
+- Release builds target Windows x64 and macOS arm64. Linux release jobs remain disabled.
+
+## [1.70.1] - 2026-09-27
+
+### Added
+
+- `"luau-lsp.completion.autocompleteEnd"` now also inserts `until` when pressing Enter inside an unclosed `repeat` block ([#1599](https://github.com/JohnnyMorganz/luau-lsp/issues/1599))
+
+### Fixed
+
+- Hover on a local declared with `const` now reads `const x: T` instead of `local x: T`, at the declaration and at every use
+- Fixed string-require autocomplete stripping everything after the last `.` from directory names, so accepting a folder like `Folder.suffix` inserted `./Folder` instead of `./Folder.suffix` ([#1614](https://github.com/JohnnyMorganz/luau-lsp/issues/1614))
+- Fixed Roblox string-require auto-imports producing `require("@alias/Module/init")` for modules backed by an `init.luau` file when a `.luaurc` alias is used. The directory is now required instead, e.g. `require("@alias/Module")` ([#1590](https://github.com/JohnnyMorganz/luau-lsp/issues/1590))
+- VSCode extension: `luau-lsp.server.path` now expands a leading `~/` (or `~\`) to the user's home directory, matching the existing behaviour of `luau-lsp.server.baseLuaurc` ([#1635](https://github.com/JohnnyMorganz/luau-lsp/issues/1635))
+- Renaming a local variable (e.g. `local jecs = require(...)`) now correctly renames its uses as a type reference prefix (e.g. `jecs.Entity<Player>`), including when the rename is triggered from that prefix itself, which previously failed with "Unable to find symbol to rename". Matching is now done against the resolved local rather than by name, so shadowed locals with the same name are no longer confused ([#1203](https://github.com/JohnnyMorganz/luau-lsp/issues/1203))
+- String require auto-imports are no longer suggested for files that have been renamed or deleted ([#1045](https://github.com/JohnnyMorganz/luau-lsp/issues/1045))
+- Fixed Signature Help showing the implicit first argument of a `__call` metamethod, which is supplied by the table being called rather than by the caller ([#1597](https://github.com/JohnnyMorganz/luau-lsp/issues/1597))
+
+### Changed
+
+- Sync to upstream Luau 0.740
+
+## [1.70.0] - 2026-09-20
+
+### Added
+
+- Added `"luau-lsp.analyzeLuaFiles"` setting to control whether standard `.lua` files are analyzed in addition to `.luau` files.
+- Added a new auto-import require style `completion.imports.requireStyle: "nearestAbsolute"` which requires modules relative to the nearest fixed variable that resolves to a known ancestor instance (e.g. `local Main = script:FindFirstAncestor("PluginName")` or `local Main = script.Parent.Parent`), producing requires like `require(Main.X.Y)`. Falls back to `auto` when no such variable is an ancestor of the module
 
 ### Fixed
 
 - Fixed overlapping semantic highlighting in array type annotations such as `{ string }` (upstream #1601).
 - Corrected `BasePart:GetJoints()` to return `{ Instance }` (upstream #1585).
 - Fixed `@self` string-require aliases resolving from the filesystem instead of the sourcemap tree for non-DataModel roots ([#1511](https://github.com/JohnnyMorganz/luau-lsp/issues/1511))
+- Auto-import server/client boundary filtering now respects `.client.luau`/`.server.luau` file suffixes, fixing misclassification of `RunContext = Client` scripts emitted by Rojo's `emitLegacyScripts: false` ([#1594](https://github.com/JohnnyMorganz/luau-lsp/issues/1594))
+- Fixed `@game` string requires and their autocomplete failing in a file that the sourcemap does not cover, such as build output. `@game` is absolute, so it no longer needs the requiring file to have a sourcemap node
 
 ### Changed
 
-- Sync to upstream Luau 0.735
+- Sync to upstream Luau 0.739
 - Synced luau-lsp through `265acd8962be133315ac0a07f866e238e794726b`, including current Roblox definitions/documentation, `InstanceHandle`, syntax updates, and extension dependency fixes. Preserved fork-specific typing, executor, remote-source, and checked-string behavior.
 
 ## [1.69.0] - 2026-07-14

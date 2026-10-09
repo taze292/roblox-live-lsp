@@ -349,6 +349,8 @@ struct SelectorMatch
     std::optional<std::string> className;
     std::optional<std::string> name;
     std::vector<std::pair<std::string, std::optional<std::string>>> directNamedChildren;
+    std::string ancestorSelector{};
+    bool directParent = false;
 };
 
 static std::optional<std::string> parseName(const std::string& compound)
@@ -356,14 +358,14 @@ static std::optional<std::string> parseName(const std::string& compound)
     int depth = 0;
     for (size_t i = 0; i < compound.size(); ++i)
     {
-        if (compound[i] == '(')
+        if (compound[i] == '(' || compound[i] == '[')
             ++depth;
-        else if (compound[i] == ')')
+        else if (compound[i] == ')' || compound[i] == ']')
             --depth;
         else if (compound[i] == '#' && depth == 0)
         {
             size_t end = i + 1;
-            while (end < compound.size() && (std::isalnum(static_cast<unsigned char>(compound[end])) || compound[end] == '_'))
+            while (end < compound.size() && (std::isalnum(static_cast<unsigned char>(compound[end])) || compound[end] == '_' || compound[end] == '-'))
                 ++end;
             if (end > i + 1)
                 return compound.substr(i + 1, end - i - 1);
@@ -396,9 +398,9 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
         for (size_t i = 0; i < selector.size(); i++)
         {
             char c = selector[i];
-            if (c == '(')
+            if (c == '(' || c == '[')
                 depth++;
-            else if (c == ')')
+            else if (c == ')' || c == ']')
                 depth--;
             else if (c == ',' && depth == 0)
             {
@@ -414,13 +416,15 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
         // Find the last combinator (> or >>) at depth 0 to isolate the last compound selector
         int depth = 0;
         size_t lastCombinatorEnd = 0; // position after the last combinator (start of last compound)
+        size_t lastCombinatorStart = 0;
+        bool directParent = false;
 
         for (size_t i = 0; i < group.size(); i++)
         {
             char c = group[i];
-            if (c == '(')
+            if (c == '(' || c == '[')
                 depth++;
-            else if (c == ')')
+            else if (c == ')' || c == ']')
                 depth--;
             else if (c == '>' && depth == 0)
             {
@@ -429,6 +433,9 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
                 if (next < group.size() && group[next] == '>')
                     next++;
                 lastCombinatorEnd = next;
+                lastCombinatorStart = i;
+                directParent = next == i + 1;
+                i = next - 1;
             }
         }
 
@@ -438,14 +445,19 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
         // QueryDescendants returns the last top-level compound selector.
         std::string compound = group.substr(lastCombinatorEnd);
         SelectorMatch match{parseLeadingClass(compound), parseName(compound), {}};
+        if (lastCombinatorEnd)
+        {
+            match.ancestorSelector = group.substr(0, lastCombinatorStart);
+            match.directParent = directParent;
+        }
 
         // A direct-child :has(> Class#Name) proves the returned instance exposes .Name.
         int compoundDepth = 0;
         for (size_t i = 0; i + 5 < compound.size(); ++i)
         {
-            if (compound[i] == '(')
+            if (compound[i] == '(' || compound[i] == '[')
                 ++compoundDepth;
-            else if (compound[i] == ')')
+            else if (compound[i] == ')' || compound[i] == ']')
                 --compoundDepth;
             else if (compoundDepth == 0 && compound.compare(i, 5, ":has(") == 0)
             {
@@ -464,7 +476,8 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
 
                 std::string child = compound.substr(i + 5, close - i - 6);
                 size_t start = child.find_first_not_of(" \t");
-                if (start != std::string::npos && child[start] == '>' && (start + 1 >= child.size() || child[start + 1] != '>'))
+                if (start != std::string::npos && child[start] == '>' && (start + 1 >= child.size() || child[start + 1] != '>') &&
+                    child.find_first_of(",>()[]", start + 1) == std::string::npos)
                 {
                     child.erase(0, start + 1);
                     if (auto name = parseName(child))
@@ -474,8 +487,7 @@ static std::vector<SelectorMatch> parseSelectorMatches(const std::string& select
             }
         }
 
-        if (match.className || match.name || !match.directNamedChildren.empty())
-            result.push_back(std::move(match));
+        result.push_back(std::move(match));
     }
 
     return result;
@@ -489,6 +501,53 @@ std::vector<std::string> parseClassNamesFromSelector(const std::string& selector
         if (match.className)
             result.push_back(std::move(*match.className));
     return result;
+}
+
+bool matchesSourcemapSelector(const SourceNode& node, const std::string& selector, const Luau::GlobalTypes& globals)
+{
+    if (selector.find_first_of("[\\\"'") != std::string::npos)
+        return true;
+    auto matches = parseSelectorMatches(selector);
+    if (matches.empty())
+        return true;
+    auto isClass = [&](const std::string& actual, const std::string& expected) {
+        auto actualType = globals.globalScope->lookupType(actual);
+        auto expectedType = globals.globalScope->lookupType(expected);
+        if (!actualType || !expectedType)
+            return true;
+        auto actualClass = Luau::get<Luau::ExternType>(Luau::follow(actualType->type));
+        auto expectedClass = Luau::get<Luau::ExternType>(Luau::follow(expectedType->type));
+        return !actualClass || !expectedClass || Luau::isSubclass(actualClass, expectedClass);
+    };
+    for (const auto& match : matches)
+    {
+        if (match.name && node.name != *match.name)
+            continue;
+        if (match.className && !isClass(node.className, *match.className))
+            continue;
+        if (!match.ancestorSelector.empty())
+        {
+            bool ancestorMatches = false;
+            for (auto ancestor = node.parent; ancestor; ancestor = match.directParent ? nullptr : ancestor->parent)
+                if (matchesSourcemapSelector(*ancestor, match.ancestorSelector, globals))
+                {
+                    ancestorMatches = true;
+                    break;
+                }
+            if (!ancestorMatches)
+                continue;
+        }
+        bool possible = true;
+        for (const auto& [name, className] : match.directNamedChildren)
+        {
+            auto child = node.findChild(name);
+            if ((!child && node.childrenComplete) || (child && className && !isClass((*child)->className, *className)))
+                possible = false;
+        }
+        if (possible)
+            return true;
+    }
+    return false;
 }
 
 // Magic function for `Instance:IsA("ClassName")` predicate

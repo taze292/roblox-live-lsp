@@ -32,6 +32,19 @@ inline bool isScriptContextCompatible(ScriptContext from, ScriptContext target)
     return from == target;
 }
 
+/// The lowercase alias name and the path that follows it, for a require of the form `@alias/remainder`.
+struct AliasRequire
+{
+    std::string name;
+    std::string remainder;
+};
+
+/// Splits an alias require into its parts. Returns nullopt when the string is not an alias require.
+std::optional<AliasRequire> parseAliasRequire(const std::string& requiredString);
+
+/// The name of the built-in alias that resolves against the sourcemap root.
+const std::string kGameAlias = "game";
+
 struct SourceNode
 {
     const SourceNode* parent = nullptr; // Can be null! NOT POPULATED BY SOURCEMAP, must be written to manually
@@ -43,6 +56,8 @@ struct SourceNode
     std::string virtualPath; // NB: NOT POPULATED BY SOURCEMAP, must be written to manually
     bool pluginManaged = false;
     bool childrenComplete = true;
+    std::string characterDebugId{};
+    const SourceNode* character = nullptr;
     ScriptContext scriptContext = ScriptContext::Shared; // NB: NOT POPULATED BY SOURCEMAP, must be written to manually
 
     // The corresponding TypeId for this sourcemap node
@@ -83,6 +98,7 @@ struct PluginNode
     std::vector<std::string> filePaths{};
     std::vector<PluginNode*> children{};
     bool childrenComplete = true;
+    std::string characterDebugId{};
 
     static PluginNode* fromJson(const json& j, Luau::TypedAllocator<PluginNode>& allocator);
     json toJson() const;
@@ -92,6 +108,7 @@ struct PluginNode
 /// Returns the class name from the last compound selector of each comma-separated group.
 /// Nested :has() selectors do not change the returned subject type.
 std::vector<std::string> parseClassNamesFromSelector(const std::string& selector);
+bool matchesSourcemapSelector(const SourceNode& node, const std::string& selector, const Luau::GlobalTypes& globals);
 
 struct RemoteTypeRequest
 {
@@ -115,6 +132,7 @@ private:
     bool pluginInfoIsOverlay = false;
     bool executorBytecodeTypesDirty = false;
     bool executorHierarchyTypesDirty = false;
+    bool instanceCollectionTypesEnabled = false;
     std::unordered_map<std::string, SourceNode*> executorNodesByDebugId{};
     SourceNode* liveDataModelRoot = nullptr;
     Luau::TypedAllocator<SourceNode> liveDataModelAllocator;

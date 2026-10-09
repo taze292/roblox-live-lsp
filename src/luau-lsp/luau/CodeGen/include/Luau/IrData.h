@@ -2,7 +2,7 @@
 #pragma once
 
 #include "Luau/Bytecode.h"
-#include "Luau/DenseHash2.h"
+#include "Luau/DenseHash.h"
 #include "Luau/IrAnalysis.h"
 #include "Luau/Label.h"
 #include "Luau/RegisterX64.h"
@@ -1212,7 +1212,7 @@ struct IrInst
     IrOps ops;
 
     uint32_t lastUse = 0;
-    uint16_t useCount = 0;
+    uint32_t useCount = 0;
 
     // Location of the result (optional)
     X64::RegisterX64 regX64 = X64::noreg;
@@ -1362,7 +1362,7 @@ struct IrBlock
 {
     IrBlockKind kind;
     uint8_t flags = 0;
-    uint16_t useCount = 0;
+    uint32_t useCount = 0;
 
     // 'start' and 'finish' define an inclusive range of instructions which belong to this block inside the function
     // When block has been constructed, 'finish' always points to the first and only terminating instruction
@@ -1480,10 +1480,10 @@ struct IrFunction
     // For each instruction, an operand that can be used to recompute the value
     std::vector<ValueRestoreLocation> valueRestoreOps;
     std::vector<uint32_t> validRestoreOpBlocks;
-    DenseHashMap2<uint32_t, StoreLocationHint> storeLocationHints;
+    DenseHashMap<uint32_t, StoreLocationHint> storeLocationHints;
 
-    DenseHashMap2<uint32_t, VmExitSyncInfo> vmExitInfo;
-    DenseHashMap2<uint32_t, uint32_t> blockToVmExitMap;
+    DenseHashMap<uint32_t, VmExitSyncInfo> vmExitInfo;
+    DenseHashMap<uint32_t, uint32_t> blockToVmExitMap;
 
     BytecodeTypeInfo bcOriginalTypeInfo; // Bytecode type information as loaded
     BytecodeTypeInfo bcTypeInfo;         // Bytecode type information with additional inferences

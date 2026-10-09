@@ -28,11 +28,10 @@ LUAU_FASTINT(LuauTypeInferRecursionLimit)
 LUAU_FASTFLAGVARIABLE(DebugLuauMagicVariableNames)
 LUAU_FASTFLAGVARIABLE(LuauAutocompleteDotMethodConversion)
 LUAU_FASTFLAG(LuauExportValueSyntax)
-LUAU_FASTFLAGVARIABLE(LuauAutocompleteFunctionArglistSuggestion)
-LUAU_FASTFLAGVARIABLE(LuauAutocompleteMetatableInheritance)
-LUAU_FASTFLAGVARIABLE(LuauAutocompleteSkipErrorTypeInUnion)
 LUAU_FASTFLAGVARIABLE(LuauCheckTypeForDeprecated)
+LUAU_FLAGVERSION(LuauCheckTypeForDeprecated, 2)
 LUAU_FASTFLAGVARIABLE(LuauUseExplicitTypeArgsInGenerics)
+LUAU_FASTFLAG(LuauExperimentalIfLocalSyntax)
 
 static constexpr std::array<std::string_view, 13> kStatementStartingKeywords =
     {"while", "if", "local", "repeat", "function", "do", "for", "return", "break", "continue", "type", "export", "const"};
@@ -281,13 +280,26 @@ static bool isTypeDeprecated(TypeId ty)
     LUAU_ASSERT(FFlag::LuauCheckTypeForDeprecated);
     ty = follow(ty);
 
-    if (const auto ftv = get<FunctionType>(ty); ftv && ftv->isDeprecatedFunction)
-        return true;
+    auto check = [](auto candidate)
+    {
+        if (const auto ftv = get<FunctionType>(candidate); ftv && ftv->isDeprecatedFunction)
+            return true;
+        return false;
+    };
 
     if (const auto itv = get<IntersectionType>(ty))
-        return std::all_of(itv->parts.begin(), itv->parts.end(), isTypeDeprecated);
+    {
+        // Avoid a potentially degenerate intersection type *and* descend into
+        // nested intersections.
+        for (auto part : itv)
+        {
+            if (!check(part))
+                return false;
+        }
+        return true;
+    }
 
-    return false;
+    return check(ty);
 }
 
 enum class PropIndexType
@@ -616,8 +628,7 @@ static void autocompleteProps(
     {
         autocompleteProps(module, typeArena, builtinTypes, rootTy, mt->table, indexType, nodes, result, seen);
 
-        const TableType* mtable =
-            FFlag::LuauAutocompleteMetatableInheritance ? getTableType(follow(mt->metatable)) : get<TableType>(follow(mt->metatable));
+        const TableType* mtable = getTableType(follow(mt->metatable));
         if (mtable)
             fillMetatableProps(mtable);
     }
@@ -641,21 +652,8 @@ static void autocompleteProps(
         auto iter = begin(u);
         auto endIter = end(u);
 
-        if (FFlag::LuauAutocompleteSkipErrorTypeInUnion)
-        {
-            while (iter != endIter && isSkippableTypeInUnion(*iter))
-                ++iter;
-        }
-        else
-        {
-            while (iter != endIter)
-            {
-                if (isNil(*iter))
-                    ++iter;
-                else
-                    break;
-            }
-        }
+        while (iter != endIter && isSkippableTypeInUnion(*iter))
+            ++iter;
 
         if (iter == endIter)
             return;
@@ -681,21 +679,10 @@ static void autocompleteProps(
                     innerSeen.insert(ty);
             }
 
-            if (FFlag::LuauAutocompleteSkipErrorTypeInUnion)
+            if (isSkippableTypeInUnion(*iter))
             {
-                if (isSkippableTypeInUnion(*iter))
-                {
-                    ++iter;
-                    continue;
-                }
-            }
-            else
-            {
-                if (isNil(*iter))
-                {
-                    ++iter;
-                    continue;
-                }
+                ++iter;
+                continue;
             }
 
             autocompleteProps(module, typeArena, builtinTypes, rootTy, *iter, indexType, nodes, inner, innerSeen);
@@ -1610,14 +1597,37 @@ static bool autocompleteIfElseExpression(
     if (!parent)
         return false;
 
-    if (node->is<AstExprIfElse>())
+    if (FFlag::LuauExperimentalIfLocalSyntax)
     {
-        // Don't try to complete when the current node is an if-else expression (i.e. only try to complete when the node is a child of an if-else
-        // expression).
-        return true;
+        if (const AstExprIfElse* selfIfElse = node->as<AstExprIfElse>())
+        {
+            if (selfIfElse->conditionLocal && selfIfElse->conditionEqualsLocation &&
+                    position >= selfIfElse->conditionEqualsLocation->end)
+                return false;
+            // Don't try to complete when the current node is an if-else expression (i.e. only try to complete when the node is a child of an if-else
+            // expression).
+            return true;
+        }
+    }
+    else
+    {
+        if (node->is<AstExprIfElse>())
+        {
+            // Don't try to complete when the current node is an if-else expression (i.e. only try to complete when the node is a child of an if-else
+            // expression).
+            return true;
+        }
     }
 
     AstExprIfElse* ifElseExpr = parent->as<AstExprIfElse>();
+
+    if (FFlag::LuauExperimentalIfLocalSyntax)
+    {
+        if (ifElseExpr && ifElseExpr->conditionLocal && ifElseExpr->conditionEqualsLocation &&
+            position >= ifElseExpr->conditionEqualsLocation->end && !ifElseExpr->hasThen)
+            return false;
+    }
+
     if (!ifElseExpr || ifElseExpr->condition->location.containsClosed(position))
     {
         return false;
@@ -1747,41 +1757,27 @@ static AutocompleteResult autocompleteExpression(
     return {std::move(result), ancestry, context};
 }
 
-static std::optional<const ExternType*> getMethodContainingExternType(const ModulePtr& module, AstExpr* funcExpr)
+static std::vector<const ExternType*> getMethodContainingExternTypes(const ModulePtr& module, AstExpr* funcExpr)
 {
     AstExpr* parentExpr = nullptr;
-    if (auto indexName = funcExpr->as<AstExprIndexName>())
-    {
-        parentExpr = indexName->expr;
-    }
-    else if (auto indexExpr = funcExpr->as<AstExprIndexExpr>())
-    {
-        parentExpr = indexExpr->expr;
-    }
-    else
-    {
-        return std::nullopt;
-    }
-
-    auto parentIt = module->astTypes.find(parentExpr);
-    if (!parentIt)
-    {
-        return std::nullopt;
-    }
-
-    Luau::TypeId parentType = Luau::follow(*parentIt);
-
-    if (auto parentExternType = Luau::get<ExternType>(parentType))
-    {
-        return parentExternType;
-    }
-
-    if (auto parentUnion = Luau::get<UnionType>(parentType))
-    {
-        return returnFirstNonnullOptionOfType<ExternType>(parentUnion);
-    }
-
-    return std::nullopt;
+    if (auto index = funcExpr->as<AstExprIndexName>())
+        parentExpr = index->expr;
+    else if (auto index = funcExpr->as<AstExprIndexExpr>())
+        parentExpr = index->expr;
+    auto parent = parentExpr ? module->astTypes.find(parentExpr) : nullptr;
+    std::vector<const ExternType*> result;
+    if (!parent)
+        return result;
+    std::function<void(TypeId)> collect = [&](TypeId type) {
+        type = follow(type);
+        if (auto instance = get<ExternType>(type))
+            result.push_back(instance);
+        else if (auto variants = get<UnionType>(type))
+            for (auto variant : variants->options)
+                collect(variant);
+    };
+    collect(*parent);
+    return result;
 }
 
 static bool stringPartOfInterpString(const AstNode* node, Position position)
@@ -1897,36 +1893,39 @@ static std::optional<AutocompleteEntryMap> autocompleteStringParams(
             {
                 return convertRequireSuggestionsToAutocompleteEntryMap(fileResolver->getRequireSuggestions(module->name, candidateString));
             }
-            if (std::optional<AutocompleteEntryMap> ret = callback(tag, getMethodContainingExternType(module, candidate->func), candidateString))
+            auto instances = getMethodContainingExternTypes(module, candidate->func);
+            if (tag == "Children" && instances.size() > 1)
             {
-                return ret;
+                AutocompleteEntryMap result;
+                for (auto instance : instances)
+                    if (auto entries = callback(tag, instance, candidateString))
+                        result.insert(entries->begin(), entries->end());
+                return result;
             }
+            auto context = instances.empty() ? std::optional<const ExternType*>{} : instances.front();
+            if (auto ret = callback(tag, context, candidateString))
+                return ret;
         }
         return std::nullopt;
     };
 
-    auto followedId = Luau::follow(*it);
-    if (auto functionType = Luau::get<FunctionType>(followedId))
-    {
-        return performCallback(functionType);
-    }
-
-    if (auto intersect = Luau::get<IntersectionType>(followedId))
-    {
-        for (TypeId part : intersect->parts)
+    std::function<std::optional<AutocompleteEntryMap>(TypeId)> visit = [&](TypeId type) -> std::optional<AutocompleteEntryMap> {
+        type = follow(type);
+        if (auto function = get<FunctionType>(type))
+            return performCallback(function);
+        std::vector<TypeId> parts;
+        if (auto intersection = get<IntersectionType>(type))
+            parts.assign(intersection->parts.begin(), intersection->parts.end());
+        else if (auto variants = get<UnionType>(type))
+            parts.assign(variants->options.begin(), variants->options.end());
+        for (auto part : parts)
         {
-            part = follow(part);
-            if (auto candidateFunctionType = Luau::get<FunctionType>(part))
-            {
-                if (std::optional<AutocompleteEntryMap> ret = performCallback(candidateFunctionType))
-                {
-                    return ret;
-                }
-            }
+            if (auto result = visit(part))
+                return result;
         }
-    }
-
-    return std::nullopt;
+        return std::nullopt;
+    };
+    return visit(*it);
 }
 
 static AutocompleteResult autocompleteWhileLoopKeywords(std::vector<AstNode*> ancestry)
@@ -1991,54 +1990,7 @@ static std::string makeAnonymous(const ScopePtr& scope, const FunctionType& func
 {
     std::string result = "function(";
 
-    if (FFlag::LuauAutocompleteFunctionArglistSuggestion)
-    {
-        result += makeAnonymousArgList(scope, funcTy);
-    }
-    else
-    {
-        auto [args, tail] = Luau::flatten(funcTy.argTypes);
-
-        bool first = true;
-        // Skip the implicit 'self' argument if call is indexed with ':'
-        for (size_t argIdx = 0; argIdx < args.size(); ++argIdx)
-        {
-            if (!first)
-                result += ", ";
-            else
-                first = false;
-
-            std::string name;
-            if (argIdx < funcTy.argNames.size() && funcTy.argNames[argIdx])
-                name = funcTy.argNames[argIdx]->name;
-            else
-                name = "a" + std::to_string(argIdx);
-
-            if (std::optional<Name> type = tryGetTypeNameInScope(scope, args[argIdx], true))
-                result += name + ": " + *type;
-            else
-                result += name;
-        }
-
-        if (tail && (Luau::isVariadic(*tail) || Luau::get<Luau::FreeTypePack>(Luau::follow(*tail))))
-        {
-            if (!first)
-                result += ", ";
-
-            std::optional<std::string> varArgType;
-            if (const VariadicTypePack* pack = get<VariadicTypePack>(follow(*tail)))
-            {
-                if (std::optional<std::string> res = tryGetTypeNameInScope(scope, pack->ty, true))
-                    varArgType = std::move(res);
-            }
-
-            if (varArgType)
-                result += "...: " + *varArgType;
-            else
-                result += "...";
-        }
-    }
-
+    result += makeAnonymousArgList(scope, funcTy);
     result += ")";
 
     auto [rets, retTail] = Luau::flatten(funcTy.retTypes);
@@ -2156,7 +2108,7 @@ static std::optional<AutocompleteEntry> makeAnonymousAutofilled(
     // If argLocation is absent the user has typed the "function" keyword but not yet the "(", so
     // the full expression is still the correct completion.
     const AstExprFunction* exprFunc = node->as<AstExprFunction>();
-    if (FFlag::LuauAutocompleteFunctionArglistSuggestion && exprFunc && exprFunc->argLocation.has_value())
+    if (exprFunc && exprFunc->argLocation.has_value())
         entry.insertText = makeAnonymousArgList(scope, *type);
     else
         entry.insertText = makeAnonymous(scope, *type);
@@ -2308,6 +2260,11 @@ AutocompleteResult autocomplete_(
               !statWhile->condition->location.containsClosed(position)))
     {
         return autocompleteWhileLoopKeywords(ancestry);
+    }
+    else if (AstStatIf* statIf = node->as<AstStatIf>(); FFlag::LuauExperimentalIfLocalSyntax && statIf && statIf->conditionLocal &&
+                                                        statIf->conditionEqualsLocation && position >= statIf->conditionEqualsLocation->end)
+    {
+        return autocompleteExpression(*module, builtinTypes, typeArena, ancestry, scopeAtPosition, position);
     }
     else if (AstStatIf* statIf = node->as<AstStatIf>(); statIf && !statIf->elseLocation.has_value())
     {

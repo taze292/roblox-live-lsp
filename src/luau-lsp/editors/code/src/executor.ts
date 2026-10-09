@@ -16,6 +16,7 @@ interface ExecutorNode {
   children: ExecutorNode[];
   debugId: string;
   childrenComplete: boolean;
+  characterDebugId?: string;
   bytecode?: string; // base64-encoded bytecode for ModuleScripts
 }
 
@@ -45,7 +46,13 @@ interface UpdateDiff {
   parentDebugId?: string;
 }
 
-type Diff = AddDiff | RemoveDiff | UpdateDiff;
+interface CharacterDiff {
+  type: "character";
+  debugId: string;
+  characterDebugId: string;
+}
+
+type Diff = AddDiff | RemoveDiff | UpdateDiff | CharacterDiff;
 
 // --- Multi-client state ---
 
@@ -66,6 +73,7 @@ interface ExpandCommand {
   type: "expand";
   debugId: string;
   depth: number;
+  selector?: string;
 }
 
 interface CommandWaiter {
@@ -109,6 +117,7 @@ function toPluginTree(node: ExecutorNode): any {
     ClassName: node.className,
     DebugId: node.debugId,
     ChildrenComplete: node.childrenComplete,
+    CharacterDebugId: node.characterDebugId,
     Children: node.children.map(toPluginTree),
   };
   if (node.bytecode) {
@@ -152,6 +161,15 @@ function removeIndexedSubtree(
 function applyDiffs(client: ExecutorClient, diffs: Diff[]): void {
   for (const diff of diffs) {
     switch (diff.type) {
+      case "character": {
+        const player = client.nodeIndex.get(diff.debugId);
+        if (
+          player?.className === "Player" &&
+          typeof diff.characterDebugId === "string"
+        )
+          player.characterDebugId = diff.characterDebugId;
+        break;
+      }
       case "add": {
         if (client.nodeIndex.has(diff.info.debugId)) break;
         const parent = client.nodeIndex.get(diff.parentDebugId);
@@ -264,13 +282,17 @@ function queueExpansion(
   client: ExecutorClient,
   debugId: string,
   depth: number,
+  selector?: string,
 ) {
   const now = Date.now();
-  const lastRequested = client.pendingExpansions.get(debugId);
+  for (const [key, timestamp] of client.pendingExpansions)
+    if (now - timestamp > 30_000) client.pendingExpansions.delete(key);
+  const key = selector ? `${debugId}\n${selector}` : debugId;
+  const lastRequested = client.pendingExpansions.get(key);
   if (lastRequested && now - lastRequested < 10_000) return;
-  client.pendingExpansions.set(debugId, now);
+  client.pendingExpansions.set(key, now);
 
-  const command: ExpandCommand = { type: "expand", debugId, depth };
+  const command: ExpandCommand = { type: "expand", debugId, depth, selector };
   const waiter = commandWaiters.get(client.id);
   if (waiter) {
     clearTimeout(waiter.timeout);
@@ -328,17 +350,25 @@ export const startExecutorServer = async (
   executorExpandDisposable?.dispose();
   executorExpandDisposable = client.onNotification(
     "$/executor/expand",
-    (params: { debugId?: unknown; depth?: unknown }) => {
+    (params: { debugId?: unknown; depth?: unknown; selector?: unknown }) => {
       const activeClient = getActiveExecutorClient();
       if (!activeClient || typeof params.debugId !== "string") return;
       const node = activeClient.nodeIndex.get(params.debugId);
-      if (!node || node.childrenComplete) return;
+      const selector =
+        typeof params.selector === "string" ? params.selector : undefined;
+      if (
+        params.selector !== undefined &&
+        (!selector || selector.length > 1024)
+      )
+        return;
+      if (!node || (node.childrenComplete && !selector)) return;
       const requestedDepth =
         typeof params.depth === "number" ? Math.floor(params.depth) : 2;
       queueExpansion(
         activeClient,
         params.debugId,
         Math.min(4, Math.max(1, requestedDepth)),
+        selector,
       );
     },
   );

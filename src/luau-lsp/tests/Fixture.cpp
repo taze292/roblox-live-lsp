@@ -175,7 +175,7 @@ Luau::LoadDefinitionFileResult Fixture::loadDefinition(const std::string& packag
     if (!FFlag::LuauSolverV2)
         Luau::unfreeze(workspace.frontend.globalsForAutocomplete.globalTypes);
 
-    auto result = workspace.loadDefinitionFile(packageName, source);
+    auto result = workspace.loadDefinitionFile(packageName, source, types::parseDefinitionsFileMetadata(source));
 
     Luau::freeze(workspace.frontend.globals.globalTypes);
     if (!FFlag::LuauSolverV2)
