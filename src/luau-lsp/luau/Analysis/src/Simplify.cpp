@@ -190,7 +190,10 @@ Relation relateTableToExternType(const TableType* table, const ExternType* cls, 
             if (FFlag::LuauCheckReadTyWhenRelatingExtern)
             {
                 // If either of these properties are disjoint read-write or write-only, bail.
-                if (!(prop.isReadOnly() || prop.isShared()) || !(propInExternType->isReadOnly() || propInExternType->isShared()))
+                bool knownInstanceName = name == "Name" && hasTag(*propInExternType, "@sourcemap-generated") &&
+                    propInExternType->readTy && get<SingletonType>(follow(*propInExternType->readTy));
+                if (!(prop.isReadOnly() || prop.isShared()) ||
+                    (!(propInExternType->isReadOnly() || propInExternType->isShared()) && !knownInstanceName))
                     return Relation::Intersects;
             }
             else

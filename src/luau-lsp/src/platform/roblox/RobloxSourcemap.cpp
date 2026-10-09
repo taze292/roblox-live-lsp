@@ -370,8 +370,10 @@ struct MagicInstanceCollection final : Luau::MagicFunction
                     if (auto instance = Luau::get<Luau::ExternType>(type))
                     {
                         auto name = resultArena.addType(Luau::SingletonType{Luau::StringSingleton{child->name}});
+                        auto nameProperty = Luau::Property::rw(name, globals.builtinTypes->stringType);
+                        Luau::attachTag(nameProperty, kSourcemapGeneratedTag);
                         type = resultArena.addType(Luau::ExternType{instance->name,
-                            {{"Name", Luau::Property::rw(name, globals.builtinTypes->stringType)}}, type, instance->metatable, instance->tags,
+                            {{"Name", std::move(nameProperty)}}, type, instance->metatable, instance->tags,
                             instance->userData, instance->definitionModuleName, instance->definitionLocation});
                     }
                     elements.push_back(type);
