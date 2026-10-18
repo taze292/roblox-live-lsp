@@ -14,7 +14,7 @@
   "bugs": {
     "url": "https://gitlab.com/upio/roblox-live-lsp/-/issues"
   },
-  "version": "1.70.6",
+  "version": "1.70.7",
   "engines": {
     "vscode": "^1.82.0"
   },

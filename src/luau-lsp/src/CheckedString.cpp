@@ -1,4 +1,5 @@
 #include "LSP/CheckedString.hpp"
+#include "LSP/TextDocument.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -49,6 +50,9 @@ static void maskFormatSpecifiers(std::string& source, size_t start, size_t end)
 std::optional<CheckedStringSource> extractCheckedStringSource(const std::string& source)
 {
     std::string extracted = source;
+    std::vector<Luau::LanguageServer::Plugin::TextEdit> edits;
+    TextDocument document(Uri(), "luau", 0, source);
+    auto positionAt = [&document](size_t offset) { return document.convertPosition(document.positionAt(offset)); };
 
     bool found = false;
     size_t searchFrom = 0;
@@ -94,29 +98,14 @@ std::optional<CheckedStringSource> extractCheckedStringSource(const std::string&
 
         maskFormatSpecifiers(extracted, codeStart, closeStart);
 
-        size_t openerLineStart = source.rfind('\n', searchFrom);
-        openerLineStart = openerLineStart == std::string::npos ? 0 : openerLineStart + 1;
-        size_t openerLineEnd = source.find('\n', searchFrom);
-        if (openerLineEnd == std::string::npos)
-            break;
-
-        std::fill(extracted.begin() + openerLineStart, extracted.begin() + openerLineEnd, ' ');
-        extracted[openerLineStart] = '-';
-        extracted[openerLineStart + 1] = '-';
-
-        size_t closeLineStart = source.rfind('\n', closeStart);
-        closeLineStart = closeLineStart == std::string::npos ? 0 : closeLineStart + 1;
-        size_t closeLineEnd = source.find('\n', closeStart);
-        if (closeLineEnd == std::string::npos)
-            closeLineEnd = source.size();
-        std::fill(extracted.begin() + closeLineStart, extracted.begin() + closeLineEnd, ' ');
-        extracted[closeLineStart] = '-';
-        extracted[closeLineStart + 1] = '-';
+        edits.push_back({{positionAt(searchFrom), positionAt(contentStart)}, "(((function(...)"});
+        edits.push_back({{positionAt(closeStart), positionAt(closeStart + closing.size())}, "end) :: any) :: string)"});
         found = true;
         searchFrom = closeStart + closing.size();
     }
 
     if (!found)
         return std::nullopt;
-    return CheckedStringSource{std::move(extracted)};
+    auto transformed = Luau::LanguageServer::Plugin::SourceMapping::fromEdits(extracted, edits);
+    return CheckedStringSource{std::move(transformed.transformedSource), std::move(transformed.edits)};
 }

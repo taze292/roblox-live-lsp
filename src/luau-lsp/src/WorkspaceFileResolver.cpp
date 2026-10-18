@@ -89,7 +89,9 @@ const TextDocument* WorkspaceFileResolver::getTextDocument(const lsp::DocumentUr
         original->getText(),
         checked ? std::move(checked->source) : std::move(transformed->transformedSource),
         transformed ? Luau::LanguageServer::Plugin::SourceMapping{std::move(transformed->edits)}
-                    : Luau::LanguageServer::Plugin::SourceMapping{});
+                    : Luau::LanguageServer::Plugin::SourceMapping{},
+        checked ? Luau::LanguageServer::Plugin::SourceMapping{std::move(checked->edits)}
+                : Luau::LanguageServer::Plugin::SourceMapping{});
 
     pluginDocuments[uri] = std::move(pluginDoc);
     return pluginDocuments[uri].get();

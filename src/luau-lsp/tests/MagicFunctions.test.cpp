@@ -235,6 +235,29 @@ TEST_SUITE_END();
 
 TEST_SUITE_BEGIN("MagicFunctions");
 
+TEST_CASE_FIXTURE(Fixture, "clonefunction preserves overloads and rejects non-functions")
+{
+    loadDefinition("executor-clone", R"(
+        declare function clonefunction<A..., R...>(callback: (A...) -> R...): (A...) -> R...
+    )");
+    auto result = check(R"(
+        local Functions = { Info = clonefunction(debug.info) }
+        local function inspect(Thread: thread?, PhysicalLevel: number)
+            if Thread then
+                return Functions.Info(Thread, PhysicalLevel, "f")
+            else
+                return Functions.Info(PhysicalLevel, "f")
+            end
+        end
+        local cloned = clonefunction(function(value: number): string return tostring(value) end)
+        local text: string = cloned(42)
+    )");
+    LUAU_LSP_REQUIRE_NO_ERRORS(result);
+    auto uri = newDocument("clone-invalid.luau", "clonefunction(42)");
+    auto invalid = workspace.frontend.check(workspace.fileResolver.getModuleName(uri));
+    CHECK_FALSE(invalid.errors.empty());
+}
+
 TEST_CASE_FIXTURE(Fixture, "instance_new")
 {
     auto result = check(R"(

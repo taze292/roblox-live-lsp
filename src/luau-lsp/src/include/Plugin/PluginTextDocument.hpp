@@ -13,6 +13,7 @@ class PluginTextDocument : public TextDocument
 {
     TextDocument originalDoc;
     SourceMapping mapping;
+    SourceMapping checkedStringMapping;
 
 public:
     PluginTextDocument(
@@ -21,7 +22,8 @@ public:
         size_t version,
         std::string originalContent,
         std::string transformedContent,
-        SourceMapping mapping);
+        SourceMapping mapping,
+        SourceMapping checkedStringMapping = {});
 
     // LSP position (in original) -> Luau position (in transformed)
     Luau::Position convertPosition(const lsp::Position& position) const override;

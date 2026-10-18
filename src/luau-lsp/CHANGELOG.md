@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.7] - 2026-10-18
+
+### Fixed
+
+- Checked strings retain their string bindings, isolate chunk-local variables, and preserve diagnostic positions through plugin transformations.
+- `clonefunction(debug.info)` retains all overloads, including calls with and without a thread argument.
+- Release assets upload with `curl` and automatic retries to avoid the runner's `glab` TLS upload failures.
+
 ## [1.70.6] - 2026-10-17
 
 ### Added

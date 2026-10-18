@@ -8,7 +8,7 @@ using namespace Luau::LanguageServer;
 
 TEST_SUITE_BEGIN("Definitions");
 
-TEST_CASE("upstream_instance_handle_and_get_joints_definitions")
+TEST_CASE("generated_definitions_preserve_upstream_and_executor_types")
 {
     for (const auto* file : {"globalTypes.d.luau", "globalTypes.None.d.luau", "globalTypes.LocalUserSecurity.d.luau",
              "globalTypes.PluginSecurity.d.luau", "globalTypes.RobloxScriptSecurity.d.luau"})
@@ -28,6 +28,12 @@ local function inspect(handle: InstanceHandle, part: BasePart, joint: WeldConstr
     local waited: Instance? = handle:Wait(1)
     return immediate, waited
 end
+local Info = clonefunction(debug.info)
+local fromThread = Info(coroutine.create(function() end), 1, "f")
+local fromStack = Info(1, "f")
+local fromFunction = Info(print, "n")
+local copied = clonefunction(function(value: number): string return tostring(value) end)
+local text: string = copied(42)
 )");
         auto result = workspace.frontend.check(workspace.fileResolver.getModuleName(document));
         for (const auto& error : result.errors)

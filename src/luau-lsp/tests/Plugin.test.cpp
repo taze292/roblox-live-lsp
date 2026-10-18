@@ -354,6 +354,26 @@ TEST_SUITE_END();
 
 TEST_SUITE_BEGIN("PluginTextDocument");
 
+TEST_CASE("PluginTextDocument composes plugin and checked string mappings")
+{
+    std::string original = "local source = [[\n--!check\nprint(1)\n]]; print(source)";
+    auto plugin = SourceMapping::fromEdits(original, {{{{0, 0}, {0, 0}}, "-- plugin\n"}});
+    auto checked = SourceMapping::fromEdits(plugin.transformedSource, {
+        {{{1, 15}, {1, 17}}, "(((function(...)"},
+        {{{4, 0}, {4, 2}}, "end) :: any) :: string)"},
+    });
+    PluginTextDocument doc(Uri::parse("file://checked.luau"), "luau", 1, original, std::move(checked.transformedSource),
+        SourceMapping{std::move(plugin.edits)}, SourceMapping{std::move(checked.edits)});
+    for (lsp::Position position : {lsp::Position{2, 6}, lsp::Position{3, 10}})
+    {
+        auto transformed = doc.convertPosition(position);
+        CHECK_EQ(transformed.line, position.line + 1);
+        auto restored = doc.convertPosition(transformed);
+        CHECK_EQ(restored.line, position.line);
+        CHECK_EQ(restored.character, position.character);
+    }
+}
+
 TEST_CASE("PluginTextDocument getText returns transformed")
 {
     std::string original = "local x = 1";

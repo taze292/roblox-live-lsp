@@ -1,6 +1,5 @@
 #include "LSP/Workspace.hpp"
 #include "LSP/Obfuscator.hpp"
-#include "LSP/CheckedString.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -13,58 +12,10 @@
 #include "glob/match.h"
 #include "Luau/BuiltinDefinitions.h"
 #include "Luau/NotNull.h"
-#include "Luau/Parser.h"
 #include "Luau/TimeTrace.h"
 #include "LuauFileUtils.hpp"
 
 LUAU_FASTFLAG(LuauSolverV2)
-
-static void restoreCheckedStringLocalUses(Luau::CheckResult& result, WorkspaceFileResolver& resolver, const Luau::ModuleName& moduleName)
-{
-    auto isUnused = [](const Luau::LintWarning& warning) {
-        return warning.code == Luau::LintWarning::Code_LocalUnused || warning.code == Luau::LintWarning::Code_FunctionUnused ||
-               warning.code == Luau::LintWarning::Code_ImportUnused;
-    };
-    if (std::none_of(result.lintResult.errors.begin(), result.lintResult.errors.end(), isUnused) &&
-        std::none_of(result.lintResult.warnings.begin(), result.lintResult.warnings.end(), isUnused))
-        return;
-
-    auto* document = resolver.getManagedTextDocument(resolver.getUri(moduleName));
-    if (!document)
-        return;
-
-    auto source = document->getText();
-    if (source.find("--!check") == std::string::npos || !extractCheckedStringSource(source))
-        return;
-
-    Luau::Allocator allocator;
-    Luau::AstNameTable names(allocator);
-    auto parsed = Luau::Parser::parse(source.data(), source.size(), names, allocator);
-    if (!parsed.root || !parsed.errors.empty())
-        return;
-
-    struct LocalUses : Luau::AstVisitor
-    {
-        std::vector<Luau::Location> locations;
-
-        bool visit(Luau::AstExprLocal* expression) override
-        {
-            locations.push_back(expression->local->location);
-            return true;
-        }
-    } uses;
-    parsed.root->visit(&uses);
-
-    auto filter = [&](std::vector<Luau::LintWarning>& warnings) {
-        warnings.erase(std::remove_if(warnings.begin(), warnings.end(), [&](const Luau::LintWarning& warning) {
-            if (!isUnused(warning))
-                return false;
-            return std::find(uses.locations.begin(), uses.locations.end(), warning.location) != uses.locations.end();
-        }), warnings.end());
-    };
-    filter(result.lintResult.errors);
-    filter(result.lintResult.warnings);
-}
 
 void throwIfCancelled(const LSPCancellationToken& cancellationToken)
 {
@@ -396,7 +347,6 @@ Luau::CheckResult WorkspaceFolder::checkSimple(const Luau::ModuleName& moduleNam
         Luau::FrontendOptions options{/* retainFullTypeGraphs: */ false, /* forAutocomplete: */ false, /* runLintChecks: */ true};
         options.cancellationToken = cancellationToken;
         auto result = frontend.check(moduleName, options);
-        restoreCheckedStringLocalUses(result, fileResolver, moduleName);
         return result;
     }
     catch (Luau::InternalCompilerError& err)
@@ -430,7 +380,6 @@ Luau::CheckResult WorkspaceFolder::checkStrict(
     Luau::FrontendOptions options{/* retainFullTypeGraphs: */ true, forAutocomplete, /* runLintChecks: */ true};
     options.cancellationToken = cancellationToken;
     auto result = frontend.check(moduleName, options);
-    restoreCheckedStringLocalUses(result, fileResolver, moduleName);
     return result;
 }
 

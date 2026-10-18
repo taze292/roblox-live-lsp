@@ -9,10 +9,12 @@ PluginTextDocument::PluginTextDocument(
     size_t version,
     std::string originalContent,
     std::string transformedContent,
-    SourceMapping mapping)
+    SourceMapping mapping,
+    SourceMapping checkedStringMapping)
     : TextDocument(uri, languageId, version, std::move(transformedContent))
     , originalDoc(std::move(uri), std::move(languageId), version, std::move(originalContent))
     , mapping(std::move(mapping))
+    , checkedStringMapping(std::move(checkedStringMapping))
 {
 }
 
@@ -23,6 +25,8 @@ Luau::Position PluginTextDocument::convertPosition(const lsp::Position& position
 
     // Then map from original to transformed position
     if (auto transformedPos = mapping.originalToTransformed(originalPos))
+        originalPos = *transformedPos;
+    if (auto transformedPos = checkedStringMapping.originalToTransformed(originalPos))
         return *transformedPos;
 
     return originalPos;
@@ -32,7 +36,9 @@ lsp::Position PluginTextDocument::convertPosition(const Luau::Position& position
 {
     // Map from transformed to original position
     Luau::Position originalPos = position;
-    if (auto mapped = mapping.transformedToOriginal(position))
+    if (auto mapped = checkedStringMapping.transformedToOriginal(originalPos))
+        originalPos = *mapped;
+    if (auto mapped = mapping.transformedToOriginal(originalPos))
         originalPos = *mapped;
 
     // Convert original Luau position to LSP position using ORIGINAL content

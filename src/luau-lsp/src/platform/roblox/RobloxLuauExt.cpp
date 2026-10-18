@@ -1177,6 +1177,27 @@ static void attachTagSafe(Luau::TableType::Props& props, const char* property, c
     }
 }
 
+struct MagicCloneFunction final : Luau::MagicFunction
+{
+    std::optional<Luau::WithPredicate<Luau::TypePackId>> handleOldSolver(Luau::TypeChecker& checker,
+        const Luau::ScopePtr&, const Luau::AstExprCall& call, Luau::WithPredicate<Luau::TypePackId> arguments) override
+    {
+        auto type = Luau::first(arguments.type);
+        if (call.args.size != 1 || !type || !Luau::isOverloadedFunction(Luau::follow(*type)))
+            return std::nullopt;
+        return Luau::WithPredicate<Luau::TypePackId>{checker.currentModule->internalTypes->addTypePack({*type})};
+    }
+
+    bool infer(const Luau::MagicFunctionCallContext& context) override
+    {
+        auto type = Luau::first(context.arguments);
+        if (context.callSite->args.size != 1 || !type || !Luau::isOverloadedFunction(Luau::follow(*type)))
+            return false;
+        Luau::asMutable(context.result)->ty.emplace<Luau::BoundTypePack>(context.solver->arena->addTypePack({*type}));
+        return true;
+    }
+};
+
 struct MagicGlobalEnvironment final : Luau::MagicFunction
 {
     Luau::TypeId runtimeEnvironment;
@@ -1293,6 +1314,8 @@ static void resolveEnvironmentGlobals(Luau::AstStatBlock* root, Luau::AstNameTab
 void RobloxPlatform::mutateRegisteredDefinitions(Luau::GlobalTypes& globals, std::optional<nlohmann::json> metadata)
 {
     workspaceFolder->frontend.transformAst = resolveEnvironmentGlobals;
+    if (auto clone = globals.globalScope->lookup(Luau::AstName("clonefunction")); clone && Luau::is<Luau::FunctionType>(*clone))
+        Luau::attachMagicFunction(*clone, std::make_shared<MagicCloneFunction>());
     if (auto runtime = globals.globalScope->lookupType("RobloxEnvironment"))
         if (auto table = Luau::get<Luau::TableType>(Luau::follow(runtime->type)))
             if (auto getrenv = globals.globalScope->lookup(Luau::AstName("getrenv")); getrenv && Luau::is<Luau::FunctionType>(*getrenv))
