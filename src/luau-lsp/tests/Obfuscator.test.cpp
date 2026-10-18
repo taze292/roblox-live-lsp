@@ -46,6 +46,46 @@ end)
     CHECK(!hasCode(diagnostics, "obfuscator/direct-nesting"));
 }
 
+TEST_CASE_FIXTURE(Fixture, "Luraph 15 assume accepts numeric expressions and exposes completion")
+{
+    for (auto type : {ObfuscatorType::LuraphV15, ObfuscatorType::LuarmorV15})
+    {
+        CAPTURE(type);
+        loadDefinition("@obfuscator-assume", getObfuscatorDefinitions(type));
+        const std::string source = R"(
+local game = { PlaceId = 123456789 }
+local function someResult(): number return 42 end
+LPH_ASSUME(game.PlaceId, 123456789)
+LPH_ASSUME(someResult(), 0xABCDEF)
+local value: number = LPH_ASSUME(someResult(), -42)
+)";
+        CHECK(validate(*this, type, source).empty());
+        auto result = check(source);
+        CHECK_MESSAGE(result.errors.empty(), getErrors(result));
+        CHECK(hasCode(validate(*this, type, "LPH_ASSUME(1)"), "obfuscator/arity"));
+    }
+
+    auto document = newDocument("assume.luau", "LPH_ASS");
+    lsp::CompletionParams params;
+    params.textDocument = {document};
+    params.position = {0, 7};
+    auto completions = workspace.completion(params, nullptr);
+    auto item = std::find_if(completions.begin(), completions.end(), [](const auto& completion) { return completion.label == "LPH_ASSUME"; });
+    REQUIRE(item != completions.end());
+    REQUIRE(item->documentation);
+    CHECK(item->documentation->value.find("Snapshots a numeric expression") != std::string::npos);
+}
+
+TEST_CASE_FIXTURE(Fixture, "Luraph 15 assume rejects non-numeric arguments")
+{
+    loadDefinition("@obfuscator-assume", getObfuscatorDefinitions(ObfuscatorType::LuraphV15));
+    auto result = check(R"(
+LPH_ASSUME(1, true)
+LPH_ASSUME("x", 1)
+)");
+    CHECK_EQ(result.errors.size(), 2);
+}
+
 TEST_CASE_FIXTURE(Fixture, "Luraph 15 validates attribute placement and VM compatibility")
 {
     auto diagnostics = validate(*this, ObfuscatorType::LuraphV15, R"(

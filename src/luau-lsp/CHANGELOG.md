@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.6] - 2026-10-17
+
+### Added
+
+- `LPH_ASSUME` support for Luraph 15 and Luarmor 15, including numeric argument types, completion, hover documentation, and argument-count validation.
+
 ## [1.70.5] - 2026-10-09
 
 ### Added

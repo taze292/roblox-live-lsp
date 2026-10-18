@@ -42,6 +42,7 @@ constexpr Rule luraph14Rules[] = {
 };
 
 constexpr Rule luraph15Rules[] = {
+    {"LPH_ASSUME", 2, 2, ArgumentKind::Any, true},
     {"LPH_ENCSTR", 1, 3, ArgumentKind::String}, {"LPH_STRENC", 1, 3, ArgumentKind::String},
     {"LPH_ENCBUF", 1, 3, ArgumentKind::String}, {"LPH_BUFENC", 1, 3, ArgumentKind::String},
     {"LPH_ENCNUM", 1, 2, ArgumentKind::Number}, {"LPH_NUMENC", 1, 2, ArgumentKind::Number},
@@ -612,6 +613,8 @@ declare LPH_OBFUSCATED: boolean
 declare LPH_LINE: number
 )";
     constexpr std::string_view luraph15 = R"(
+--- Snapshots a numeric expression as the expected value within the enclosing function and macro scope. Later changes to locals or upvalues are not reflected.
+declare function LPH_ASSUME(expression: number, expected: number): number
 --- Encrypts a string constant. Pass either only the string, or a compile-time key plus its runtime expression. Alias: `LPH_STRENC`.
 declare LPH_ENCSTR: ((toEncrypt: string) -> string) & ((toEncrypt: string, key: (number | string), expression: any) -> string)
 --- Alias for `LPH_ENCSTR`.
