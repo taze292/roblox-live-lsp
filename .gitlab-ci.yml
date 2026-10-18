@@ -211,9 +211,23 @@ publish_gitlab_release:
   script:
     - export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
     - |
-      glab release create "$CI_COMMIT_TAG" dist/* --name "Roblox Live LSP $CI_COMMIT_TAG" \
+      package_url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/roblox-live-lsp/$CI_COMMIT_TAG"
+      for file in dist/*; do
+        printf 'header = "JOB-TOKEN: %s"\n' "$CI_JOB_TOKEN" |
+          curl --config - --fail --silent --show-error --output /dev/null \
+            --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 \
+            --upload-file "$file" "$package_url/$(basename "$file")"
+      done
+      assets=$(python3 -c '
+      import json, os, sys
+      print(json.dumps([
+          {"name": os.path.basename(file), "url": sys.argv[1] + "/" + os.path.basename(file), "link_type": "package"}
+          for file in sys.argv[2:]
+      ]))
+      ' "$package_url" dist/*)
+      glab release create "$CI_COMMIT_TAG" --name "Roblox Live LSP $CI_COMMIT_TAG" \
         --notes "Automated release for $CI_COMMIT_TAG." \
-        --use-package-registry --package-name roblox-live-lsp
+        --assets-links "$assets"
 
 publish_openvsx:
   stage: publish

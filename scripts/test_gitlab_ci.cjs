@@ -93,17 +93,41 @@ for (const macos of [false, true]) {
         const targets = ["win32-x64", ...(macos ? ["darwin-arm64"] : [])];
         const files = targets.flatMap((target) => [`roblox-live-lsp-${target}.vsix`, `luau-lsp-${target}.zip`]);
         for (const file of files) fs.writeFileSync(path.join(temp, "dist", file), "fixture");
-        const mock = 'glab() { for arg in "$@"; do printf "%s\\n" "$arg"; done; }\n';
+        const mock = `curl() {
+    printf '%s\\n' "$@" >> "$UPLOAD_LOG"
+    cat >> "$UPLOAD_AUTH_LOG"
+    if [ "\${FAIL_UPLOAD:-}" = 1 ]; then return 56; fi
+}
+glab() { for arg in "$@"; do printf '%s\\n' "$arg"; done; }
+`;
+        const env = {
+            ...process.env, CI_API_V4_URL: "https://gitlab.example/api/v4", CI_PROJECT_ID: "1", CI_COMMIT_TAG: "v1.2.3", CI_JOB_TOKEN: "test-only",
+            UPLOAD_LOG: path.join(temp, "uploads"), UPLOAD_AUTH_LOG: path.join(temp, "auth"),
+        };
         const output = execFileSync("bash", ["-eu", "-c", mock + ci.publish_gitlab_release.script.join("\n")], {
             cwd: temp,
             encoding: "utf8",
-            env: { ...process.env, CI_API_V4_URL: "https://gitlab.example/api/v4", CI_PROJECT_ID: "1", CI_COMMIT_TAG: "v1.2.3", CI_JOB_TOKEN: "test-only" },
+            env,
         });
         const args = output.trim().split("\n");
         assert.deepEqual(args.slice(0, 3), ["release", "create", "v1.2.3"]);
-        assert.deepEqual(args.slice(3, 3 + files.length), files.map(file => `dist/${file}`).sort());
-        assert(args.includes("--use-package-registry"));
-        assert.equal(args[args.indexOf("--package-name") + 1], "roblox-live-lsp");
+        const base = "https://gitlab.example/api/v4/projects/1/packages/generic/roblox-live-lsp/v1.2.3";
+        assert.deepEqual(JSON.parse(args[args.indexOf("--assets-links") + 1]), files.sort().map(name => ({
+            name, url: `${base}/${name}`, link_type: "package",
+        })));
+        const uploads = fs.readFileSync(env.UPLOAD_LOG, "utf8").trim().split("\n");
+        for (const file of files) {
+            const index = uploads.indexOf(`dist/${file}`);
+            assert.equal(uploads[index - 1], "--upload-file");
+            assert.equal(uploads[index + 1], `${base}/${file}`);
+        }
+        assert.equal(uploads.filter(arg => arg === "--retry-all-errors").length, files.length);
+        assert(!uploads.includes("--insecure"));
+        assert(!uploads.join("\n").includes("test-only"));
+        assert.equal(fs.readFileSync(env.UPLOAD_AUTH_LOG, "utf8"), 'header = "JOB-TOKEN: test-only"\n'.repeat(files.length));
+        assert.throws(() => execFileSync("bash", ["-eu", "-c", mock + ci.publish_gitlab_release.script.join("\n")], {
+            cwd: temp, env: { ...env, FAIL_UPLOAD: "1" }, stdio: "pipe",
+        }), error => error.status === 56 && error.stdout.length === 0);
         const published = execFileSync("bash", ["-eu", "-c",
             'npx() { test "$OVSX_PAT" = test-only; test "$1" = --yes; test "$2" = ovsx; test "$3" = publish; printf "%s\\n" "$4"; }\n' + ci.publish_openvsx.script[0]], {
             cwd: temp, encoding: "utf8", env: { ...process.env, OVSX_TOKEN: "test-only" },
