@@ -1,29 +1,29 @@
 #include "doctest.h"
 #include "ScopedFlags.h"
-#include "Luau/BytecodeBuilder.h"
 #include "Luau/Compiler.h"
+#include "LuauFileUtils.hpp"
 #include "stub_gen.hpp"
 #ifdef _WIN32
 #include "instance.hpp"
 #include <array>
 #endif
 
-LUAU_FASTFLAG(LuauBytecodeCostModel)
-LUAU_FASTFLAG(LuauCompileEmitVectorDouble)
-LUAU_FASTFLAG(LuauCompileFastpcall)
 LUAU_FASTFLAG(LuauEmitCallFeedback)
 
 namespace {
 
-struct RobloxEncoder : Luau::BytecodeEncoder {
-    void encode(uint32_t* data, size_t count) override {
-        for (size_t i = 0; i < count; ) {
-            uint8_t op = LUAU_INSN_OP(data[i]);
-            data[i] = (data[i] & 0xffffff00) | ((op * 227) & 0xff);
+std::string encodeOpcodes(std::string raw) {
+    auto canonical = bc::parse_luau_bytecode({raw.begin(), raw.end()});
+    REQUIRE(canonical);
+    for (auto& proto : canonical->protos) {
+        for (size_t i = 0; i < proto.code.size(); ) {
+            uint8_t op = LUAU_INSN_OP(proto.code[i]);
+            raw[proto.code_offset + i * sizeof(uint32_t)] = static_cast<char>(op * 227);
             i += Luau::getOpLength(LuauOpcode(op));
         }
     }
-};
+    return raw;
+}
 
 std::vector<uint8_t> encrypt(const std::string& raw) {
     std::vector<uint8_t> result(8 + ZSTD_compressBound(raw.size()));
@@ -42,7 +42,7 @@ std::vector<uint8_t> encrypt(const std::string& raw) {
 }
 
 TEST_CASE("external_bytecode_uses_bundled_luau") {
-    RobloxEncoder encoder;
+    ScopedFastFlag feedback{FFlag::LuauEmitCallFeedback, true};
     const char* userdataTypes[] = {"Instance", nullptr};
     Luau::CompileOptions options;
     options.typeInfoLevel = 1;
@@ -65,20 +65,21 @@ module.delayed = delayed
 return module
 )";
 
-    for (int version : {9, 11, 12, 13, 14}) {
+    for (int version : {9, 11, 12, 13, static_cast<int>(LBC_VERSION_TARGET)}) {
         CAPTURE(version);
-        ScopedFastFlag feedback{FFlag::LuauEmitCallFeedback, version >= 11};
-        ScopedFastFlag cost{FFlag::LuauBytecodeCostModel, version >= 12};
-        ScopedFastFlag vector{FFlag::LuauCompileEmitVectorDouble, version >= 13};
-        ScopedFastFlag fastpcall{FFlag::LuauCompileFastpcall, version >= 14};
+        // Luau 0.741 compiled the legacy fixtures from the source above.
+        auto canonical = version == LBC_VERSION_TARGET ? std::optional{Luau::compile(source, options)}
+                                                       : Luau::FileUtils::readFile("tests/testdata/external-bytecode-v" + std::to_string(version) + ".bin");
+        REQUIRE(canonical);
+        REQUIRE_FALSE(canonical->empty());
+        REQUIRE(static_cast<uint8_t>((*canonical)[0]) == version);
+        const auto encoded = encodeOpcodes(*canonical);
         for (bool scrambled : {false, true}) {
             CAPTURE(scrambled);
-            std::string raw = Luau::compile(source, options, {}, scrambled ? &encoder : nullptr);
-            REQUIRE(static_cast<uint8_t>(raw[0]) == version);
+            const auto& raw = scrambled ? encoded : *canonical;
             std::vector<uint8_t> decoded;
             auto parsed = bc::decode_and_parse(encrypt(raw), &decoded);
-            const auto canonical = Luau::compile(source, options);
-            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
+            CHECK(std::string(decoded.begin(), decoded.end()) == *canonical);
             REQUIRE(parsed.has_value());
             bool hasFastPcall = false;
             const auto& code = parsed->protos[parsed->main_proto].code;
@@ -87,7 +88,7 @@ return module
             CHECK(hasFastPcall == (version >= 14));
             std::vector<uint8_t> providerBytes;
             CHECK_FALSE(stub::process_module_script(encrypt(raw), "Module", &providerBytes).empty());
-            CHECK(std::string(providerBytes.begin(), providerBytes.end()) == Luau::compile(source, options, {}, &encoder));
+            CHECK(std::string(providerBytes.begin(), providerBytes.end()) == encoded);
             auto exports = stub::extract_exports(*parsed);
             REQUIRE(exports.size() == 3);
             CHECK(exports[0].name == "add");
@@ -103,7 +104,7 @@ return module
             CHECK(stub.find("function module.delayed(arg1: number) end") != std::string::npos);
             CHECK(Luau::compile(stub)[0] != 0);
             auto withTrailer = bc::decode_and_parse(encrypt(raw + std::string(24, '\xff')), &decoded);
-            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
+            CHECK(std::string(decoded.begin(), decoded.end()) == *canonical);
             REQUIRE(withTrailer.has_value());
             CHECK(withTrailer->protos[withTrailer->main_proto].code == parsed->protos[parsed->main_proto].code);
             auto trailerExports = stub::extract_exports(*withTrailer);
@@ -112,7 +113,7 @@ return module
             CHECK(trailerExports[1].name == "use");
             std::string coreBytes = std::string(8, '\x93') + raw;
             auto core = bc::decode_and_parse({coreBytes.begin(), coreBytes.end()}, &decoded);
-            CHECK(std::string(decoded.begin(), decoded.end()) == canonical);
+            CHECK(std::string(decoded.begin(), decoded.end()) == *canonical);
             REQUIRE(core.has_value());
             CHECK(core->protos[core->main_proto].code == parsed->protos[parsed->main_proto].code);
             for (size_t end = 0; end < raw.size(); ++end) {
@@ -164,8 +165,7 @@ TEST_CASE("external_bytecode_tracks_exports_across_register_reads") {
 
 #ifdef _WIN32
 TEST_CASE("external_bytecode_layout_requires_two_modules_and_a_unique_match") {
-    RobloxEncoder encoder;
-    std::string raw = Luau::compile("return {value = 1}", {}, {}, &encoder);
+    std::string raw = encodeOpcodes(Luau::compile("return {value = 1}"));
     std::string core = std::string(8, '\x93') + raw;
     auto game = encrypt(raw);
     std::array<std::uintptr_t, 0x200 / sizeof(std::uintptr_t)> coreModule{}, gameModule{};

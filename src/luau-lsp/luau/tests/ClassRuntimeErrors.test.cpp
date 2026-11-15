@@ -11,9 +11,7 @@ using namespace Luau;
 
 LUAU_FASTFLAG(DebugLuauUserDefinedClasses)
 LUAU_FASTFLAG(DebugLuauUserDefinedClassesRuntime)
-LUAU_FASTFLAG(LuauCallFeedback)
 LUAU_FASTFLAG(LuauEmitCallFeedback)
-LUAU_FASTFLAG(LuauBytecodeCostModel)
 
 TEST_SUITE_BEGIN("ClassRuntimeErrorTests");
 
@@ -22,9 +20,7 @@ TEST_CASE_FIXTURE(ReplWithPathFixture, "RequireClassOverrideInstanceMemberError"
     ScopedFastFlag sffs[] = {
         {FFlag::DebugLuauUserDefinedClasses, true},
         {FFlag::DebugLuauUserDefinedClassesRuntime, true},
-        {FFlag::LuauCallFeedback, true},
         {FFlag::LuauEmitCallFeedback, true},
-        {FFlag::LuauBytecodeCostModel, true}
     };
     std::string path = getLuauDirectory(PathType::Relative) + "/tests/classes/class_override_instance_member_error";
     runProtectedRequire(path);
@@ -36,9 +32,7 @@ TEST_CASE_FIXTURE(ReplWithPathFixture, "RequireClassExtendsNonOpenParent")
     ScopedFastFlag sffs[] = {
         {FFlag::DebugLuauUserDefinedClasses, true},
         {FFlag::DebugLuauUserDefinedClassesRuntime, true},
-        {FFlag::LuauCallFeedback, true},
         {FFlag::LuauEmitCallFeedback, true},
-        {FFlag::LuauBytecodeCostModel, true}
     };
     std::string path = getLuauDirectory(PathType::Relative) + "/tests/classes/class_extends_non_open_parent";
     runProtectedRequire(path);
@@ -50,9 +44,7 @@ TEST_CASE_FIXTURE(ReplWithPathFixture, "RequireClassOverridesComparisonMetametho
     ScopedFastFlag sffs[] = {
         {FFlag::DebugLuauUserDefinedClasses, true},
         {FFlag::DebugLuauUserDefinedClassesRuntime, true},
-        {FFlag::LuauCallFeedback, true},
         {FFlag::LuauEmitCallFeedback, true},
-        {FFlag::LuauBytecodeCostModel, true}
     };
 
     std::string path = getLuauDirectory(PathType::Relative) + "/tests/classes/class_override_eq";

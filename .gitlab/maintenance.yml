@@ -45,8 +45,7 @@ upstream_changes:
         git -C "$upstream_dir/lsp" diff --binary --src-prefix=a/src/luau-lsp/ --dst-prefix=b/src/luau-lsp/ \
           "$baseline" HEAD -- . ':(exclude)luau' ':(exclude)editors/code' > dist/upstream.patch
       else
-        # Luau is vendored here, not a submodule. Compare the pinned upstream versions.
-        luau_base=$(git -C "$upstream_dir/lsp" rev-parse "$baseline:luau")
+        luau_base=$(cat src/luau-lsp/.luau-upstream-commit)
         git clone --filter=blob:none https://github.com/luau-lang/luau.git "$upstream_dir/luau"
         git -C "$upstream_dir/luau" rev-parse HEAD > dist/luau-commit.txt
         git -C "$upstream_dir/luau" diff --binary --src-prefix=a/src/luau-lsp/luau/ --dst-prefix=b/src/luau-lsp/luau/ \

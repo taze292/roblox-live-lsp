@@ -129,3 +129,5 @@ declare function DocumentedGlobalFunction(): number
 
 --- This is a documented global variable
 declare DocumentedGlobalVariable: number
+
+declare function loadstring<A...>(src: string, chunkname: string?): (((A...) -> any)?, string?)

@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.8] - 2026-11-14
+
+### Changed
+
+- Synced with upstream Luau LSP, refreshed the Roblox definitions, and updated the vendored Luau engine to 0.747.
+
 ## [1.70.7] - 2026-10-18
 
 ### Fixed

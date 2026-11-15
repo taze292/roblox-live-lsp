@@ -140,7 +140,7 @@ bool startsWith(std::string_view value, std::string_view prefix)
 
 bool isNumber(const Luau::AstExpr* expression)
 {
-    return expression->is<Luau::AstExprConstantNumber>() || expression->is<Luau::AstExprConstantInteger>();
+    return expression->is<Luau::AstExprConstantNumber>();
 }
 
 bool matches(ArgumentKind kind, const Luau::AstExpr* expression)
@@ -348,8 +348,6 @@ bool functionHasUpvalues(const Luau::AstExprFunction* function)
 
 bool isIntegerLiteral(const Luau::AstExpr* expression)
 {
-    if (expression->is<Luau::AstExprConstantInteger>())
-        return true;
     if (auto number = expression->as<Luau::AstExprConstantNumber>())
         return std::floor(number->value) == number->value;
     if (auto unary = expression->as<Luau::AstExprUnary>())
@@ -976,9 +974,8 @@ std::vector<lsp::Diagnostic> getObfuscatorDiagnostics(
                     diagnostic(document, call->location, "obfuscator/stackalloc-vm", "LPH_STACKALLOC cannot be used inside VM(NONE)"));
             if (call->args.size >= 2)
             {
-                auto integer = call->args.data[1]->as<Luau::AstExprConstantInteger>();
                 auto number = call->args.data[1]->as<Luau::AstExprConstantNumber>();
-                bool valid = (integer && (integer->value == 0 || integer->value == 1)) || (number && (number->value == 0 || number->value == 1));
+                bool valid = number && (number->value == 0 || number->value == 1);
                 if (!valid)
                     diagnostics.push_back(diagnostic(document, call->args.data[1]->location, "obfuscator/stackalloc-index",
                         "LPH_STACKALLOC's second argument must be 0 or 1"));

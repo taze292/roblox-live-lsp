@@ -48,6 +48,8 @@ jobs:
           rsync -av --delete \
             --exclude='.git/' \
             --exclude='.upstream-commit' \
+            --exclude='.luau-upstream-commit' \
+            --exclude='luau/' \
             --exclude='editors/code/' \
             /tmp/upstream-luau-lsp/ src/luau-lsp/
 
@@ -77,6 +79,7 @@ jobs:
             > Latest upstream commit: *${{ steps.upstream.outputs.MSG }}*
 
             **Excluded from sync** (custom modifications preserved):
+            - `luau/` — independently pinned Luau engine
             - `editors/code/` — entire extension (executor, relay, picker UI)
             - `CMakeLists.txt` — external provider/zstd build integration
             - `RobloxSourcemap.cpp` — magic type inference

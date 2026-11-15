@@ -25,7 +25,7 @@
 #include <string_view>
 
 LUAU_FASTFLAG(LuauCyclicRequireTypeInference)
-LUAU_FASTFLAG(DebugLuauExactTableTypes)
+LUAU_FASTFLAG(LuauDoesCallErrorUnwrapsGroups)
 
 /** FIXME: Many of these type definitions are not quite completely accurate.
  *
@@ -1260,9 +1260,11 @@ TypeId makeStringMetatable(NotNull<BuiltinTypes> builtinTypes, SolverMode mode)
              {},
              {optionalString},
              {},
-             {arena->addType(TableType{{}, TableIndexer{numberType, stringType}, TypeLevel{},
-                FFlag::DebugLuauExactTableTypes ? TableState::Exact : TableState::Sealed
-             })},
+             {arena->addType(
+                 TableType{
+                     {}, TableIndexer{numberType, stringType}, TypeLevel{}, TableState::Sealed
+                 }
+             )},
              /* checked */ true
          )}},
         {"pack",
@@ -1691,10 +1693,7 @@ static std::optional<TypeId> freezeTable(TypeId inputType, const MagicFunctionCa
         // `clone` should not break this.
         LUAU_ASSERT(tableTy);
 
-        if (FFlag::DebugLuauExactTableTypes && (tableTy->state == TableState::Unsealed || tableTy->state == TableState::Exact))
-            tableTy->state = TableState::Exact;
-        else
-            tableTy->state = TableState::Sealed;
+        tableTy->state = TableState::Sealed;
 
         // We'll mutate the table to make every property type read-only.
         for (auto iter = tableTy->props.begin(); iter != tableTy->props.end();)
@@ -1982,7 +1981,8 @@ bool matchAssert(const AstExprCall& call)
     if (call.args.size < 1)
         return false;
 
-    const AstExprGlobal* funcAsGlobal = call.func->as<AstExprGlobal>();
+    const AstExpr* func = FFlag::LuauDoesCallErrorUnwrapsGroups ? unwrapGroup(call.func) : call.func;
+    const AstExprGlobal* funcAsGlobal = func->as<AstExprGlobal>();
     if (!funcAsGlobal || funcAsGlobal->name != "assert")
         return false;
 

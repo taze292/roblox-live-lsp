@@ -7,7 +7,6 @@
 #include "Protocol/Workspace.hpp"
 #include "LuauFileUtils.hpp"
 
-LUAU_FASTFLAG(LuauCheckReadTyWhenRelatingExtern)
 
 TEST_SUITE_BEGIN("SourcemapTests");
 
@@ -2398,7 +2397,6 @@ TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_child_lookup_suggests_a
 
 TEST_CASE_FIXTURE(InstanceCollectionFixture, "collection_name_comparison_filters_instances")
 {
-    ScopedFastFlag readTypeCheck{FFlag::LuauCheckReadTyWhenRelatingExtern, true};
     loadSourcemap(R"({"name":"Game","className":"DataModel","children":[
         {"name":"Workspace","className":"Workspace","children":[
             {"name":"DummyCharacter","className":"Model","debugId":"dummy-character","childrenComplete":false,

@@ -118,7 +118,7 @@ inline std::string LuauBytecode::type_name(uint8_t t) const {
         case LBC_TYPE_USERDATA: name = "Instance";         break;
         case LBC_TYPE_VECTOR:   name = "Vector3";          break;
         case LBC_TYPE_BUFFER:   name = "buffer";           break;
-        case LBC_TYPE_INTEGER:  name = "number";           break;
+        case LBC_TYPE_INTEGER_DEPRECATED: name = "number"; break;
         case LBC_TYPE_ANY:      name = "any";              break;
         default:
 
@@ -251,7 +251,7 @@ inline Proto parse_proto(Reader& r, uint8_t bc_version, uint8_t type_version) {
                 }
                 break;
             }
-            case LBC_CONSTANT_INTEGER:
+            case LBC_CONSTANT_INTEGER_DEPRECATED:
 
                 { r.read<uint8_t>(); r.varint(64); }
                 break;
