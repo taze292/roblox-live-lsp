@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.9] - 2026-12-03
+
+### Changed
+
+- Synced with upstream Luau LSP `0de6a18`, refreshed the Roblox definitions, API docs, and Luau syntax grammar.
+
+### Fixed
+
+- `luau-lsp analyze` reports each module's type errors once.
+
 ## [1.70.8] - 2026-11-14
 
 ### Changed
