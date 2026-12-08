@@ -1,5 +1,7 @@
 # Roblox Live LSP
 
+(This is a fork of [upio's](https://gitlab.com/upio) [Live LSP](https://gitlab.com/upio/roblox-live-lsp))
+
 Roblox Live LSP is a fork of [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) that adds live Roblox DataModel synchronization and executor-oriented Luau types to the VS Code extension.
 
 This project is experimental and is not affiliated with Roblox or the upstream luau-lsp project.
