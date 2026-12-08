@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.10] - 2026-12-08
+
+### Changed
+
+- Updated the vendored Luau engine to 0.749.
+
+### Fixed
+
+- `getgenv().Name = ...` no longer reports `LocalShadow` ("shadows a global variable") for a local named `Name`, or `GlobalUsedAsLocal` when assigned inside a function. These are executor environment globals, not globals of the script.
+
 ## [1.70.9] - 2026-12-03
 
 ### Changed

@@ -8,7 +8,6 @@
 #include <array>
 #endif
 
-LUAU_FASTFLAG(LuauEmitCallFeedback)
 
 namespace {
 
@@ -42,7 +41,6 @@ std::vector<uint8_t> encrypt(const std::string& raw) {
 }
 
 TEST_CASE("external_bytecode_uses_bundled_luau") {
-    ScopedFastFlag feedback{FFlag::LuauEmitCallFeedback, true};
     const char* userdataTypes[] = {"Instance", nullptr};
     Luau::CompileOptions options;
     options.typeInfoLevel = 1;

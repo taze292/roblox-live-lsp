@@ -247,6 +247,8 @@ private:
         bool definedInModuleScope = false;
         bool definedAsFunction = false;
         bool readBeforeWritten = false;
+        // Defined through the executor environment (getgenv().Name = ...), so it is shared across scripts rather than local to this one
+        bool explicitGlobal = false;
         std::optional<const char*> deprecated;
     };
 
@@ -289,6 +291,9 @@ private:
         for (auto& global : globals)
         {
             const Global& g = global.second;
+
+            if (g.explicitGlobal)
+                continue;
 
             if (g.functionRef.size() && g.assigned && g.firstRef->name != context->placeholder)
             {
@@ -522,6 +527,9 @@ private:
     void trackGlobalRef(AstExprGlobal* node)
     {
         Global& g = globals[node->name];
+
+        if (node->isExplicitGlobal)
+            g.explicitGlobal = true;
 
         globalRefs.push_back(node);
 
@@ -886,6 +894,10 @@ private:
 
     bool visit(AstExprGlobal* node) override
     {
+        // getgenv().Name rewrites to an explicit global that does not exist in this script's own scope, so a local of the same name cannot shadow it
+        if (node->isExplicitGlobal)
+            return true;
+
         Global& global = globals[node->name];
 
         global.used = true;

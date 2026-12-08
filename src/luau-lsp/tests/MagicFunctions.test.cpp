@@ -790,6 +790,32 @@ TEST_CASE_FIXTURE(Fixture, "getgenv assignments define typed globals without cha
     CHECK_FALSE(workspace.checkStrict(name, nullptr, true).errors.empty());
 }
 
+TEST_CASE_FIXTURE(Fixture, "getgenv assignments are not reported as globals shadowed by locals")
+{
+    loadDefinition("executor", "declare function getgenv(): { [string]: any }");
+    auto hasWarning = [](const Luau::CheckResult& result, Luau::LintWarning::Code code)
+    {
+        return std::any_of(result.lintResult.warnings.begin(), result.lintResult.warnings.end(), [&](const auto& warning) { return warning.code == code; });
+    };
+
+    auto doc = newDocument("getgenv-shadow.luau", "local Settings = {}\ngetgenv().Settings = Settings\nprint(Settings)");
+    auto result = workspace.checkSimple(workspace.fileResolver.getModuleName(doc), nullptr);
+    CHECK_FALSE(hasWarning(result, Luau::LintWarning::Code_LocalShadow));
+
+    auto indexed = newDocument("getgenv-shadow-indexed.luau", "local Settings = {}\ngetgenv()[\"Settings\"] = Settings");
+    result = workspace.checkSimple(workspace.fileResolver.getModuleName(indexed), nullptr);
+    CHECK_FALSE(hasWarning(result, Luau::LintWarning::Code_LocalShadow));
+
+    auto inFunction = newDocument("getgenv-in-function.luau", "local function setup()\n    getgenv().Settings = {}\nend\nsetup()");
+    result = workspace.checkSimple(workspace.fileResolver.getModuleName(inFunction), nullptr);
+    CHECK_FALSE(hasWarning(result, Luau::LintWarning::Code_GlobalUsedAsLocal));
+
+    // Lints are active: an ordinary shadowed local still produces the warning
+    auto real = newDocument("real-shadow.luau", "local Settings = 1\ndo\n    local Settings = 2\n    print(Settings)\nend\nprint(Settings)");
+    result = workspace.checkSimple(workspace.fileResolver.getModuleName(real), nullptr);
+    CHECK(hasWarning(result, Luau::LintWarning::Code_LocalShadow));
+}
+
 TEST_CASE_FIXTURE(Fixture, "remote loadstring accepts chunk arguments and any return count")
 {
     client->globalConfig.remoteTypes.enabled = true;

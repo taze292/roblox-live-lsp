@@ -9,6 +9,7 @@
 #include "Luau/Normalize.h"
 #include "Luau/RecursionCounter.h"
 #include "Luau/Simplify.h"
+#include "Luau/StackPusher.h"
 #include "Luau/Subtyping.h"
 #include "Luau/TimeTrace.h"
 #include "Luau/ToString.h"
@@ -23,48 +24,10 @@ LUAU_FASTFLAG(DebugLuauMagicTypes)
 
 LUAU_FASTINTVARIABLE(LuauNonStrictTypeCheckerRecursionLimit, 300)
 LUAU_FASTFLAGVARIABLE(LuauAddRecursionCounterToNonStrictTypeChecker)
-LUAU_FASTFLAGVARIABLE(LuauNonStrictCallTypePacks)
-LUAU_FASTFLAG(LuauTypeFunctionsAbsenceCache)
 LUAU_FASTFLAG(DebugLuauUserDefinedClasses)
 
 namespace Luau
 {
-
-/* Push a scope onto the end of a stack for the lifetime of the StackPusher instance.
- * NonStrictTypeChecker uses this to maintain knowledge about which scope encloses every
- * given AstNode.
- */
-struct StackPusher
-{
-    std::vector<NotNull<Scope>>* stack;
-    NotNull<Scope> scope;
-
-    explicit StackPusher(std::vector<NotNull<Scope>>& stack, Scope* scope)
-        : stack(&stack)
-        , scope(scope)
-    {
-        stack.emplace_back(scope);
-    }
-
-    ~StackPusher()
-    {
-        if (stack)
-        {
-            LUAU_ASSERT(stack->back() == scope);
-            stack->pop_back();
-        }
-    }
-
-    StackPusher(const StackPusher&) = delete;
-    StackPusher&& operator=(const StackPusher&) = delete;
-
-    StackPusher(StackPusher&& other)
-        : stack(std::exchange(other.stack, nullptr))
-        , scope(other.scope)
-    {
-    }
-};
-
 
 struct NonStrictContext
 {
@@ -252,10 +215,7 @@ struct NonStrictTypeChecker
             return instance;
 
         TypeFunctionContext context{arena, builtinTypes, stack.back(), NotNull{&normalizer}, typeFunctionRuntime, ice, limits, NotNull{&subtyping}};
-        ErrorVec errors = reduceTypeFunctions(
-                              instance, location, NotNull{&context}, true, FFlag::LuauTypeFunctionsAbsenceCache ? &typeFunctionAbsenceCache : nullptr
-        )
-                              .errors;
+        ErrorVec errors = reduceTypeFunctions(instance, location, NotNull{&context}, true, &typeFunctionAbsenceCache).errors;
 
         if (errors.empty())
             noTypeFunctionErrors.insert(instance);
@@ -527,6 +487,9 @@ struct NonStrictTypeChecker
     {
         LUAU_ASSERT(FFlag::DebugLuauUserDefinedClasses);
 
+        bool hasPrivateProp = false;
+        bool hasConstructor = false;
+
         for (auto prop : declClass->members)
         {
             Luau::visit(
@@ -534,15 +497,24 @@ struct NonStrictTypeChecker
                     [&](const AstClassProperty& classProp)
                     {
                         visit(classProp.ty);
+
+                        if (classProp.access == AstClassAccess::Private)
+                            hasPrivateProp = true;
                     },
                     [&](const AstClassMethod& method)
                     {
                         visit(method.function);
+
+                        if (method.functionName == "__init")
+                            hasConstructor = true;
                     }
                 },
                 prop
             );
         }
+
+        if (hasPrivateProp && !hasConstructor)
+            reportError(MissingConstructor{declClass->getName().value, "", true}, declClass->location);
 
         if (declClass->super)
         {
@@ -598,7 +570,7 @@ struct NonStrictTypeChecker
             if (!constructorDefined)
             {
                 if (std::optional<Name> ancestor = propInInheritanceChain(superInstanceEtv, "__init"))
-                    reportError(MissingConstructor{Name(declClass->getName().value), *ancestor}, declClass->location);
+                    reportError(MissingConstructor{Name(declClass->getName().value), *ancestor, false}, declClass->location);
             }
         }
 
@@ -761,7 +733,7 @@ struct NonStrictTypeChecker
             size_t argumentCount = arguments.size();
             bool hasVariadicTail = false;
 
-            if (FFlag::LuauNonStrictCallTypePacks && !arguments.empty())
+            if (!arguments.empty())
             {
                 AstExpr* last = arguments.back();
                 TypePackId* tp = module->astTypePacks.find(last);
@@ -806,7 +778,7 @@ struct NonStrictTypeChecker
             NotNull<Scope> scope{findInnermostScope(call->location)};
             if (remoteTypeFunction)
             {
-                for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
+                for (size_t i = 0; i < arguments.size() && i < argumentCount; i++)
                 {
                     TypeId actualType = lookupType(arguments[i]);
                     SubtypingResult result = subtyping.isSubtype(actualType, argTypes[i], scope);
@@ -818,7 +790,7 @@ struct NonStrictTypeChecker
             }
             else
             {
-                for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
+                for (size_t i = 0; i < arguments.size() && i < argumentCount; i++)
                 {
                     // For example, if the arg is "hi"
                     // The actual arg type is string
@@ -847,7 +819,7 @@ struct NonStrictTypeChecker
             // Populate the context and now iterate through each of the arguments to the call to find out if we satisfy the types
             if (!remoteTypeFunction)
             {
-                for (size_t i = 0; i < arguments.size() && (!FFlag::LuauNonStrictCallTypePacks || i < argumentCount); i++)
+                for (size_t i = 0; i < arguments.size() && i < argumentCount; i++)
                 {
                     AstExpr* arg = arguments[i];
                     if (auto runTimeFailureType = willRunTimeError(arg, fresh, scope))
