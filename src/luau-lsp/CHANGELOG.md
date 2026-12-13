@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.70.11] - 2026-12-12
+
+### Changed
+
+- Updated the vendored Luau engine to 0.750.
+
 ## [1.70.10] - 2026-12-08
 
 ### Changed
